@@ -76,7 +76,7 @@ public partial class PetArenaView
         TradeStatusText.Visibility = s.Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         TradeLockButton.Content = s.MyLocked ? "Unlock" : "Lock";
-        TradeLockButton.IsEnabled = !s.Finished && s.MyOffer is not null && s.TheirOffer is not null;
+        TradeLockButton.IsEnabled = !s.Finished && (s.MyOffer is not null || s.TheirOffer is not null);
         TradeLockButton.Visibility = s.Finished ? Visibility.Collapsed : Visibility.Visible;
         TradeCancelButton.Content = s.Finished ? "Done" : "Cancel";
 

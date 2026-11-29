@@ -5,9 +5,32 @@ using System.Text.Json.Serialization;
 
 namespace CydLan.Core;
 
+/// <summary>One member of the player's 3-pet squad (slot 0 = Front, 1 = Mid, 2 = Back).</summary>
+public sealed class PetMember
+{
+    public string Name { get; set; } = "";
+    public string Element { get; set; } = "blaze";
+    public int BasePower { get; set; } = PetGame.EvenStat;
+    public int BaseGuard { get; set; } = PetGame.EvenStat;
+    public int BaseSpeed { get; set; } = PetGame.EvenStat;
+    public int BaseVitality { get; set; } = PetGame.EvenStat;
+    public int Power { get; set; }
+    public int Guard { get; set; }
+    public int Speed { get; set; }
+    public int Vitality { get; set; }
+    /// <summary>This pet's 6-card battle deck drawn from the shared collection.</summary>
+    public List<string> Deck { get; set; } = [];
+    /// <summary>Companion appearance wire code ("pet1:..."); slot 0 mirrors AppSettings.Pet*.</summary>
+    public string PetCode { get; set; } = "";
+    /// <summary>Whether this pet is enabled to appear on the desktop screen.</summary>
+    public bool OnScreen { get; set; }
+    public double? ScreenLeft { get; set; }
+    public double? ScreenTop { get; set; }
+}
+
 /// <summary>
-/// Saved progress for the companion mini-game. Level and XP belong to the account; the pet's strength comes from its
-/// rolled stats, at most <see cref="PetGame.MaxBonusPoints"/> bonus points, and the deck.
+/// Saved progress for the companion mini-game. Level and XP belong to the account; the squad's strength comes from
+/// each pet's rolled stats, at most <see cref="PetGame.MaxBonusPoints"/> bonus points per pet, and their 6-card decks.
 /// </summary>
 public sealed class PetProgress
 {
@@ -19,17 +42,19 @@ public sealed class PetProgress
     public int Fullness { get; set; } = 80;
     public DateTime? FullnessAtUtc { get; set; }
     public string Element { get; set; } = "blaze";
-    /// <summary>Rolled base stats. Every pet starts even; coins re-roll the spread.</summary>
+    /// <summary>Rolled base stats for slot 0 (kept in sync with <see cref="Squad"/>[0]).</summary>
     public int BasePower { get; set; } = PetGame.EvenStat;
     public int BaseGuard { get; set; } = PetGame.EvenStat;
     public int BaseSpeed { get; set; } = PetGame.EvenStat;
     public int BaseVitality { get; set; } = PetGame.EvenStat;
     public int Rerolls { get; set; }
-    /// <summary>Bonus points placed from levelling (at most <see cref="PetGame.MaxBonusPoints"/>).</summary>
+    /// <summary>Bonus points placed on slot 0 (kept in sync with <see cref="Squad"/>[0]).</summary>
     public int Power { get; set; }
     public int Guard { get; set; }
     public int Speed { get; set; }
     public int Vitality { get; set; }
+    /// <summary>The 3-pet battle squad: 0 = Front, 1 = Mid, 2 = Back.</summary>
+    public List<PetMember> Squad { get; set; } = [];
     public int Wins { get; set; }
     public int Losses { get; set; }
     public int Draws { get; set; }
@@ -144,8 +169,10 @@ public static class PetGame
     public static int XpToNext(int level) => 30 + Math.Clamp(level, 1, MaxLevel) * 10;
     /// <summary>Bonus points earned by a level: one per milestone in <see cref="BonusLevels"/>, never more than 15.</summary>
     public static int PointBudget(int level) => BonusLevels.Count(l => l <= Math.Clamp(level, 1, MaxLevel));
-    public static int SpentPoints(PetProgress p) => p.Power + p.Guard + p.Speed + p.Vitality;
+    public static int SpentPoints(PetProgress p) => p.Squad is { Count: > 0 } ? SpentPoints(p.Squad[0]) : p.Power + p.Guard + p.Speed + p.Vitality;
+    public static int SpentPoints(PetMember m) => m.Power + m.Guard + m.Speed + m.Vitality;
     public static int FreePoints(PetProgress p) => Math.Max(0, PointBudget(p.Level) - SpentPoints(p));
+    public static int FreePoints(PetProgress p, int petIndex) => Math.Max(0, PointBudget(p.Level) - SpentPoints(PetCards.PetAt(p, petIndex)));
     /// <summary>The next level that pays a bonus point, or 0 when all 15 are earned.</summary>
     public static int NextBonusLevel(int level) => BonusLevels.FirstOrDefault(l => l > level);
 
@@ -168,16 +195,33 @@ public static class PetGame
 
     public static string RollElement(Random random) => Wheel[random.Next(Wheel.Count)];
 
-    /// <summary>Pays coins to re-roll the pet's element and base stats together. Bonus points stay where they are.</summary>
-    public static bool Reroll(PetProgress p, Random random)
+    /// <summary>Pays coins to re-roll a squad pet's element and base stats together. Bonus points stay where they are.</summary>
+    public static bool Reroll(PetProgress p, Random random) => Reroll(p, 0, random);
+
+    /// <summary>Pays coins to re-roll squad member <paramref name="petIndex"/>'s element and base stats together.</summary>
+    public static bool Reroll(PetProgress p, int petIndex, Random random)
     {
         if (p.Coins < RerollPrice) return false;
+        var m = PetCards.PetAt(p, petIndex);
         p.Coins -= RerollPrice;
-        p.Element = RollElement(random);
-        (p.BasePower, p.BaseGuard, p.BaseSpeed, p.BaseVitality) = RollBase(random);
+        m.Element = RollElement(random);
+        (m.BasePower, m.BaseGuard, m.BaseSpeed, m.BaseVitality) = RollBase(random);
         p.Rerolls++;
+        SyncSlot0(p);
         return true;
     }
+
+    internal static void SyncSlot0(PetProgress p)
+    {
+        if (p.Squad is not { Count: > 0 }) return;
+        var m = p.Squad[0];
+        p.Element = m.Element;
+        p.BasePower = m.BasePower; p.BaseGuard = m.BaseGuard; p.BaseSpeed = m.BaseSpeed; p.BaseVitality = m.BaseVitality;
+        p.Power = m.Power; p.Guard = m.Guard; p.Speed = m.Speed; p.Vitality = m.Vitality;
+    }
+
+    public static string DefaultPetName(int index) => $"Pet {Math.Clamp(index, 0, PetCards.SquadSize - 1) + 1}";
+    public static string RoleLabel(int index) => index switch { 0 => "Front", 1 => "Mid", _ => "Back" };
 
     /// <summary>Clamps saved values so hand-edited or old files stay valid.</summary>
     public static void Normalize(PetProgress p)
@@ -192,7 +236,7 @@ public static class PetGame
         p.Rerolls = Math.Max(0, p.Rerolls);
         p.Stage = Math.Clamp(p.Stage, 1, PetWorld.MaxStage);
         p.StageFight = Math.Clamp(p.StageFight, 0, PetWorld.FightsPerStage - 1);
-        if (SpentPoints(p) > PointBudget(p.Level)) p.Power = p.Guard = p.Speed = p.Vitality = 0;
+        if (p.Power + p.Guard + p.Speed + p.Vitality > PointBudget(p.Level)) p.Power = p.Guard = p.Speed = p.Vitality = 0;
         p.Wins = Math.Max(0, p.Wins); p.Losses = Math.Max(0, p.Losses); p.Draws = Math.Max(0, p.Draws);
         if (p.Boost is not ("" or "power" or "guard" or "speed")) p.Boost = "";
         p.Food = (p.Food ?? []).Where(kv => FoodOf(kv.Key) is not null && kv.Value > 0)
@@ -202,6 +246,7 @@ public static class PetGame
         p.TournamentRound = Math.Clamp(p.TournamentRound, 0, PetTournament.RoundsPerTournament - 1);
         p.TournamentWins = Math.Max(0, p.TournamentWins);
         PetCards.Normalize(p);
+        SyncSlot0(p);
     }
 
     // ── Hunger ───────────────────────────────────────────────────────────

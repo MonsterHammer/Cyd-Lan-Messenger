@@ -545,6 +545,63 @@ public partial class MainWindow : Window
         if (picker.ShowDialog(this) == true) AttachFiles([picker.FolderName]);
         Composer.Focus();
     }
+    private sealed record ChatCardRow(string Id, string Name, string Detail, int Cost, int Owned, System.Windows.Media.ImageSource? Art, System.Windows.Media.Brush KindBrush, System.Windows.Media.Brush RarityBrush)
+    {
+        public string CountText => $"×{Owned}";
+        public string PickName => $"Send {Name}";
+    }
+
+    private void SendCardMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (!model.CanSendCard) { model.Toast = "Unavailable"; return; }
+        model.Arena.EnsureStarted();
+        if (model.Arena.CurrentCard is { Finished: false }) { model.Toast = "Finish battle first"; return; }
+        if (PetCards.TotalOwned(model.Arena.Progress) <= PetCards.DeckSize)
+        {
+            model.Toast = $"Need more than {PetCards.DeckSize} cards to give one away";
+            return;
+        }
+        CardPickerSearch.Text = "";
+        RefreshCardPicker();
+        CardPickerPopup.IsOpen = true;
+        Dispatcher.BeginInvoke(() => CardPickerSearch.Focus());
+    }
+
+    private void CardPickerSearch_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (CardPickerPopup.IsOpen) RefreshCardPicker();
+    }
+
+    private void RefreshCardPicker()
+    {
+        string query = (CardPickerSearch.Text ?? "").Trim();
+        var p = model.Arena.Progress;
+        var rows = p.Cards
+            .Where(kv => kv.Value > 0 && PetCards.IsCard(kv.Key))
+            .Select(kv => PetCards.CardOf(kv.Key))
+            .Where(c => query.Length == 0
+                || c.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || c.Text.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || c.Rarity.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || (c.Element.Length > 0 && PetGame.ElementOf(c.Element).Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(c => PetCards.RarityRank(c.Rarity))
+            .ThenBy(c => c.Element)
+            .ThenBy(c => c.Cost)
+            .ThenBy(c => c.Name)
+            .Select(c => new ChatCardRow(c.Id, c.Name, c.Text, c.Cost, PetCards.Owned(p, c.Id), CardArt.For(c), PetArenaView.KindBrush(c.Kind), PetArenaView.RarityBrush(c.Rarity)))
+            .ToList();
+        CardPickerList.ItemsSource = rows;
+        CardPickerEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void CardPickerItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string cardId }) return;
+        CardPickerPopup.IsOpen = false;
+        await model.SendCardAsync(cardId);
+        Composer.Focus();
+    }
+
     private void AttachFiles(IEnumerable<string> paths)
     {
         foreach (var path in paths)
@@ -669,6 +726,9 @@ public partial class MainWindow : Window
     private async void MessageAcceptFile_Click(object sender, RoutedEventArgs e) { if (((System.Windows.Controls.Button)sender).DataContext is ChatMessage message) await model.AcceptMessageFileAsync(message); }
     private async void MessageDeclineFile_Click(object sender, RoutedEventArgs e) { if (((System.Windows.Controls.Button)sender).DataContext is ChatMessage message) await model.DeclineMessageFileAsync(message); }
     private async void MessageCancelFile_Click(object sender, RoutedEventArgs e) { if (((System.Windows.Controls.Button)sender).DataContext is ChatMessage message) await model.CancelMessageFileAsync(message); }
+    private async void MessageAcceptCard_Click(object sender, RoutedEventArgs e) { if (((System.Windows.Controls.Button)sender).DataContext is ChatMessage message) await model.AcceptMessageCardAsync(message); }
+    private async void MessageDeclineCard_Click(object sender, RoutedEventArgs e) { if (((System.Windows.Controls.Button)sender).DataContext is ChatMessage message) await model.DeclineMessageCardAsync(message); }
+    private async void MessageCancelCard_Click(object sender, RoutedEventArgs e) { if (((System.Windows.Controls.Button)sender).DataContext is ChatMessage message) await model.CancelMessageCardAsync(message); }
     internal SettingsWindow CreateSettingsWindow(string? page = null, bool rememberNavigation = true, string? appearanceTab = null) =>
         new(model, page ?? model.LastSettingsPage, appearanceTab ?? model.LastAppearanceTab, rememberNavigation);
     internal void OpenSettings(string? page = null, bool rememberNavigation = true, string? appearanceTab = null) =>
@@ -683,6 +743,20 @@ public partial class MainWindow : Window
             return;
         }
         OpenSettings("AppearancePage", rememberNavigation: true, appearanceTab: appearanceTab);
+    }
+    internal void OpenCompanionSlot(int slot)
+    {
+        if (OwnedWindows.OfType<SettingsWindow>().FirstOrDefault() is { } existing)
+        {
+            existing.ShowPage("AppearancePage");
+            existing.ShowAppearanceTab("Companion");
+            existing.SelectCompanionSlot(slot);
+            existing.Activate();
+            return;
+        }
+        var settings = CreateSettingsWindow("AppearancePage", rememberNavigation: true, appearanceTab: "Companion");
+        settings.SelectCompanionSlot(slot);
+        PopupHost.ShowModal(this, settings);
     }
     private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
     private void Profile_Click(object sender, RoutedEventArgs e) => OpenSettings("AccountPage", rememberNavigation: false);

@@ -3,17 +3,19 @@ using CydLan.Core;
 
 namespace CydLan.Desktop;
 
-/// <summary>A card battle against a world enemy or a LAN friend. Side 0 is always the challenger (or the player in world fights).</summary>
+/// <summary>A 3v3 card battle against a world squad, tournament contender, or LAN friend. Side 0 is the challenger (or player).</summary>
 public sealed class CardBattleSession
 {
     public string Id { get; init; } = "";
-    /// <summary>The friend's peer id, or null for a world fight.</summary>
+    /// <summary>The friend's peer id, or null for a world/tournament fight.</summary>
     public string? PeerId { get; init; }
     public int MySide { get; init; }
     public required CardBattle Battle { get; init; }
     public required string OpponentName { get; init; }
-    public required PetAppearance MyLook { get; init; }
-    public required PetAppearance TheirLook { get; init; }
+    public required IReadOnlyList<PetAppearance> MyLooks { get; init; }
+    public required IReadOnlyList<PetAppearance> TheirLooks { get; init; }
+    public PetAppearance MyLook => MyLooks[0];
+    public PetAppearance TheirLook => TheirLooks[0];
     public PetWorld.Stage? Stage { get; init; }
     public PetWorld.Enemy? Enemy { get; init; }
     public PetTournament.Event? Tournament { get; init; }
@@ -36,8 +38,8 @@ public sealed class CardBattleSession
     public PetGame.BattleReward? Reward { get; internal set; }
     public PetCard? Drop { get; internal set; }
     public bool StageCleared { get; internal set; }
-    public IReadOnlyList<string> TheirLastCards { get; internal set; } = [];
-    public IReadOnlyList<string> MyLastCards { get; internal set; } = [];
+    public IReadOnlyList<CardBattle.HandCard> TheirLastCards { get; internal set; } = [];
+    public IReadOnlyList<CardBattle.HandCard> MyLastCards { get; internal set; } = [];
 
     public event Action<IReadOnlyList<CardEvent>>? RoundPlayed;
     public event Action? Ended;
@@ -53,16 +55,28 @@ public sealed partial class PetArena
 
     public string? CardChallengePeerId => cardChallenge?.PeerId;
 
-    public PetCards.Loadout MyLoadout => PetCards.LoadoutFor(Progress, model.Settings.DisplayName, PetAppearance.From(model.Settings).ToWireCode());
+    public IReadOnlyList<PetAppearance> BattleLooks => [model.GetPetAppearance(0), model.GetPetAppearance(1), model.GetPetAppearance(2)];
 
-    /// <summary>Looks don't change stats; the companion fights as it looks.</summary>
-    public PetAppearance BattleLook => model.PetAppearance;
+    public PetAppearance BattleLook => model.GetPetAppearance(0);
 
-    /// <summary>Gives a new install its seed, starter cards and deck.</summary>
+    public PetCards.Loadout MyLoadout =>
+        PetCards.LoadoutFor(Progress, model.Settings.DisplayName, BattleLooks.Select(l => l.ToWireCode()).ToList());
+
+    /// <summary>Gives a new install its seed, starter cards, 3-pet squad and per-pet decks.</summary>
     public void EnsureStarted()
     {
-        bool fresh = Progress.Seed == 0 || Progress.Cards.Count == 0 || Progress.Deck.Count == 0;
+        bool fresh = Progress.Seed == 0 || Progress.Cards.Count == 0 || Progress.Squad.Count < PetCards.SquadSize || Progress.Squad.All(m => m.Deck.Count == 0);
         PetCards.EnsureStarted(Progress, random);
+        // Seed distinct default appearances for Pet 2 and Pet 3 when empty.
+        for (int i = 1; i < PetCards.SquadSize; i++)
+        {
+            var m = Progress.Squad[i];
+            if (string.IsNullOrWhiteSpace(m.PetCode))
+            {
+                m.PetCode = MainViewModel.DefaultCompanionAppearance(i).ToWireCode();
+                fresh = true;
+            }
+        }
         if (fresh) Save();
     }
 
@@ -70,28 +84,66 @@ public sealed partial class PetArena
 
     // ── Stats ────────────────────────────────────────────────────────────
 
-    public bool Reroll()
+    public bool Reroll() => Reroll(0);
+
+    public bool Reroll(int petIndex)
     {
-        if (InBattle || !PetGame.Reroll(Progress, random)) return false;
+        if (InBattle || !PetGame.Reroll(Progress, petIndex, random)) return false;
         Save();
         PetAction?.Invoke("spin", null);
         return true;
     }
 
-    // ── Deck and collection ──────────────────────────────────────────────
+    // ── Deck and collection (3 pets × 6 cards) ───────────────────────────
 
-    public bool AddToDeck(string id)
+    public bool AddToDeck(string id) => AddToDeck(0, id);
+    public bool AddToDeck(int petIndex, string id)
     {
-        if (InBattle || !PetCards.AddToDeck(Progress, id)) return false;
+        if (InBattle || !PetCards.AddToPetDeck(Progress, petIndex, id)) return false;
         Save();
         return true;
     }
 
-    public bool RemoveFromDeck(string id)
+    public bool RemoveFromDeck(string id) => RemoveFromDeck(0, id);
+    public bool RemoveFromDeck(int petIndex, string id)
     {
-        if (InBattle || !PetCards.RemoveFromDeck(Progress, id)) return false;
+        if (InBattle || !PetCards.RemoveFromPetDeck(Progress, petIndex, id)) return false;
         Save();
         return true;
+    }
+
+    public bool SwapInDeck(string outId, string inId) => SwapInDeck(0, outId, inId);
+    public bool SwapInDeck(int petIndex, string outId, string inId)
+    {
+        if (InBattle || !PetCards.SwapInPetDeck(Progress, petIndex, outId, inId)) return false;
+        Save();
+        return true;
+    }
+
+    public void AutoBuildDeck()
+    {
+        if (InBattle) return;
+        EnsureStarted();
+        PetCards.AutoSquadDecks(Progress);
+        Save();
+    }
+
+    public void ClearDeck()
+    {
+        if (InBattle || PetCards.TotalInDeck(Progress) == 0) return;
+        foreach (var m in Progress.Squad) m.Deck.Clear();
+        PetCards.SyncFlatDeck(Progress);
+        Save();
+    }
+
+    public void ClearDeck(int petIndex)
+    {
+        if (InBattle) return;
+        var m = PetCards.PetAt(Progress, petIndex);
+        if (m.Deck.Count == 0) return;
+        m.Deck.Clear();
+        PetCards.SyncFlatDeck(Progress);
+        Save();
     }
 
     public int SellCard(string id)
@@ -133,37 +185,45 @@ public sealed partial class PetArena
 
     public PetTournament.Event CurrentTournament => PetTournament.EventFor(Progress, DateTime.Now);
 
-    public static PetAppearance EnemyLook(PetWorld.Enemy enemy, out string kind)
+    public static PetAppearance LookForSeed(int lookSeed, out string kind)
     {
-        var preset = FloatingPetStyle.Presets[enemy.LookSeed % FloatingPetStyle.Presets.Count];
+        var preset = FloatingPetStyle.Presets[Math.Abs(lookSeed) % FloatingPetStyle.Presets.Count];
         kind = preset.Name;
         return preset.Appearance;
     }
 
-    public static PetAppearance ContenderLook(PetTournament.Contender contender, out string kind)
-    {
-        var preset = FloatingPetStyle.Presets[contender.LookSeed % FloatingPetStyle.Presets.Count];
-        kind = preset.Name;
-        return preset.Appearance;
-    }
+    public static PetAppearance EnemyLook(PetWorld.Enemy enemy, out string kind) => LookForSeed(enemy.LookSeed, out kind);
 
-    // ── Card battles (World + LAN Duels) ─────────────────────────────────
+    public static PetAppearance ContenderLook(PetTournament.Contender contender, out string kind) => LookForSeed(contender.LookSeed, out kind);
+
+    public static IReadOnlyList<PetAppearance> UnitLooks(IReadOnlyList<PetWorld.EnemyUnit> units) =>
+        units.Select(u => LookForSeed(u.LookSeed, out _)).ToList();
+
+    // ── 3v3 Card battles (World + Tournament + LAN Duels) ────────────────
 
     public CardBattleSession? CurrentCard { get; private set; }
     public event Action<CardBattleSession>? CardBattleStarted;
 
     /// <summary>Starts the next fight of the current world stage.</summary>
-    public void StartCardBattle()
+    public void StartCardBattle() => StartCardBattle(Progress.Stage, Progress.StageFight);
+
+    public bool CanFightWorld(int stage, int fight) =>
+        stage >= 1 && fight >= 0 && fight < PetWorld.FightsPerStage
+        && (stage < Progress.Stage || (stage == Progress.Stage && fight <= Progress.StageFight));
+
+    public void StartCardBattle(int stageNumber, int fight)
     {
         if (InBattle || Current is { Finished: false }) return;
         EnsureStarted();
-        if (!PetCards.DeckReady(Progress)) { SetStatus($"Deck needs {PetCards.DeckSize} cards"); return; }
+        if (!CanFightWorld(stageNumber, fight)) return;
+        if (!PetCards.DeckReady(Progress)) { SetStatus($"Need {PetCards.PetDeckSize} cards on each pet"); return; }
         _ = CancelCardChallengeAsync();
         SetStatus("");
-        var stage = CurrentStage;
-        var enemy = stage.Fights[Progress.StageFight];
-        var look = EnemyLook(enemy, out string kind);
-        var foe = PetWorld.LoadoutOf(stage, enemy, $"{enemy.Name} {kind}", look.ToWireCode());
+        var stage = PetWorld.StageOf(Progress.Seed, stageNumber);
+        var enemy = stage.Fights[fight];
+        var looks = UnitLooks(enemy.Units);
+        EnemyLook(enemy, out string kind);
+        var foe = PetWorld.LoadoutOf(stage, enemy, $"{enemy.Name} {kind}", looks.Select(l => l.ToWireCode()).ToList());
         var mine = MyLoadout;
         CurrentCard = new CardBattleSession
         {
@@ -171,8 +231,8 @@ public sealed partial class PetArena
             MySide = 0,
             Battle = new CardBattle(mine, foe, (ulong)random.NextInt64()),
             OpponentName = foe.Name,
-            MyLook = BattleLook,
-            TheirLook = look,
+            MyLooks = BattleLooks,
+            TheirLooks = looks,
             Stage = stage,
             Enemy = enemy
         };
@@ -181,19 +241,19 @@ public sealed partial class PetArena
         PetAction?.Invoke("fired", null);
     }
 
-    /// <summary>Starts the next match of the current local-time tournament bracket.</summary>
     public void StartTournamentBattle()
     {
         if (InBattle || Current is { Finished: false }) return;
         EnsureStarted();
-        if (!PetCards.DeckReady(Progress)) { SetStatus($"Deck needs {PetCards.DeckSize} cards"); return; }
+        if (!PetCards.DeckReady(Progress)) { SetStatus($"Need {PetCards.PetDeckSize} cards on each pet"); return; }
         _ = CancelCardChallengeAsync();
         SetStatus("");
         var ev = CurrentTournament;
         PetTournament.SyncSlot(Progress, ev.Slot);
         var contender = ev.Bracket[Progress.TournamentRound];
-        var look = ContenderLook(contender, out string kind);
-        var foe = PetTournament.LoadoutOf(Progress, contender, $"{contender.Name} {kind}", look.ToWireCode());
+        var looks = UnitLooks(contender.Units);
+        ContenderLook(contender, out string kind);
+        var foe = PetTournament.LoadoutOf(Progress, contender, $"{contender.Name} {kind}", looks.Select(l => l.ToWireCode()).ToList());
         var mine = MyLoadout;
         CurrentCard = new CardBattleSession
         {
@@ -201,8 +261,8 @@ public sealed partial class PetArena
             MySide = 0,
             Battle = new CardBattle(mine, foe, (ulong)random.NextInt64()),
             OpponentName = foe.Name,
-            MyLook = BattleLook,
-            TheirLook = look,
+            MyLooks = BattleLooks,
+            TheirLooks = looks,
             Tournament = ev,
             TournamentContender = contender
         };
@@ -211,12 +271,11 @@ public sealed partial class PetArena
         PetAction?.Invoke("fired", null);
     }
 
-    /// <summary>Invites an online CydLan friend to a lockstep card battle duel.</summary>
     public async Task ChallengeCardDuelAsync(Peer peer)
     {
         if (InBattle || Current is { Finished: false }) return;
         EnsureStarted();
-        if (!PetCards.DeckReady(Progress)) { SetStatus($"Deck needs {PetCards.DeckSize} cards"); return; }
+        if (!PetCards.DeckReady(Progress)) { SetStatus($"Need {PetCards.PetDeckSize} cards on each pet"); return; }
         if (!peer.Online || !LanService.SupportsPetBattles(peer.Version)) { SetStatus("Unavailable"); return; }
         await CancelCardChallengeAsync();
         await CancelChallengeAsync();
@@ -260,7 +319,7 @@ public sealed partial class PetArena
         }
         if (!PetCards.DeckReady(Progress))
         {
-            SetStatus($"Deck needs {PetCards.DeckSize} cards");
+            SetStatus($"Need {PetCards.PetDeckSize} cards on each pet");
             await SendAsync(invite.PeerId, "decline", invite.BattleId, new() { ["mode"] = "cards", ["reason"] = "no" });
             return;
         }
@@ -291,6 +350,7 @@ public sealed partial class PetArena
     private void StartLanCardDuel(string bid, string peerId, string opponentName, int mySide, PetCards.Loadout side0, PetCards.Loadout side1, ulong seed)
     {
         var theirLoadout = mySide == 0 ? side1 : side0;
+        var theirLooks = theirLoadout.Units.Select((u, i) => PetAppearance.FromWireCode(u.PetCode) ?? MainViewModel.DefaultCompanionAppearance(i)).ToList();
         var session = new CardBattleSession
         {
             Id = bid,
@@ -298,8 +358,8 @@ public sealed partial class PetArena
             MySide = mySide,
             Battle = new CardBattle(side0, side1, seed),
             OpponentName = opponentName,
-            MyLook = BattleLook,
-            TheirLook = PetAppearance.FromWireCode(theirLoadout.PetCode) ?? PetAppearance.Default,
+            MyLooks = BattleLooks,
+            TheirLooks = theirLooks,
             TurnDeadlineUtc = DateTime.UtcNow.AddSeconds(TurnSeconds + 6)
         };
         CurrentCard = session;
@@ -310,7 +370,7 @@ public sealed partial class PetArena
         PetAction?.Invoke("fired", null);
     }
 
-    /// <summary>Plays the chosen hand cards against the AI in a world battle.</summary>
+    /// <summary>Plays the chosen hand cards against the AI in a world or tournament battle.</summary>
     public IReadOnlyList<CardEvent> PlayCards(IEnumerable<int> handIndexes)
     {
         if (CurrentCard is not { Finished: false, IsLan: false } s) return [];
@@ -324,7 +384,6 @@ public sealed partial class PetArena
         return events;
     }
 
-    /// <summary>Submits the chosen hand cards for either a world fight or a LAN card duel.</summary>
     public async Task PlayCardsAsync(IEnumerable<int> handIndexes)
     {
         if (CurrentCard is not { Finished: false } s) return;
@@ -515,7 +574,6 @@ public sealed partial class PetArena
         s.Finished = true;
         s.Outcome = outcome;
         s.EndReason = reason;
-        // Leaving pays nothing; a fought loss still pays a little.
         int opponentLevel = s.Stage?.Number ?? s.Them.Loadout.Level;
         bool boss = s.Enemy?.Boss == true;
         Progress.Fullness = 100; Progress.FullnessAtUtc = DateTime.UtcNow;

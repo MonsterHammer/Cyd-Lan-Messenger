@@ -37,7 +37,7 @@ internal static partial class Program
             var stage = (FrameworkElement)view.FindName("Stage");
             var hand = (Panel)view.FindName("HandPanel");
             Rect stageBox = new(0, 0, stage.ActualWidth, stage.ActualHeight);
-            foreach (var name in new[] { "LeftPet", "RightPet" })
+            foreach (var name in new[] { "LeftPet", "LeftPet1", "LeftPet2", "RightPet", "RightPet1", "RightPet2" })
             {
                 var pet = (FrameworkElement)view.FindName(name);
                 Rect box = pet.TransformToAncestor(stage).TransformBounds(new Rect(0, 0, pet.ActualWidth, pet.ActualHeight));
@@ -65,9 +65,10 @@ internal static partial class Program
             await Task.Delay(600);
             var result = (FrameworkElement)view.FindName("ResultCard");
             Check(result.IsVisible, $"{w}x{h}: the result shows.");
+            Rect resultStageBox = new(0, 0, stage.ActualWidth, stage.ActualHeight);
             Rect rbox = result.TransformToAncestor(stage).TransformBounds(new Rect(0, 0, result.ActualWidth, result.ActualHeight));
             rbox.Inflate(-1, -1);
-            Check(stageBox.Contains(rbox), $"{w}x{h}: the result card fits the stage ({rbox} in {stageBox}).");
+            Check(resultStageBox.Contains(rbox), $"{w}x{h}: the result card fits the stage ({rbox} in {resultStageBox}).");
             CaptureElement(window, Path.Combine(artifacts, $"battle-fit-result-{w}x{h}.png"));
             model.Arena.DismissCardBattle();
             window.Close();

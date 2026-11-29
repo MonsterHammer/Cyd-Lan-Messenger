@@ -10,14 +10,42 @@ public sealed record PetCard(string Id, string Name, int Cost, string Kind, stri
     string Rarity = PetCards.Common, string Art = "",
     int Parry = 0, bool Interrupt = false, int Punish = 0, bool Stun = false, bool Feint = false,
     int Poison = 0, int Sleep = 0, int Fear = 0, int Slow = 0, int Regen = 0, int Rage = 0,
-    int NextEnergy = 0, int StealEnergy = 0, string OnHit = "", int Combo = 0)
+    int NextEnergy = 0, int StealEnergy = 0, string OnHit = "", int Combo = 0, string Target = "")
 {
+    public bool TargetsEnemy => Damage > 0 || Interrupt || Burn > 0 || Weak > 0 || Poison > 0 || Sleep > 0 || Fear > 0 || Slow > 0 || StealEnergy > 0;
+
+    public string EffectiveTarget => Target.Length > 0 ? Target : (TargetsEnemy ? PetCards.TargetFront : PetCards.TargetSelf);
+
+    public string TargetLabel => EffectiveTarget switch
+    {
+        PetCards.TargetBack => "Back enemy",
+        PetCards.TargetFastest => "Fastest enemy",
+        PetCards.TargetLowest => "Lowest HP enemy",
+        PetCards.TargetAll => "All enemies",
+        PetCards.TargetAllyLowest => "Lowest HP ally",
+        PetCards.TargetAllAllies => "All allies",
+        PetCards.TargetSelf => "Self",
+        _ => "Front enemy"
+    };
+
+    public string ShortTargetTag => EffectiveTarget switch
+    {
+        PetCards.TargetBack => "Back",
+        PetCards.TargetFastest => "Fastest",
+        PetCards.TargetLowest => "Lowest HP",
+        PetCards.TargetAll => "All foes",
+        PetCards.TargetAllyLowest => "Ally",
+        PetCards.TargetAllAllies => "All allies",
+        _ => ""
+    };
+
     /// <summary>Short rules text built from the card's numbers.</summary>
     public string Text
     {
         get
         {
             var parts = new List<string>();
+            if (ShortTargetTag.Length > 0) parts.Add(ShortTargetTag);
             if (Parry > 0) parts.Add($"Parry, hit back {Parry}");
             if (Interrupt) parts.Add("Cancel foe's non-attacks");
             if (Damage > 0) parts.Add(Hits > 1 ? $"Deal {Damage} ×{Hits}" : $"Deal {Damage}");
@@ -80,11 +108,18 @@ public sealed record PetCard(string Id, string Name, int Cost, string Kind, stri
     }
 }
 
-/// <summary>Cards, collections, decks, the daily shop and drops for the companion card battles.</summary>
+/// <summary>Cards, collections, 3-pet squad decks, the daily shop and drops for 3v3 companion card battles.</summary>
 public static partial class PetCards
 {
-    public const int StartEnergy = 3, EnergyPerRound = 3, MaxEnergy = 8, HandSize = 5, MaxHand = 8, MaxRounds = 30;
-    public const int DeckSize = 20, MaxCopies = 2, MaxOwned = 9, ShopSlots = 6;
+    /// <summary>Most heal cards a world or tournament enemy unit carries.</summary>
+    public const int EnemyHealCards = 2;
+
+    public const string TargetFront = "front", TargetBack = "back", TargetFastest = "fastest", TargetLowest = "lowest", TargetAll = "all";
+    public const string TargetSelf = "self", TargetAllyLowest = "ally_lowest", TargetAllAllies = "all_allies";
+
+    public const int SquadSize = 3, PetDeckSize = 6, DeckSize = SquadSize * PetDeckSize;
+    public const int StartEnergy = 3, EnergyPerRound = 3, MaxEnergy = 8, HandSize = 6, DrawPerRound = 3, MaxHand = 8, MaxRounds = 30;
+    public const int MaxCopies = 2, MaxOwned = 9, ShopSlots = 6;
     /// <summary>Share (in percent) of rare-and-up cards that a given install can never get, so trading has a reason to exist.</summary>
     public const int NeverDropPercent = 20;
 
@@ -111,7 +146,9 @@ public static partial class PetCards
 
     public static int Owned(PetProgress p, string id) => p.Cards.TryGetValue(id, out int n) ? n : 0;
     public static int TotalOwned(PetProgress p) => p.Cards.Values.Sum();
-    public static int InDeck(PetProgress p, string id) => p.Deck.Count(c => c == id);
+    public static int InPetDeck(PetProgress p, int petIndex, string id) => PetAt(p, petIndex).Deck.Count(c => c == id);
+    public static int InDeck(PetProgress p, string id) => p.Squad is { Count: > 0 } ? p.Squad.Sum(m => m.Deck.Count(c => c == id)) : p.Deck.Count(c => c == id);
+    public static int TotalInDeck(PetProgress p) => p.Squad is { Count: > 0 } ? p.Squad.Sum(m => m.Deck.Count) : p.Deck.Count;
     public static int SellPrice(PetCard card) => Price(card) / 2;
     public static bool CanSell(PetProgress p, string id) => IsCard(id) && Owned(p, id) > 0 && TotalOwned(p) > DeckSize;
 
@@ -122,6 +159,18 @@ public static partial class PetCards
         return true;
     }
 
+    private static void TrimCardFromSquad(PetProgress p, string id)
+    {
+        EnsureSquad(p);
+        int owned = Owned(p, id);
+        int limit = CopyLimit(CardOf(id));
+        for (int i = 0; i < p.Squad.Count; i++)
+            while (p.Squad[i].Deck.Count(c => c == id) > limit) p.Squad[i].Deck.Remove(id);
+        for (int i = p.Squad.Count - 1; i >= 0 && InDeck(p, id) > owned; i--)
+            while (InDeck(p, id) > owned && p.Squad[i].Deck.Remove(id)) { }
+        SyncFlatDeck(p);
+    }
+
     /// <summary>Sells one copy of <paramref name="id"/> for half price, keeping at least <see cref="DeckSize"/> cards.</summary>
     public static int SellCard(PetProgress p, string id)
     {
@@ -129,34 +178,119 @@ public static partial class PetCards
         var card = CardOf(id);
         int left = Owned(p, id) - 1;
         if (left <= 0) p.Cards.Remove(id); else p.Cards[id] = left;
-        while (InDeck(p, id) > Math.Min(left, CopyLimit(card))) p.Deck.Remove(id);
+        TrimCardFromSquad(p, id);
         int coins = SellPrice(card);
         p.Coins += coins;
         return coins;
     }
 
-    public static bool CanTrade(PetProgress p, string giveId, string takeId) =>
-        IsCard(giveId) && IsCard(takeId) && Owned(p, giveId) > 0 && (giveId == takeId || Owned(p, takeId) < MaxOwned);
+    /// <summary>Why a trade can't go ahead for this player, or null when it can.</summary>
+    public static string? TradeProblem(PetProgress p, string? giveId, string? takeId)
+    {
+        if (giveId is null && takeId is null) return "No cards offered";
+        if (giveId is not null && (!IsCard(giveId) || Owned(p, giveId) <= 0)) return "Card unavailable";
+        if (takeId is not null && !IsCard(takeId)) return "Card unavailable";
+        if (takeId is not null && takeId != giveId && Owned(p, takeId) >= MaxOwned) return "Cannot hold more than " + MaxOwned;
+        if (giveId is not null && takeId is null && TotalOwned(p) <= DeckSize) return $"Need more than {DeckSize} cards to give one away";
+        return null;
+    }
 
-    /// <summary>Swaps one owned copy of <paramref name="giveId"/> for one copy of <paramref name="takeId"/>.</summary>
-    public static bool TradeCards(PetProgress p, string giveId, string takeId)
+    /// <summary>A trade needs at least one card; either side may offer nothing, making it a gift.</summary>
+    public static bool CanTrade(PetProgress p, string? giveId, string? takeId) => TradeProblem(p, giveId, takeId) is null;
+
+    /// <summary>Gives one owned copy of <paramref name="giveId"/> (if any) and receives one copy of <paramref name="takeId"/> (if any).</summary>
+    public static bool TradeCards(PetProgress p, string? giveId, string? takeId)
     {
         if (!CanTrade(p, giveId, takeId)) return false;
         if (giveId == takeId) return true;
-        var giveCard = CardOf(giveId);
-        int left = Owned(p, giveId) - 1;
-        if (left <= 0) p.Cards.Remove(giveId); else p.Cards[giveId] = left;
-        while (InDeck(p, giveId) > Math.Min(left, CopyLimit(giveCard))) p.Deck.Remove(giveId);
-        p.Cards[takeId] = Owned(p, takeId) + 1;
+        if (giveId is not null)
+        {
+            int left = Owned(p, giveId) - 1;
+            if (left <= 0) p.Cards.Remove(giveId); else p.Cards[giveId] = left;
+            TrimCardFromSquad(p, giveId);
+        }
+        if (takeId is not null) p.Cards[takeId] = Owned(p, takeId) + 1;
         return true;
     }
 
-    // ── Starting collection ──────────────────────────────────────────────
+    // ── Squad & starting collection ──────────────────────────────────────
 
-    /// <summary>
-    /// The random set of <see cref="DeckSize"/> cards every install starts with: a few basics, then commons from any
-    /// element and a couple of rares. The same seed always gives the same set.
-    /// </summary>
+    /// <summary>Returns squad slot 0..2, initializing a 3-pet squad if missing.</summary>
+    public static PetMember PetAt(PetProgress p, int index)
+    {
+        EnsureSquad(p);
+        return p.Squad[Math.Clamp(index, 0, SquadSize - 1)];
+    }
+
+    private static (int Power, int Guard, int Speed, int Vitality) RollSeededBase(BattleRng rng)
+    {
+        int[] v = [PetGame.BaseStatMin, PetGame.BaseStatMin, PetGame.BaseStatMin, PetGame.BaseStatMin];
+        for (int left = PetGame.BaseTotal - 4 * PetGame.BaseStatMin; left > 0;)
+        {
+            int k = rng.Below(4);
+            if (v[k] >= PetGame.BaseStatMax) continue;
+            v[k]++; left--;
+        }
+        return (v[0], v[1], v[2], v[3]);
+    }
+
+    /// <summary>Guarantees the progress has exactly 3 valid <see cref="PetMember"/> slots.</summary>
+    public static void EnsureSquad(PetProgress p)
+    {
+        p.Squad ??= [];
+        long seed = p.Seed != 0 ? p.Seed : 1;
+        int el0 = PetGame.Wheel.ToList().IndexOf(PetGame.NormalizeElement(p.Element));
+        if (el0 < 0) el0 = 0;
+
+        while (p.Squad.Count < SquadSize)
+        {
+            int i = p.Squad.Count;
+            if (i == 0)
+            {
+                p.Squad.Add(new PetMember
+                {
+                    Name = PetGame.DefaultPetName(0),
+                    Element = PetGame.NormalizeElement(p.Element),
+                    BasePower = p.BasePower, BaseGuard = p.BaseGuard, BaseSpeed = p.BaseSpeed, BaseVitality = p.BaseVitality,
+                    Power = p.Power, Guard = p.Guard, Speed = p.Speed, Vitality = p.Vitality,
+                    OnScreen = true
+                });
+            }
+            else
+            {
+                var rng = new BattleRng(Mix(seed, "member:" + i));
+                var (bp, bg, bs, bv) = RollSeededBase(rng);
+                string el = PetGame.Wheel[(el0 + i * 2) % PetGame.Wheel.Count];
+                p.Squad.Add(new PetMember
+                {
+                    Name = PetGame.DefaultPetName(i),
+                    Element = el,
+                    BasePower = bp, BaseGuard = bg, BaseSpeed = bs, BaseVitality = bv,
+                    OnScreen = false
+                });
+            }
+        }
+        if (p.Squad.Count > SquadSize) p.Squad.RemoveRange(SquadSize, p.Squad.Count - SquadSize);
+        for (int i = 0; i < SquadSize; i++)
+        {
+            var m = p.Squad[i];
+            if (string.IsNullOrWhiteSpace(m.Name)) m.Name = PetGame.DefaultPetName(i);
+            m.Element = PetGame.NormalizeElement(m.Element);
+            m.Power = Math.Max(0, m.Power); m.Guard = Math.Max(0, m.Guard); m.Speed = Math.Max(0, m.Speed); m.Vitality = Math.Max(0, m.Vitality);
+            if (!PetGame.ValidBase(m.BasePower, m.BaseGuard, m.BaseSpeed, m.BaseVitality))
+                m.BasePower = m.BaseGuard = m.BaseSpeed = m.BaseVitality = PetGame.EvenStat;
+            if (PetGame.SpentPoints(m) > PetGame.PointBudget(p.Level)) m.Power = m.Guard = m.Speed = m.Vitality = 0;
+            m.Deck ??= [];
+            m.PetCode ??= "";
+        }
+    }
+
+    public static void SyncFlatDeck(PetProgress p)
+    {
+        p.Deck = p.Squad.SelectMany(m => m.Deck).ToList();
+    }
+
+    /// <summary>The random starter set of <see cref="DeckSize"/> cards every install starts with.</summary>
     public static List<string> Starter(long seed)
     {
         var rng = new BattleRng(Mix(seed, "starter"));
@@ -174,54 +308,164 @@ public static partial class PetCards
             }
         }
         for (int i = 0; i < 2; i++) Take(rares);
-        // Enough attacks that every starter can win a fight.
         var attacks = commons.Where(c => c.Damage > 0).ToList();
         while (deck.Count(c => CardOf(c).Damage > 0) < 9) Take(attacks);
         while (deck.Count < DeckSize) Take(commons);
         return deck;
     }
 
-    /// <summary>Gives a new install its seed, starter cards and deck; repairs a deck that no longer fits the collection.</summary>
+    /// <summary>Gives a new install its seed, starter cards, 3-pet squad and per-pet decks.</summary>
     public static void EnsureStarted(PetProgress p, Random random)
     {
         if (p.Seed == 0)
         {
             p.Seed = random.NextInt64(1, long.MaxValue);
-            // A new install's element is random too; after that only a paid re-roll changes it.
             if (p.Cards.Count == 0) p.Element = PetGame.RollElement(random);
         }
         if (p.Cards.Count == 0)
             foreach (var id in Starter(p.Seed)) p.Cards[id] = Owned(p, id) + 1;
-        if (p.Deck.Count == 0) p.Deck = p.Cards.SelectMany(kv => Enumerable.Repeat(kv.Key, Math.Min(kv.Value, CopyLimit(CardOf(kv.Key))))).Take(DeckSize).ToList();
+        EnsureSquad(p);
+        if (p.Squad.All(m => m.Deck.Count == 0))
+            AutoSquadDecks(p);
+        else
+            SyncFlatDeck(p);
     }
 
     public static void Normalize(PetProgress p)
     {
         p.Cards = (p.Cards ?? []).Where(kv => IsCard(kv.Key) && kv.Value > 0).ToDictionary(kv => kv.Key, kv => Math.Min(kv.Value, MaxOwned));
-        var deck = new List<string>();
-        foreach (var id in p.Deck ?? [])
-            if (IsCard(id) && deck.Count < DeckSize && deck.Count(c => c == id) < Math.Min(Owned(p, id), CopyLimit(CardOf(id)))) deck.Add(id);
-        p.Deck = deck;
+        EnsureSquad(p);
+        var usedTotal = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var m in p.Squad)
+        {
+            var clean = new List<string>();
+            foreach (var id in m.Deck)
+            {
+                if (!IsCard(id) || clean.Count >= PetDeckSize) continue;
+                int limit = CopyLimit(CardOf(id));
+                int used = usedTotal.GetValueOrDefault(id);
+                if (clean.Count(c => c == id) >= limit || used >= Owned(p, id)) continue;
+                clean.Add(id);
+                usedTotal[id] = used + 1;
+            }
+            m.Deck = clean;
+        }
+        // Migrate an old single-deck save into the 3-pet squad if all 3 pet decks are empty.
+        if (p.Squad.All(m => m.Deck.Count == 0) && p.Cards.Count > 0)
+            AutoSquadDecks(p);
+        else
+            SyncFlatDeck(p);
         p.ShopDay ??= "";
         p.ShopBought = (p.ShopBought ?? []).Where(i => i is >= 0 and < ShopSlots).Distinct().ToList();
         p.CardWins = Math.Max(0, p.CardWins); p.CardLosses = Math.Max(0, p.CardLosses);
     }
 
-    // ── Deck building ────────────────────────────────────────────────────
+    // ── Deck building (per-pet 6-card decks) ─────────────────────────────
 
-    public static bool DeckReady(PetProgress p) => p.Deck.Count == DeckSize;
+    public static bool PetDeckReady(PetProgress p, int petIndex) => PetAt(p, petIndex).Deck.Count == PetDeckSize;
+    public static bool DeckReady(PetProgress p) => p.Squad is { Count: SquadSize } && p.Squad.All(m => m.Deck.Count == PetDeckSize);
 
-    public static bool CanAddToDeck(PetProgress p, string id) =>
-        IsCard(id) && p.Deck.Count < DeckSize && InDeck(p, id) < Math.Min(Owned(p, id), CopyLimit(CardOf(id)));
-
-    public static bool AddToDeck(PetProgress p, string id)
+    /// <summary>Copies of a card this pet can hold given the card's copy limit and copies unused by other pets.</summary>
+    public static int PetDeckRoom(PetProgress p, int petIndex, string id)
     {
-        if (!CanAddToDeck(p, id)) return false;
-        p.Deck.Add(id);
+        if (!IsCard(id)) return 0;
+        int here = InPetDeck(p, petIndex, id);
+        int usedElsewhere = InDeck(p, id) - here;
+        int available = Math.Max(0, Owned(p, id) - usedElsewhere);
+        return Math.Min(available, CopyLimit(CardOf(id)));
+    }
+
+    public static int DeckRoom(PetProgress p, string id) => IsCard(id) ? Math.Min(Owned(p, id), CopyLimit(CardOf(id))) : 0;
+
+    public static bool CanAddToPetDeck(PetProgress p, int petIndex, string id)
+    {
+        var pet = PetAt(p, petIndex);
+        return IsCard(id) && pet.Deck.Count < PetDeckSize && InPetDeck(p, petIndex, id) < PetDeckRoom(p, petIndex, id);
+    }
+
+    public static bool AddToPetDeck(PetProgress p, int petIndex, string id)
+    {
+        if (!CanAddToPetDeck(p, petIndex, id)) return false;
+        PetAt(p, petIndex).Deck.Add(id);
+        SyncFlatDeck(p);
         return true;
     }
 
-    public static bool RemoveFromDeck(PetProgress p, string id) => p.Deck.Remove(id);
+    public static bool RemoveFromPetDeck(PetProgress p, int petIndex, string id)
+    {
+        if (!PetAt(p, petIndex).Deck.Remove(id)) return false;
+        SyncFlatDeck(p);
+        return true;
+    }
+
+    public static bool SwapInPetDeck(PetProgress p, int petIndex, string outId, string inId)
+    {
+        var pet = PetAt(p, petIndex);
+        if (outId == inId || InPetDeck(p, petIndex, outId) == 0 || !IsCard(inId) || InPetDeck(p, petIndex, inId) >= PetDeckRoom(p, petIndex, inId)) return false;
+        pet.Deck[pet.Deck.IndexOf(outId)] = inId;
+        SyncFlatDeck(p);
+        return true;
+    }
+
+    public static bool CanAddToDeck(PetProgress p, string id) => Enumerable.Range(0, SquadSize).Any(i => CanAddToPetDeck(p, i, id));
+    public static bool AddToDeck(PetProgress p, string id)
+    {
+        for (int i = 0; i < SquadSize; i++) if (AddToPetDeck(p, i, id)) return true;
+        return false;
+    }
+    public static bool RemoveFromDeck(PetProgress p, string id)
+    {
+        for (int i = SquadSize - 1; i >= 0; i--) if (RemoveFromPetDeck(p, i, id)) return true;
+        return false;
+    }
+    public static bool SwapInDeck(PetProgress p, string outId, string inId) => SwapInPetDeck(p, 0, outId, inId);
+
+    /// <summary>Automatically builds balanced 6-card decks for all 3 pets from the shared collection.</summary>
+    public static void AutoSquadDecks(PetProgress p)
+    {
+        EnsureSquad(p);
+        foreach (var m in p.Squad) m.Deck.Clear();
+        var remaining = p.Cards.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        int Score(PetMember m, PetCard c, int role)
+        {
+            string el = PetGame.NormalizeElement(m.Element);
+            int s = RarityRank(c.Rarity) * 10 + (c.Element == el ? 8 : c.Element.Length == 0 ? 3 : 0) - Math.Max(0, c.Cost - 2) * 3;
+            // Front favours defence/thorns/heal; Back favours damage/combo.
+            if (role == 0 && (c.Block > 0 || c.Thorns > 0 || c.Heal > 0 || c.Parry > 0)) s += 4;
+            if (role == 2 && c.Damage > 0) s += 4;
+            return s;
+        }
+        bool TryPick(int slot, Func<PetCard, bool> match)
+        {
+            var m = p.Squad[slot];
+            if (m.Deck.Count >= PetDeckSize) return false;
+            var best = remaining
+                .Where(kv => kv.Value > 0 && IsCard(kv.Key))
+                .Select(kv => CardOf(kv.Key))
+                .Where(c => match(c) && m.Deck.Count(x => x == c.Id) < CopyLimit(c))
+                .OrderByDescending(c => Score(m, c, slot) - m.Deck.Count(x => x == c.Id) * 3)
+                .ThenBy(c => c.Cost)
+                .ThenBy(c => c.Id, StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (best is null) return false;
+            m.Deck.Add(best.Id);
+            remaining[best.Id]--;
+            return true;
+        }
+        // Round-robin so all 3 pets get strong cards, attacks, and role coverage.
+        for (int r = 0; r < 3; r++) for (int s = 0; s < SquadSize; s++) TryPick(s, c => c.Damage > 0);
+        for (int s = 0; s < SquadSize; s++) TryPick(s, c => c.Kind is "defend" or "counter");
+        for (int s = 0; s < SquadSize; s++) TryPick(s, c => c.Kind == "heal");
+        for (int r = 0; r < PetDeckSize; r++) for (int s = 0; s < SquadSize; s++) TryPick(s, c => c.Kind != "heal");
+        for (int r = 0; r < PetDeckSize; r++) for (int s = 0; s < SquadSize; s++) TryPick(s, _ => true);
+        SyncFlatDeck(p);
+    }
+
+    public static List<string> AutoDeck(PetProgress p)
+    {
+        AutoSquadDecks(p);
+        return p.Deck.ToList();
+    }
 
     // ── Daily shop ───────────────────────────────────────────────────────
 
@@ -298,35 +542,65 @@ public static partial class PetCards
         return RollRarity(new BattleRng((ulong)random.NextInt64()), pool, stage + (boss ? 20 : 0));
     }
 
-    // ── Loadouts ─────────────────────────────────────────────────────────
+    // ── 3-pet Loadouts ───────────────────────────────────────────────────
 
-    public const int MaxLoadoutChars = 768;
+    public const int MaxLoadoutChars = 2048;
 
-    public sealed record Loadout(string Name, string PetCode, int Level, string Element, int MaxHp, int Power, int Guard, int Speed, IReadOnlyList<string> Deck, int Vitality = 0);
+    public sealed record UnitLoadout(string Name, string PetCode, string Element, int MaxHp, int Power, int Guard, int Speed, IReadOnlyList<string> Deck, int Vitality = 0);
 
-    public static int TotalPower(PetProgress p) => p.BasePower + p.Power;
-    public static int TotalGuard(PetProgress p) => p.BaseGuard + p.Guard;
-    public static int TotalSpeed(PetProgress p) => p.BaseSpeed + p.Speed;
-    public static int TotalVitality(PetProgress p) => p.BaseVitality + p.Vitality;
-
-    /// <summary>HP from vitality. Level never adds strength: only the rolled stats and the capped bonus points do.</summary>
-    public static int MaxHpFor(int vitality) => 50 + Math.Max(0, vitality) * 4;
-
-    public static Loadout LoadoutFor(PetProgress p, string name, string petCode)
+    public sealed record Loadout(string Name, int Level, IReadOnlyList<UnitLoadout> Units)
     {
-        int vit = TotalVitality(p);
-        return new(name, petCode, p.Level, PetGame.NormalizeElement(p.Element), MaxHpFor(vit), TotalPower(p), TotalGuard(p), TotalSpeed(p),
-            DeckReady(p) ? p.Deck.ToList() : Starter(p.Seed), vit);
+        public string PetCode => Units.Count > 0 ? Units[0].PetCode : "";
+        public string Element => Units.Count > 0 ? Units[0].Element : "blaze";
+    }
+
+    public static int TotalPower(PetMember m) => m.BasePower + m.Power;
+    public static int TotalGuard(PetMember m) => m.BaseGuard + m.Guard;
+    public static int TotalSpeed(PetMember m) => m.BaseSpeed + m.Speed;
+    public static int TotalVitality(PetMember m) => m.BaseVitality + m.Vitality;
+
+    public static int TotalPower(PetProgress p) => TotalPower(PetAt(p, 0));
+    public static int TotalGuard(PetProgress p) => TotalGuard(PetAt(p, 0));
+    public static int TotalSpeed(PetProgress p) => TotalSpeed(PetAt(p, 0));
+    public static int TotalVitality(PetProgress p) => TotalVitality(PetAt(p, 0));
+
+    /// <summary>Per-pet HP from vitality for 3v3 battles.</summary>
+    public static int MaxHpFor(int vitality) => 42 + Math.Max(0, vitality) * 4;
+
+    public static Loadout LoadoutFor(PetProgress p, string teamName, IReadOnlyList<string> petCodes)
+    {
+        EnsureSquad(p);
+        var starter = Starter(p.Seed);
+        var units = new List<UnitLoadout>(SquadSize);
+        for (int i = 0; i < SquadSize; i++)
+        {
+            var m = p.Squad[i];
+            int vit = TotalVitality(m);
+            string code = i < petCodes.Count && petCodes[i].Length > 0 ? petCodes[i] : m.PetCode;
+            var deck = m.Deck.Count == PetDeckSize
+                ? m.Deck.ToList()
+                : starter.Skip(i * PetDeckSize).Take(PetDeckSize).ToList();
+            units.Add(new UnitLoadout(
+                string.IsNullOrWhiteSpace(m.Name) ? PetGame.DefaultPetName(i) : m.Name,
+                code,
+                PetGame.NormalizeElement(m.Element),
+                MaxHpFor(vit),
+                TotalPower(m),
+                TotalGuard(m),
+                TotalSpeed(m),
+                deck,
+                vit));
+        }
+        return new(teamName, p.Level, units);
     }
 
     /// <summary>Stat-scaled value: each stat point adds 4%, rounded to the nearest integer (0 stat leaves value exact).</summary>
     public static int Scale(int value, int stat) => value <= 0 || stat <= 0 ? value : value + (value * stat + 12) / 25;
 
-    private sealed class WireLoadout
+    private sealed class WireUnit
     {
         public string N { get; set; } = "";
         public string C { get; set; } = "";
-        public int L { get; set; } = 1;
         public string E { get; set; } = "blaze";
         public int P { get; set; }
         public int G { get; set; }
@@ -335,38 +609,62 @@ public static partial class PetCards
         public string D { get; set; } = "";
     }
 
-    public static Loadout SanitizeLoadout(Loadout l)
+    private sealed class WireLoadout
     {
-        string name = new string((l.Name ?? "").Trim().Where(ch => !char.IsControl(ch)).Take(40).ToArray());
-        string code = (l.PetCode ?? "").Trim();
-        if (code.Length > 80 || (code.Length > 0 && !code.StartsWith("pet1:", StringComparison.Ordinal))) code = "";
+        public string N { get; set; } = "";
+        public int L { get; set; } = 1;
+        public List<WireUnit> U { get; set; } = [];
+    }
+
+    public static UnitLoadout SanitizeUnit(UnitLoadout u, int slot)
+    {
+        string name = new string((u.Name ?? "").Trim().Where(ch => !char.IsControl(ch)).Take(24).ToArray());
+        if (name.Length == 0) name = PetGame.DefaultPetName(slot);
+        string code = CompanionProfileCodec.SanitizeWireCode(u.PetCode);
         int maxStat = PetGame.BaseStatMax + PetGame.MaxBonusPoints;
-        int p = Math.Clamp(l.Power, PetGame.BaseStatMin, maxStat);
-        int g = Math.Clamp(l.Guard, PetGame.BaseStatMin, maxStat);
-        int s = Math.Clamp(l.Speed, PetGame.BaseStatMin, maxStat);
-        int v = Math.Clamp(l.Vitality > 0 ? l.Vitality : Math.Max(PetGame.BaseStatMin, (l.MaxHp - 50) / 4), PetGame.BaseStatMin, maxStat);
+        int p = Math.Clamp(u.Power, PetGame.BaseStatMin, maxStat);
+        int g = Math.Clamp(u.Guard, PetGame.BaseStatMin, maxStat);
+        int s = Math.Clamp(u.Speed, PetGame.BaseStatMin, maxStat);
+        int v = Math.Clamp(u.Vitality > 0 ? u.Vitality : Math.Max(PetGame.BaseStatMin, (u.MaxHp - 42) / 4), PetGame.BaseStatMin, maxStat);
         if (p + g + s + v > PetGame.BaseTotal + PetGame.MaxBonusPoints)
             p = g = s = v = PetGame.EvenStat;
         var deck = new List<string>();
-        foreach (var id in l.Deck ?? [])
-            if (IsCard(id) && deck.Count < DeckSize && deck.Count(c => c == id) < CopyLimit(CardOf(id))) deck.Add(id);
-        if (deck.Count < DeckSize)
+        foreach (var id in u.Deck ?? [])
+            if (IsCard(id) && deck.Count < PetDeckSize && deck.Count(c => c == id) < CopyLimit(CardOf(id))) deck.Add(id);
+        if (deck.Count < PetDeckSize)
         {
-            foreach (var fallback in Starter(1))
-                if (deck.Count < DeckSize && deck.Count(c => c == fallback) < CopyLimit(CardOf(fallback))) deck.Add(fallback);
-            while (deck.Count < DeckSize) deck.Add("strike");
+            foreach (var fallback in Starter(slot + 1))
+                if (deck.Count < PetDeckSize && deck.Count(c => c == fallback) < CopyLimit(CardOf(fallback))) deck.Add(fallback);
+            while (deck.Count < PetDeckSize) deck.Add("strike");
         }
-        return new(name, code, Math.Clamp(l.Level, 1, PetGame.MaxLevel), PetGame.NormalizeElement(l.Element), MaxHpFor(v), p, g, s, deck, v);
+        return new(name, code, PetGame.NormalizeElement(u.Element), MaxHpFor(v), p, g, s, deck, v);
+    }
+
+    public static Loadout SanitizeLoadout(Loadout l)
+    {
+        string name = new string((l.Name ?? "").Trim().Where(ch => !char.IsControl(ch)).Take(40).ToArray());
+        var units = new List<UnitLoadout>(SquadSize);
+        for (int i = 0; i < SquadSize; i++)
+        {
+            var src = i < (l.Units?.Count ?? 0) ? l.Units![i] : new UnitLoadout(PetGame.DefaultPetName(i), "", PetGame.Wheel[i], MaxHpFor(PetGame.EvenStat), PetGame.EvenStat, PetGame.EvenStat, PetGame.EvenStat, Starter(i + 1).Take(PetDeckSize).ToList(), PetGame.EvenStat);
+            units.Add(SanitizeUnit(src, i));
+        }
+        return new(name, Math.Clamp(l.Level, 1, PetGame.MaxLevel), units);
     }
 
     public static string EncodeLoadout(Loadout loadout)
     {
         var s = SanitizeLoadout(loadout);
-        var wire = new WireLoadout { N = s.Name, C = s.PetCode, L = s.Level, E = s.Element, P = s.Power, G = s.Guard, S = s.Speed, V = s.Vitality, D = string.Join(',', s.Deck) };
+        var wire = new WireLoadout
+        {
+            N = s.Name,
+            L = s.Level,
+            U = s.Units.Select(u => new WireUnit { N = u.Name, C = u.PetCode, E = u.Element, P = u.Power, G = u.Guard, S = u.Speed, V = u.Vitality, D = string.Join(',', u.Deck) }).ToList()
+        };
         string json = JsonSerializer.Serialize(wire);
         if (json.Length > MaxLoadoutChars)
         {
-            wire.C = "";
+            foreach (var u in wire.U) u.C = "";
             json = JsonSerializer.Serialize(wire);
         }
         return json;
@@ -378,56 +676,88 @@ public static partial class PetCards
         try
         {
             var w = JsonSerializer.Deserialize<WireLoadout>(json);
-            if (w is null) return null;
-            var deck = (w.D ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
-            return SanitizeLoadout(new(w.N, w.C, w.L, w.E, MaxHpFor(w.V), w.P, w.G, w.S, deck, w.V));
+            if (w is null || w.U is not { Count: > 0 }) return null;
+            var units = w.U.Select((u, i) => new UnitLoadout(
+                u.N, u.C, u.E, MaxHpFor(u.V), u.P, u.G, u.S,
+                (u.D ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries), u.V)).ToList();
+            return SanitizeLoadout(new(w.N, w.L, units));
         }
         catch (JsonException) { return null; }
     }
 }
 
-public sealed record CardEvent(int Actor, string Kind, string Card, int Amount = 0, int TypePercent = 100);
+public sealed record CardEvent(int Actor, string Kind, string Card, int Amount = 0, int TypePercent = 100, int Unit = 0, int SourceSide = -1, int SourceUnit = -1);
 
 /// <summary>
-/// A one-on-one card battle. Each round both sides get energy and a hand, secretly pick cards, then the round plays out:
-/// interrupts first, then defence, healing, parries and skills, then attacks in speed order. Deterministic for a given seed and choices.
+/// A 3v3 Axie-style card battle. Each round all living pets act in Speed order (Fastest → Slowest); on each pet's
+/// turn, its queued cards execute strictly in the exact 1 → 2 → 3 → 4 order the player lined them up, with zero
+/// auto-aligning. Deterministic for a given seed and choices.
 /// </summary>
 public sealed class CardBattle
 {
+    public sealed record HandCard(int Unit, string CardId);
+
+    public sealed class Stack
+    {
+        public required string Source { get; init; }
+        public int Amount { get; set; }
+    }
+
+    public sealed class UnitState
+    {
+        public required int Index { get; init; }
+        public required PetCards.UnitLoadout Loadout { get; init; }
+        public int Hp { get; set; }
+        public bool Alive => Hp > 0;
+        public int Block { get; set; }
+        public int Thorns { get; set; }
+        public List<Stack> Burns { get; } = [];
+        public List<Stack> Poisons { get; } = [];
+        public List<Stack> Regens { get; } = [];
+        public int Burn { get => Burns.Sum(x => x.Amount); set => Reset(Burns, value); }
+        public int Weak { get; set; }
+        public int Poison { get => Poisons.Sum(x => x.Amount); set => Reset(Poisons, value); }
+        public int Sleep { get; set; }
+        public int Fear { get; set; }
+        public int Slow { get; set; }
+        public int Regen { get => Regens.Sum(x => x.Amount); set => Reset(Regens, value); }
+        public int Rage { get; set; }
+        public int Fatigue { get; set; }
+        internal bool HealedThisRound, SleepFresh, SlowFresh;
+        public List<string> Parries { get; } = [];
+        public List<(string Card, string Spec)> Traps { get; } = [];
+
+        private static void Reset(List<Stack> stacks, int total)
+        {
+            stacks.Clear();
+            if (total > 0) stacks.Add(new Stack { Source = "", Amount = total });
+        }
+
+        public static int From(List<Stack> stacks, string source) => stacks.FirstOrDefault(x => x.Source == source)?.Amount ?? 0;
+        internal static void Add(List<Stack> stacks, string source, int amount) { if (amount > 0) stacks.Add(new Stack { Source = source, Amount = amount }); }
+        internal static void Refresh(List<Stack> stacks, string source, int amount)
+        {
+            if (amount <= 0) return;
+            if (stacks.FirstOrDefault(x => x.Source == source) is { } own) own.Amount = Math.Max(own.Amount, amount);
+            else stacks.Add(new Stack { Source = source, Amount = amount });
+        }
+    }
+
     public sealed class Side
     {
         public required PetCards.Loadout Loadout { get; init; }
-        public int Hp { get; set; }
-        public int Block { get; set; }
-        public int Thorns { get; set; }
-        public int Burn { get; set; }
-        public int Weak { get; set; }
-        /// <summary>Damage at the end of each round; drops by one each time.</summary>
-        public int Poison { get; set; }
-        /// <summary>Rounds asleep: attack cards do nothing. A hit to HP wakes the pet.</summary>
-        public int Sleep { get; set; }
-        /// <summary>Attack cards that will miss.</summary>
-        public int Fear { get; set; }
-        /// <summary>Rounds acting after the foe whatever the speed.</summary>
-        public int Slow { get; set; }
-        /// <summary>Healing at the end of each round; drops by one each time.</summary>
-        public int Regen { get; set; }
-        /// <summary>Rounds of +30% damage.</summary>
-        public int Rage { get; set; }
-        /// <summary>Bonus energy added at the start of the next round.</summary>
-        public int NextEnergy { get; set; }
-        /// <summary>Energy drained from the next round's refill.</summary>
-        public int EnergyDrain { get; set; }
-        // Sleep and slow put on during a round still last through the next one.
-        internal bool SleepFresh, SlowFresh;
+        public required UnitState[] Units { get; init; }
         public int Energy { get; set; }
-        /// <summary>Parry cards waiting this round; each cancels one incoming attack card.</summary>
-        public List<string> Parries { get; } = [];
-        /// <summary>Reactive tricks armed this round that trigger when an enemy attack hits.</summary>
-        public List<(string Card, string Spec)> Traps { get; } = [];
-        public List<string> DrawPile { get; } = [];
-        public List<string> Hand { get; } = [];
-        public List<string> Discard { get; } = [];
+        public int NextEnergy { get; set; }
+        public int EnergyDrain { get; set; }
+        public List<HandCard> DrawPile { get; } = [];
+        public List<HandCard> Hand { get; } = [];
+        public List<HandCard> Discard { get; } = [];
+
+        public UnitState? FrontAlive => Units.FirstOrDefault(u => u.Alive);
+        public int AliveCount => Units.Count(u => u.Alive);
+        public int TotalHp => Units.Sum(u => u.Hp);
+        public int TotalMaxHp => Units.Sum(u => u.Loadout.MaxHp);
     }
 
     private readonly BattleRng rng;
@@ -435,24 +765,54 @@ public sealed class CardBattle
     public int Round { get; private set; }
     public bool Over { get; private set; }
     public int Winner { get; private set; } = -1;
+    /// <summary>Exact Speed turn order for the upcoming round so the UI can display it before cards are locked in.</summary>
+    public IReadOnlyList<(int Side, int Unit)> TurnOrder { get; private set; } = [];
 
     public CardBattle(PetCards.Loadout first, PetCards.Loadout second, ulong seed)
     {
         rng = new BattleRng(seed);
-        Sides = [Make(first), Make(second)];
-        foreach (var s in Sides) { Shuffle(s.DrawPile); s.Energy = PetCards.StartEnergy; Draw(s, PetCards.HandSize); }
+        Sides = [Make(PetCards.SanitizeLoadout(first)), Make(PetCards.SanitizeLoadout(second))];
+        foreach (var s in Sides)
+        {
+            Shuffle(s.DrawPile);
+            s.Energy = PetCards.StartEnergy;
+            Draw(s, PetCards.HandSize);
+        }
+        RollTurnOrder();
     }
 
     private static Side Make(PetCards.Loadout l)
     {
-        var s = new Side { Loadout = l, Hp = l.MaxHp };
-        s.DrawPile.AddRange(l.Deck);
+        var units = l.Units.Select((u, i) => new UnitState { Index = i, Loadout = u, Hp = u.MaxHp }).ToArray();
+        var s = new Side { Loadout = l, Units = units };
+        for (int i = 0; i < units.Length; i++)
+            foreach (var id in units[i].Loadout.Deck)
+                s.DrawPile.Add(new HandCard(i, id));
         return s;
     }
 
-    private void Shuffle(List<string> cards)
+    private void Shuffle(List<HandCard> cards)
     {
         for (int i = cards.Count - 1; i > 0; i--) { int j = rng.Below(i + 1); (cards[i], cards[j]) = (cards[j], cards[i]); }
+    }
+
+    private void RollTurnOrder()
+    {
+        var entries = new List<(int Side, int Unit, int Slowed, int Speed, int Hp, ulong Tie)>();
+        for (int side = 0; side < 2; side++)
+            for (int u = 0; u < Sides[side].Units.Length; u++)
+            {
+                var unit = Sides[side].Units[u];
+                if (!unit.Alive) continue;
+                entries.Add((side, u, unit.Slow > 0 ? 1 : 0, unit.Loadout.Speed, unit.Hp, rng.Next()));
+            }
+        TurnOrder = entries
+            .OrderBy(e => e.Slowed)
+            .ThenByDescending(e => e.Speed)
+            .ThenByDescending(e => e.Hp)
+            .ThenBy(e => e.Tie)
+            .Select(e => (e.Side, e.Unit))
+            .ToList();
     }
 
     private void Draw(Side s, int count)
@@ -464,12 +824,26 @@ public sealed class CardBattle
                 if (s.Discard.Count == 0) return;
                 s.DrawPile.AddRange(s.Discard); s.Discard.Clear(); Shuffle(s.DrawPile);
             }
-            s.Hand.Add(s.DrawPile[^1]);
-            s.DrawPile.RemoveAt(s.DrawPile.Count - 1);
+            while (s.DrawPile.Count > 0)
+            {
+                var card = s.DrawPile[^1];
+                s.DrawPile.RemoveAt(s.DrawPile.Count - 1);
+                if (!s.Units[card.Unit].Alive) continue;
+                s.Hand.Add(card);
+                break;
+            }
         }
     }
 
-    /// <summary>Keeps only cards that are in hand and affordable, in the given order.</summary>
+    private void PurgeUnitCards(int side, int unitIndex)
+    {
+        var s = Sides[side];
+        s.Hand.RemoveAll(c => c.Unit == unitIndex);
+        s.DrawPile.RemoveAll(c => c.Unit == unitIndex);
+        s.Discard.RemoveAll(c => c.Unit == unitIndex);
+    }
+
+    /// <summary>Keeps only cards in hand belonging to living pets that fit the team's energy, in exact picked order.</summary>
     public List<int> Validate(int side, IEnumerable<int> handIndexes)
     {
         var s = Sides[side];
@@ -478,7 +852,9 @@ public sealed class CardBattle
         foreach (int i in handIndexes.Distinct())
         {
             if (i < 0 || i >= s.Hand.Count) continue;
-            int cost = PetCards.CardOf(s.Hand[i]).Cost;
+            var hc = s.Hand[i];
+            if (!s.Units[hc.Unit].Alive) continue;
+            int cost = PetCards.CardOf(hc.CardId).Cost;
             if (cost > energy) continue;
             energy -= cost;
             picked.Add(i);
@@ -486,170 +862,298 @@ public sealed class CardBattle
         return picked;
     }
 
+    public UnitState? ResolvePrimaryEnemy(int foeSide, string target)
+    {
+        var foe = Sides[foeSide];
+        return target switch
+        {
+            PetCards.TargetBack => foe.Units.LastOrDefault(u => u.Alive),
+            PetCards.TargetFastest => foe.Units.Where(u => u.Alive).OrderByDescending(u => u.Loadout.Speed).ThenBy(u => u.Index).FirstOrDefault(),
+            PetCards.TargetLowest => foe.Units.Where(u => u.Alive).OrderBy(u => u.Hp).ThenBy(u => u.Index).FirstOrDefault(),
+            _ => foe.FrontAlive
+        };
+    }
+
+    public List<UnitState> ResolveEnemyTargets(int foeSide, string target)
+    {
+        var foe = Sides[foeSide];
+        if (target == PetCards.TargetAll) return foe.Units.Where(u => u.Alive).ToList();
+        return ResolvePrimaryEnemy(foeSide, target) is { } single ? [single] : [];
+    }
+
+    public List<UnitState> ResolveAllyTargets(int side, int casterUnit, string target)
+    {
+        var team = Sides[side];
+        if (target == PetCards.TargetAllAllies) return team.Units.Where(u => u.Alive).ToList();
+        if (target == PetCards.TargetAllyLowest)
+        {
+            var hurt = team.Units.Where(u => u.Alive && u.Hp < u.Loadout.MaxHp)
+                .OrderBy(u => u.Hp * 1000 / Math.Max(1, u.Loadout.MaxHp))
+                .ThenBy(u => u.Hp)
+                .ThenBy(u => u.Index)
+                .FirstOrDefault();
+            if (hurt is not null) return [hurt];
+            return team.Units[casterUnit].Alive ? [team.Units[casterUnit]] : (team.FrontAlive is { } f ? [f] : []);
+        }
+        return team.Units[casterUnit].Alive ? [team.Units[casterUnit]] : [];
+    }
+
     public List<CardEvent> PlayRound(IEnumerable<int> picks0, IEnumerable<int> picks1)
     {
         var events = new List<CardEvent>();
         if (Over) return events;
         Round++;
-        var played = new List<string>[2];
+
+        var perUnit = new List<string>[2, PetCards.SquadSize];
+        for (int side = 0; side < 2; side++)
+            for (int u = 0; u < PetCards.SquadSize; u++)
+                perUnit[side, u] = [];
+
         for (int side = 0; side < 2; side++)
         {
             var s = Sides[side];
             var idx = Validate(side, side == 0 ? picks0 : picks1);
-            played[side] = idx.Select(i => s.Hand[i]).ToList();
-            foreach (int i in idx.OrderByDescending(i => i)) { s.Discard.Add(s.Hand[i]); s.Hand.RemoveAt(i); }
-            s.Energy -= played[side].Sum(c => PetCards.CardOf(c).Cost);
-            s.Block = 0; s.Thorns = 0; s.Parries.Clear(); s.Traps.Clear();
-        }
-
-        // Interrupts land first and cancel the foe's non-attack cards (interrupts land together, so they never cancel each other).
-        for (int side = 0; side < 2; side++)
-            foreach (var id in played[side].Where(c => PetCards.CardOf(c).Interrupt))
-                Support(side, PetCards.CardOf(id), events);
-        var cancelled = new[] { new List<string>(), new List<string>() };
-        for (int side = 0; side < 2; side++)
-        {
-            if (!played[1 - side].Any(c => PetCards.CardOf(c).Interrupt)) continue;
-            foreach (var id in played[side].Where(c => PetCards.CardOf(c) is { Damage: 0, Interrupt: false }))
+            foreach (int i in idx)
             {
-                cancelled[side].Add(id);
-                events.Add(new(side, "interrupted", id));
+                var hc = s.Hand[i];
+                perUnit[side, hc.Unit].Add(hc.CardId);
             }
-        }
-        for (int side = 0; side < 2; side++)
-            foreach (var id in cancelled[side]) played[side].Remove(id);
-
-        // Defence, healing, parries and skills, for both sides.
-        for (int side = 0; side < 2; side++)
-            foreach (var id in played[side].Where(c => PetCards.CardOf(c) is { Damage: 0, Interrupt: false }))
-                Support(side, PetCards.CardOf(id), events);
-
-        // Then attacks, the faster pet first. Parries cancel attacks; a stun stops the foe's attacks still to come.
-        bool[] guarded = [played[0].Any(c => PetCards.CardOf(c).Block > 0), played[1].Any(c => PetCards.CardOf(c).Block > 0)];
-        bool[] comboReady = [played[0].Count >= 2, played[1].Count >= 2];
-        bool[] stunned = new bool[2];
-        int sp0 = Sides[0].Loadout.Speed, sp1 = Sides[1].Loadout.Speed;
-        bool slow0 = Sides[0].Slow > 0, slow1 = Sides[1].Slow > 0;
-        int first = slow0 != slow1 ? (slow0 ? 1 : 0) : sp0 > sp1 ? 0 : sp1 > sp0 ? 1 : rng.Below(2);
-        foreach (int side in new[] { first, 1 - first })
-            foreach (var id in played[side].Where(c => PetCards.CardOf(c).Damage > 0))
+            foreach (int i in idx.OrderByDescending(i => i))
             {
-                if (Over) break;
+                s.Discard.Add(s.Hand[i]);
+                s.Hand.RemoveAt(i);
+            }
+            int spent = 0;
+            for (int u = 0; u < PetCards.SquadSize; u++) spent += perUnit[side, u].Sum(c => PetCards.CardOf(c).Cost);
+            s.Energy -= spent;
+            foreach (var u in s.Units) { u.Block = 0; u.Thorns = 0; u.Parries.Clear(); u.Traps.Clear(); }
+        }
+
+        // Execute living pets in exact Speed order; each pet runs its queued cards in exact 1→4 user order (NO auto-aligning).
+        bool[,] stunned = new bool[2, PetCards.SquadSize];
+        bool[,] interrupted = new bool[2, PetCards.SquadSize];
+
+        foreach (var (side, unitIndex) in TurnOrder)
+        {
+            if (Over) break;
+            var me = Sides[side].Units[unitIndex];
+            if (!me.Alive) continue;
+            var queue = perUnit[side, unitIndex];
+            if (queue.Count == 0) continue;
+            bool comboReady = queue.Count >= 2;
+
+            foreach (var id in queue)
+            {
+                if (Over || !me.Alive) break;
+                var foeSide = Sides[1 - side];
                 var card = PetCards.CardOf(id);
-                var me = Sides[side];
-                var foe = Sides[1 - side];
-                if (stunned[side]) { events.Add(new(side, "fizzle", id)); continue; }
-                if (me.Sleep > 0) { events.Add(new(side, "snooze", id)); continue; }
-                if (me.Fear > 0) { me.Fear--; events.Add(new(side, "miss", id)); continue; }
-                if (foe.Parries.Count > 0 && !card.Feint)
+                var primaryTarget = ResolvePrimaryEnemy(1 - side, card.EffectiveTarget);
+                if (primaryTarget is null) break;
+
+                if (stunned[side, unitIndex])
                 {
-                    var parry = PetCards.CardOf(foe.Parries[0]);
-                    foe.Parries.RemoveAt(0);
-                    events.Add(new(side, "parried", id));
-                    Strike(1 - side, parry, parry.Parry, 1, false, 0, events);
+                    events.Add(new(side, "fizzle", id, Unit: unitIndex));
                     continue;
                 }
-                events.Add(new(side, "play", card.Id));
-                int punish = guarded[1 - side] && card.Punish > 0 ? PetCards.Scale(card.Punish, me.Loadout.Speed) : 0;
-                int combo = comboReady[side] && card.Combo > 0 ? PetCards.Scale(card.Combo, me.Loadout.Speed) : 0;
-                if (combo > 0) events.Add(new(side, "combo", card.Id, combo));
-                if (Attack(side, card, punish, combo, events) && card.Stun && !stunned[1 - side] && !Over)
+
+                if (card.Damage == 0)
                 {
-                    stunned[1 - side] = true;
-                    events.Add(new(1 - side, "stun", card.Id));
+                    if (!card.Interrupt && interrupted[side, unitIndex])
+                    {
+                        events.Add(new(side, "interrupted", id, Unit: unitIndex));
+                        continue;
+                    }
+                    Support(side, unitIndex, 1 - side, card, interrupted, events);
+                    continue;
+                }
+
+                // Attack card: strictly in its queued position.
+                if (me.Sleep > 0) { events.Add(new(side, "snooze", id, Unit: unitIndex)); continue; }
+                if (me.Fear > 0) { me.Fear--; events.Add(new(side, "miss", id, Unit: unitIndex)); continue; }
+                if (primaryTarget.Parries.Count > 0 && !card.Feint && card.EffectiveTarget != PetCards.TargetAll)
+                {
+                    var parry = PetCards.CardOf(primaryTarget.Parries[0]);
+                    primaryTarget.Parries.RemoveAt(0);
+                    events.Add(new(side, "parried", id, Unit: unitIndex, SourceSide: 1 - side, SourceUnit: primaryTarget.Index));
+                    Strike(1 - side, primaryTarget.Index, side, unitIndex, parry, parry.Parry, 1, false, events);
+                    continue;
+                }
+
+                events.Add(new(side, "play", card.Id, Unit: unitIndex));
+                int punish = primaryTarget.Block > 0 && card.Punish > 0 ? PetCards.Scale(card.Punish, me.Loadout.Speed) : 0;
+                int combo = comboReady && card.Combo > 0 ? PetCards.Scale(card.Combo, me.Loadout.Speed) : 0;
+                if (combo > 0) events.Add(new(side, "combo", card.Id, combo, Unit: unitIndex));
+                if (Attack(side, unitIndex, card, punish, combo, events, out var hitUnits) && card.Stun && hitUnits.Count > 0 && !Over)
+                {
+                    foreach (int hitIdx in hitUnits.Distinct())
+                    {
+                        var hitUnit = Sides[1 - side].Units[hitIdx];
+                        if (hitUnit.Alive && !stunned[1 - side, hitIdx])
+                        {
+                            stunned[1 - side, hitIdx] = true;
+                            events.Add(new(1 - side, "stun", card.Id, Unit: hitIdx, SourceSide: side, SourceUnit: unitIndex));
+                        }
+                    }
                 }
             }
+        }
 
-        // End of round: burns, weakness wears off, refill.
+        // End of round: burns, poisons, regens tick on all living units.
         for (int side = 0; side < 2 && !Over; side++)
         {
-            var s = Sides[side];
-            if (s.Burn > 0)
+            foreach (var u in Sides[side].Units)
             {
-                int dmg = s.Burn;
-                s.Hp = Math.Max(0, s.Hp - dmg);
-                s.Burn = Math.Max(0, s.Burn - 2);
-                events.Add(new(side, "burn", "", dmg));
-                CheckOver(events);
-            }
-            if (s.Poison > 0 && !Over)
-            {
-                int dmg = s.Poison;
-                s.Hp = Math.Max(0, s.Hp - dmg);
-                s.Poison--;
-                events.Add(new(side, "poison", "", dmg));
-                CheckOver(events);
-            }
-            if (s.Regen > 0 && !Over)
-            {
-                HealSide(side, s.Regen, "", events);
-                s.Regen--;
+                if (Over || !u.Alive) continue;
+                foreach (var b in u.Burns.ToList())
+                {
+                    if (Over || !u.Alive) break;
+                    u.Hp = Math.Max(0, u.Hp - b.Amount);
+                    events.Add(new(side, "burn", b.Source, b.Amount, Unit: u.Index));
+                    b.Amount = Math.Max(0, b.Amount - 2);
+                    CheckUnitFaint(side, u.Index, events);
+                }
+                foreach (var po in u.Poisons.ToList())
+                {
+                    if (Over || !u.Alive) break;
+                    u.Hp = Math.Max(0, u.Hp - po.Amount);
+                    events.Add(new(side, "poison", po.Source, po.Amount, Unit: u.Index));
+                    po.Amount--;
+                    CheckUnitFaint(side, u.Index, events);
+                }
+                if (u.Alive)
+                {
+                    foreach (var rg in u.Regens.ToList())
+                    {
+                        if (Over || !u.Alive) break;
+                        HealUnit(side, u.Index, rg.Amount, rg.Source, events);
+                        rg.Amount--;
+                    }
+                }
+                u.Burns.RemoveAll(x => x.Amount <= 0);
+                u.Poisons.RemoveAll(x => x.Amount <= 0);
+                u.Regens.RemoveAll(x => x.Amount <= 0);
             }
         }
+
         foreach (var s in Sides)
         {
-            if (s.Weak > 0) s.Weak--;
-            if (s.Rage > 0) s.Rage--;
-            if (s.SleepFresh) s.SleepFresh = false; else if (s.Sleep > 0) s.Sleep--;
-            if (s.SlowFresh) s.SlowFresh = false; else if (s.Slow > 0) s.Slow--;
+            foreach (var u in s.Units)
+            {
+                if (!u.Alive) continue;
+                if (u.Weak > 0) u.Weak--;
+                if (u.Rage > 0) u.Rage--;
+                if (u.HealedThisRound) u.HealedThisRound = false; else if (u.Fatigue > 0) u.Fatigue--;
+                if (u.SleepFresh) u.SleepFresh = false; else if (u.Sleep > 0) u.Sleep--;
+                if (u.SlowFresh) u.SlowFresh = false; else if (u.Slow > 0) u.Slow--;
+            }
             int gain = Math.Max(1, PetCards.EnergyPerRound + s.NextEnergy - s.EnergyDrain);
             s.NextEnergy = 0; s.EnergyDrain = 0;
             s.Energy = Math.Min(PetCards.MaxEnergy, s.Energy + gain);
-            Draw(s, Math.Max(0, PetCards.HandSize - s.Hand.Count));
+            Draw(s, PetCards.DrawPerRound);
         }
+
         if (!Over && Round >= PetCards.MaxRounds)
         {
             Over = true;
-            long a = (long)Sides[0].Hp * Sides[1].Loadout.MaxHp, b = (long)Sides[1].Hp * Sides[0].Loadout.MaxHp;
+            long a = (long)Sides[0].TotalHp * Sides[1].TotalMaxHp, b = (long)Sides[1].TotalHp * Sides[0].TotalMaxHp;
             Winner = a > b ? 0 : b > a ? 1 : -1;
             events.Add(new(Winner, "timeout", ""));
         }
+        if (!Over) RollTurnOrder();
         return events;
     }
 
-    private void Support(int side, PetCard card, List<CardEvent> events)
+    private void Support(int side, int unitIndex, int foeSide, PetCard card, bool[,] interrupted, List<CardEvent> events)
     {
-        var me = Sides[side];
-        var foe = Sides[1 - side];
-        events.Add(new(side, "play", card.Id));
-        if (card.Block > 0) { int b = PetCards.Scale(card.Block, me.Loadout.Guard); me.Block += b; events.Add(new(side, "block", card.Id, b)); }
-        if (card.Thorns > 0) { int th = PetCards.Scale(card.Thorns, me.Loadout.Guard); me.Thorns += th; events.Add(new(side, "thorns", card.Id, th)); }
-        if (card.OnHit.Length > 0) { me.Traps.Add((card.Id, card.OnHit)); events.Add(new(side, "trap", card.Id)); }
-        if (card.Parry > 0) { me.Parries.Add(card.Id); events.Add(new(side, "parry", card.Id, card.Parry)); }
-        if (card.Interrupt) events.Add(new(side, "interrupt", card.Id));
-        if (card.Cleanse && (me.Burn > 0 || me.Weak > 0 || me.Poison > 0 || me.Sleep > 0 || me.Fear > 0 || me.Slow > 0))
+        var team = Sides[side];
+        var me = team.Units[unitIndex];
+        string tgt = card.EffectiveTarget;
+        var allies = ResolveAllyTargets(side, unitIndex, tgt);
+        var foes = ResolveEnemyTargets(foeSide, tgt);
+        events.Add(new(side, "play", card.Id, Unit: unitIndex));
+
+        if (card.Block > 0)
         {
-            me.Burn = 0; me.Weak = 0; me.Poison = 0; me.Sleep = 0; me.Fear = 0; me.Slow = 0;
-            me.SleepFresh = false; me.SlowFresh = false;
-            events.Add(new(side, "cleanse", card.Id));
+            int b = PetCards.Scale(card.Block, me.Loadout.Guard);
+            if (tgt == PetCards.TargetAllAllies)
+            {
+                int perAlly = allies.Count > 1 ? Math.Max(1, b * 75 / 100) : b;
+                foreach (var a in allies) { a.Block += perAlly; events.Add(new(side, "block", card.Id, perAlly, Unit: a.Index)); }
+            }
+            else if (tgt == PetCards.TargetAllyLowest)
+            {
+                foreach (var a in allies) { a.Block += b; events.Add(new(side, "block", card.Id, b, Unit: a.Index)); }
+            }
+            else { me.Block += b; events.Add(new(side, "block", card.Id, b, Unit: unitIndex)); }
         }
-        if (card.Heal > 0) HealSide(side, PetCards.Scale(card.Heal, me.Loadout.Vitality), card.Id, events);
-        if (card.Burn > 0) { int bn = PetCards.Scale(card.Burn, me.Loadout.Power); foe.Burn += bn; events.Add(new(1 - side, "burned", card.Id, bn)); }
-        if (card.Weak > 0) { foe.Weak = Math.Max(foe.Weak, card.Weak); events.Add(new(1 - side, "weak", card.Id, card.Weak)); }
-        Afflict(side, card, events);
-        if (card.Energy > 0) { me.Energy = Math.Min(PetCards.MaxEnergy, me.Energy + card.Energy); events.Add(new(side, "energy", card.Id, card.Energy)); }
-        if (card.NextEnergy > 0) { me.NextEnergy += card.NextEnergy; events.Add(new(side, "nextenergy", card.Id, card.NextEnergy)); }
-        if (card.StealEnergy > 0) Steal(side, card, events);
-        if (card.Draw > 0) { Draw(me, card.Draw); events.Add(new(side, "draw", card.Id, card.Draw)); }
+        if (card.Thorns > 0)
+        {
+            int th = PetCards.Scale(card.Thorns, me.Loadout.Guard);
+            if (tgt is PetCards.TargetAllyLowest or PetCards.TargetAllAllies)
+                foreach (var a in allies) { a.Thorns += th; events.Add(new(side, "thorns", card.Id, th, Unit: a.Index)); }
+            else { me.Thorns += th; events.Add(new(side, "thorns", card.Id, th, Unit: unitIndex)); }
+        }
+        if (card.OnHit.Length > 0) { me.Traps.Add((card.Id, card.OnHit)); events.Add(new(side, "trap", card.Id, Unit: unitIndex)); }
+        if (card.Parry > 0) { me.Parries.Add(card.Id); events.Add(new(side, "parry", card.Id, card.Parry, Unit: unitIndex)); }
+        if (card.Interrupt)
+        {
+            foreach (var foe in foes)
+            {
+                interrupted[foeSide, foe.Index] = true;
+                foe.Parries.Clear();
+                foe.Traps.Clear();
+                events.Add(new(side, "interrupt", card.Id, Unit: unitIndex, SourceSide: foeSide, SourceUnit: foe.Index));
+            }
+        }
+        if (card.Cleanse)
+        {
+            foreach (var a in allies)
+            {
+                if (a.Burn > 0 || a.Weak > 0 || a.Poison > 0 || a.Sleep > 0 || a.Fear > 0 || a.Slow > 0)
+                {
+                    a.Burn = 0; a.Weak = 0; a.Poison = 0; a.Sleep = 0; a.Fear = 0; a.Slow = 0;
+                    a.SleepFresh = false; a.SlowFresh = false;
+                    events.Add(new(side, "cleanse", card.Id, Unit: a.Index));
+                }
+            }
+        }
+        if (card.Heal > 0)
+        {
+            int rawHeal = PetCards.Scale(card.Heal, me.Loadout.Vitality);
+            if (tgt == PetCards.TargetAllAllies && allies.Count > 1) rawHeal = Math.Max(1, rawHeal * 75 / 100);
+            foreach (var a in allies) HealUnit(side, a.Index, Mend(a, rawHeal), card.Id, events);
+        }
+        foreach (var foe in foes)
+        {
+            if (card.Burn > 0) { int bn = PetCards.Scale(card.Burn, me.Loadout.Power); UnitState.Add(foe.Burns, card.Id, bn); events.Add(new(foeSide, "burned", card.Id, bn, Unit: foe.Index, SourceSide: side, SourceUnit: unitIndex)); }
+            if (card.Weak > 0) { foe.Weak = Math.Max(foe.Weak, card.Weak); events.Add(new(foeSide, "weak", card.Id, card.Weak, Unit: foe.Index, SourceSide: side, SourceUnit: unitIndex)); }
+            AfflictEnemy(side, unitIndex, foeSide, foe.Index, card, events);
+        }
+        foreach (var a in allies) AfflictAlly(side, a.Index, me, card, events);
+        foreach (var a in allies) Tire(a, card);
+        if (card.Energy > 0) { team.Energy = Math.Min(PetCards.MaxEnergy, team.Energy + card.Energy); events.Add(new(side, "energy", card.Id, card.Energy, Unit: unitIndex)); }
+        if (card.NextEnergy > 0) { team.NextEnergy += card.NextEnergy; events.Add(new(side, "nextenergy", card.Id, card.NextEnergy, Unit: unitIndex)); }
+        if (card.StealEnergy > 0 && foes.Count > 0) Steal(side, unitIndex, foeSide, foes[0].Index, card, events);
+        if (card.Draw > 0) { Draw(team, card.Draw); events.Add(new(side, "draw", card.Id, card.Draw, Unit: unitIndex)); }
     }
 
-    private void Steal(int side, PetCard card, List<CardEvent> events)
+    private void Steal(int side, int unitIndex, int foeSide, int targetUnit, PetCard card, List<CardEvent> events)
     {
         var me = Sides[side];
-        var foe = Sides[1 - side];
+        var foe = Sides[foeSide];
         int amt = card.StealEnergy;
         int fromNow = Math.Min(foe.Energy, amt);
         foe.Energy -= fromNow;
         foe.EnergyDrain += amt - fromNow;
         me.NextEnergy += amt;
-        events.Add(new(side, "stealenergy", card.Id, amt));
+        events.Add(new(side, "stealenergy", card.Id, amt, Unit: unitIndex, SourceSide: foeSide, SourceUnit: targetUnit));
     }
 
-    private void TriggerTraps(int defenderSide, int attackerSide, List<CardEvent> events)
+    private void TriggerTraps(int defSide, int defUnit, int atkSide, int atkUnit, List<CardEvent> events)
     {
-        var def = Sides[defenderSide];
-        var atk = Sides[attackerSide];
-        if (def.Traps.Count == 0 || Over) return;
+        var def = Sides[defSide].Units[defUnit];
+        var atk = Sides[atkSide].Units[atkUnit];
+        if (def.Traps.Count == 0 || Over || !atk.Alive) return;
         var armed = def.Traps.ToList();
         def.Traps.Clear();
         foreach (var (cardId, spec) in armed)
@@ -657,72 +1161,115 @@ public sealed class CardBattle
             var (kind, amount) = PetCard.ParseTrap(spec);
             switch (kind)
             {
-                case "burn": { int bn = PetCards.Scale(amount, def.Loadout.Guard); atk.Burn += bn; events.Add(new(attackerSide, "burned", cardId, bn)); break; }
-                case "poison": { int ps = PetCards.Scale(amount, def.Loadout.Guard); atk.Poison += ps; events.Add(new(attackerSide, "poisoned", cardId, ps)); break; }
-                case "weak": atk.Weak = Math.Max(atk.Weak, amount); events.Add(new(attackerSide, "weak", cardId, amount)); break;
-                case "slow": atk.Slow = Math.Max(atk.Slow, amount); atk.SlowFresh = true; events.Add(new(attackerSide, "slow", cardId, amount)); break;
-                case "fear": atk.Fear += amount; events.Add(new(attackerSide, "fear", cardId, amount)); break;
-                case "energy": def.NextEnergy += amount; events.Add(new(defenderSide, "nextenergy", cardId, amount)); break;
+                case "burn": { int bn = PetCards.Scale(amount, def.Loadout.Guard); UnitState.Add(atk.Burns, cardId, bn); events.Add(new(atkSide, "burned", cardId, bn, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break; }
+                case "poison": { int ps = PetCards.Scale(amount, def.Loadout.Guard); UnitState.Add(atk.Poisons, cardId, ps); events.Add(new(atkSide, "poisoned", cardId, ps, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break; }
+                case "weak": atk.Weak = Math.Max(atk.Weak, amount); events.Add(new(atkSide, "weak", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break;
+                case "slow": atk.Slow = Math.Max(atk.Slow, amount); atk.SlowFresh = true; events.Add(new(atkSide, "slow", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break;
+                case "fear": atk.Fear += amount; events.Add(new(atkSide, "fear", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break;
+                case "energy": Sides[defSide].NextEnergy += amount; events.Add(new(defSide, "nextenergy", cardId, amount, Unit: defUnit)); break;
             }
         }
     }
 
-    /// <summary>Puts a card's statuses on: ailments on the foe, boons on the player.</summary>
-    private void Afflict(int side, PetCard card, List<CardEvent> events)
+    private void AfflictEnemy(int side, int unitIndex, int foeSide, int targetUnit, PetCard card, List<CardEvent> events)
     {
-        var me = Sides[side];
-        var foe = Sides[1 - side];
-        if (card.Poison > 0) { int ps = PetCards.Scale(card.Poison, me.Loadout.Power); foe.Poison += ps; events.Add(new(1 - side, "poisoned", card.Id, ps)); }
-        if (card.Sleep > 0) { foe.Sleep = Math.Max(foe.Sleep, card.Sleep); foe.SleepFresh = true; events.Add(new(1 - side, "sleep", card.Id, card.Sleep)); }
-        if (card.Fear > 0) { foe.Fear += card.Fear; events.Add(new(1 - side, "fear", card.Id, card.Fear)); }
-        if (card.Slow > 0) { foe.Slow = Math.Max(foe.Slow, card.Slow); foe.SlowFresh = true; events.Add(new(1 - side, "slow", card.Id, card.Slow)); }
-        if (card.Regen > 0) { int rg = PetCards.Scale(card.Regen, me.Loadout.Vitality); me.Regen += rg; events.Add(new(side, "regen", card.Id, rg)); }
-        if (card.Rage > 0) { me.Rage = Math.Max(me.Rage, card.Rage); events.Add(new(side, "rage", card.Id, card.Rage)); }
+        var me = Sides[side].Units[unitIndex];
+        var foe = Sides[foeSide].Units[targetUnit];
+        if (!foe.Alive) return;
+        if (card.Poison > 0) { int ps = PetCards.Scale(card.Poison, me.Loadout.Power); UnitState.Add(foe.Poisons, card.Id, ps); events.Add(new(foeSide, "poisoned", card.Id, ps, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
+        if (card.Sleep > 0) { foe.Sleep = Math.Max(foe.Sleep, card.Sleep); foe.SleepFresh = true; events.Add(new(foeSide, "sleep", card.Id, card.Sleep, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
+        if (card.Fear > 0) { foe.Fear += card.Fear; events.Add(new(foeSide, "fear", card.Id, card.Fear, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
+        if (card.Slow > 0) { foe.Slow = Math.Max(foe.Slow, card.Slow); foe.SlowFresh = true; events.Add(new(foeSide, "slow", card.Id, card.Slow, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
     }
 
-    private void HealSide(int side, int amount, string card, List<CardEvent> events)
+    private void AfflictAlly(int side, int allyIndex, UnitState caster, PetCard card, List<CardEvent> events)
     {
-        var s = Sides[side];
-        int heal = Math.Min(amount, s.Loadout.MaxHp - s.Hp);
+        var ally = Sides[side].Units[allyIndex];
+        if (!ally.Alive) return;
+        if (card.Regen > 0) { int rg = Mend(ally, PetCards.Scale(card.Regen, caster.Loadout.Vitality)); UnitState.Refresh(ally.Regens, card.Id, rg); events.Add(new(side, "regen", card.Id, UnitState.From(ally.Regens, card.Id), Unit: allyIndex)); }
+        if (card.Rage > 0) { ally.Rage = Math.Max(ally.Rage, card.Rage); events.Add(new(side, "rage", card.Id, card.Rage, Unit: allyIndex)); }
+    }
+
+    public const int FatiguePercent = 20, FatigueFloor = 30;
+    public static int HealPercent(int fatigue) => Math.Max(FatigueFloor, 100 - FatiguePercent * Math.Max(0, fatigue));
+    private static int Mend(UnitState u, int amount) => amount <= 0 ? 0 : Math.Max(1, amount * HealPercent(u.Fatigue) / 100);
+
+    private static void Tire(UnitState u, PetCard card)
+    {
+        if (card.Heal <= 0 && card.Regen <= 0) return;
+        u.Fatigue++;
+        u.HealedThisRound = true;
+    }
+
+    private void HealUnit(int side, int unitIndex, int amount, string card, List<CardEvent> events)
+    {
+        var u = Sides[side].Units[unitIndex];
+        if (!u.Alive) return;
+        int heal = Math.Min(amount, u.Loadout.MaxHp - u.Hp);
         if (heal <= 0) return;
-        s.Hp += heal;
-        events.Add(new(side, "heal", card, heal));
+        u.Hp += heal;
+        events.Add(new(side, "heal", card, heal, Unit: unitIndex));
     }
 
-    /// <summary>Plays an attack card. True when it took HP off the foe.</summary>
-    private bool Attack(int side, PetCard card, int punish, int combo, List<CardEvent> events)
+    private bool Attack(int side, int unitIndex, PetCard card, int punish, int combo, List<CardEvent> events, out List<int> hitUnits)
     {
-        var me = Sides[side];
-        var foe = Sides[1 - side];
-        if (card.Block > 0) { int b = PetCards.Scale(card.Block, me.Loadout.Guard); me.Block += b; events.Add(new(side, "block", card.Id, b)); }
-        if (card.Thorns > 0) { int th = PetCards.Scale(card.Thorns, me.Loadout.Guard); me.Thorns += th; events.Add(new(side, "thorns", card.Id, th)); }
-        if (card.OnHit.Length > 0) { me.Traps.Add((card.Id, card.OnHit)); events.Add(new(side, "trap", card.Id)); }
-        if (punish > 0) events.Add(new(1 - side, "punish", card.Id, punish));
-        int dealt = Strike(side, card, card.Damage, card.Hits, card.Pierce, foe.Thorns, events, punish + combo);
-        if (Over) return dealt > 0;
-        TriggerTraps(1 - side, side, events);
-        if (card.Lifesteal > 0 && dealt > 0) HealSide(side, Math.Max(1, dealt * card.Lifesteal / 100), card.Id, events);
-        if (card.Heal > 0) HealSide(side, PetCards.Scale(card.Heal, me.Loadout.Vitality), card.Id, events);
-        if (card.Burn > 0) { int bn = PetCards.Scale(card.Burn, me.Loadout.Power); foe.Burn += bn; events.Add(new(1 - side, "burned", card.Id, bn)); }
-        if (card.Weak > 0) { foe.Weak = Math.Max(foe.Weak, card.Weak); events.Add(new(1 - side, "weak", card.Id, card.Weak)); }
-        Afflict(side, card, events);
-        if (card.NextEnergy > 0) { me.NextEnergy += card.NextEnergy; events.Add(new(side, "nextenergy", card.Id, card.NextEnergy)); }
-        if (card.StealEnergy > 0 && dealt > 0) Steal(side, card, events);
-        if (card.Draw > 0) { Draw(me, card.Draw); events.Add(new(side, "draw", card.Id, card.Draw)); }
-        return dealt > 0;
+        int foeSide = 1 - side;
+        var me = Sides[side].Units[unitIndex];
+        hitUnits = [];
+        string tgt = card.EffectiveTarget;
+        if (card.Block > 0) { int b = PetCards.Scale(card.Block, me.Loadout.Guard); me.Block += b; events.Add(new(side, "block", card.Id, b, Unit: unitIndex)); }
+        if (card.Thorns > 0) { int th = PetCards.Scale(card.Thorns, me.Loadout.Guard); me.Thorns += th; events.Add(new(side, "thorns", card.Id, th, Unit: unitIndex)); }
+        if (card.OnHit.Length > 0) { me.Traps.Add((card.Id, card.OnHit)); events.Add(new(side, "trap", card.Id, Unit: unitIndex)); }
+
+        int totalDealt = 0;
+        for (int hit = 0; hit < Math.Max(1, card.Hits) && !Over && me.Alive; hit++)
+        {
+            var targets = ResolveEnemyTargets(foeSide, tgt);
+            if (targets.Count == 0) break;
+            int aoePct = tgt == PetCards.TargetAll ? (targets.Count >= 3 ? 70 : targets.Count == 2 ? 80 : 100) : 100;
+            foreach (var target in targets)
+            {
+                if (Over || !me.Alive || !target.Alive) continue;
+                hitUnits.Add(target.Index);
+                if (hit == 0 && punish > 0 && target.Block > 0) events.Add(new(foeSide, "punish", card.Id, punish, Unit: target.Index, SourceSide: side, SourceUnit: unitIndex));
+                int dealt = Strike(side, unitIndex, foeSide, target.Index, card, card.Damage, 1, card.Pierce, events, punish + combo, aoePct);
+                totalDealt += dealt;
+                if (!Over && me.Alive) TriggerTraps(foeSide, target.Index, side, unitIndex, events);
+            }
+        }
+
+        if (Over || !me.Alive) return totalDealt > 0;
+        if (card.Lifesteal > 0 && totalDealt > 0) HealUnit(side, unitIndex, Mend(me, Math.Max(1, totalDealt * card.Lifesteal / 100)), card.Id, events);
+        if (card.Heal > 0) HealUnit(side, unitIndex, Mend(me, PetCards.Scale(card.Heal, me.Loadout.Vitality)), card.Id, events);
+
+        var afflicted = hitUnits.Distinct().Select(idx => Sides[foeSide].Units[idx]).Where(u => u.Alive).ToList();
+        if (afflicted.Count == 0 && ResolvePrimaryEnemy(foeSide, tgt) is { } fallback) afflicted.Add(fallback);
+        foreach (var t in afflicted)
+        {
+            if (card.Burn > 0) { int bn = PetCards.Scale(card.Burn, me.Loadout.Power); UnitState.Add(t.Burns, card.Id, bn); events.Add(new(foeSide, "burned", card.Id, bn, Unit: t.Index, SourceSide: side, SourceUnit: unitIndex)); }
+            if (card.Weak > 0) { t.Weak = Math.Max(t.Weak, card.Weak); events.Add(new(foeSide, "weak", card.Id, card.Weak, Unit: t.Index, SourceSide: side, SourceUnit: unitIndex)); }
+            AfflictEnemy(side, unitIndex, foeSide, t.Index, card, events);
+        }
+        AfflictAlly(side, unitIndex, me, card, events);
+
+        Tire(me, card);
+        if (card.NextEnergy > 0) { Sides[side].NextEnergy += card.NextEnergy; events.Add(new(side, "nextenergy", card.Id, card.NextEnergy, Unit: unitIndex)); }
+        if (card.StealEnergy > 0 && totalDealt > 0 && hitUnits.Count > 0) Steal(side, unitIndex, foeSide, hitUnits[0], card, events);
+        if (card.Draw > 0) { Draw(Sides[side], card.Draw); events.Add(new(side, "draw", card.Id, card.Draw, Unit: unitIndex)); }
+        return totalDealt > 0;
     }
 
-    /// <summary>Deals a card's hits (also a parry's hit back). Returns the HP taken off the foe.</summary>
-    private int Strike(int side, PetCard card, int damage, int hits, bool pierce, int thorns, List<CardEvent> events, int speedBonus = 0)
+    private int Strike(int atkSide, int atkUnit, int defSide, int defUnit, PetCard card, int damage, int hits, bool pierce, List<CardEvent> events, int speedBonus = 0, int aoePercent = 100)
     {
-        var me = Sides[side];
-        var foe = Sides[1 - side];
+        var me = Sides[atkSide].Units[atkUnit];
+        var foe = Sides[defSide].Units[defUnit];
         int typePct = card.Element.Length == 0 ? 100 : PetGame.TypePercent(card.Element, foe.Loadout.Element);
         if (card.Element.Length > 0 && card.Element == me.Loadout.Element) typePct = typePct * PetGame.SameElementPercent / 100;
         int dealt = 0;
-        for (int hit = 0; hit < Math.Max(1, hits) && !Over && damage > 0; hit++)
+        for (int hit = 0; hit < Math.Max(1, hits) && !Over && me.Alive && foe.Alive && damage > 0; hit++)
         {
             int dmg = (PetCards.Scale(damage, me.Loadout.Power) + speedBonus) * typePct / 100;
+            if (aoePercent != 100) dmg = dmg * aoePercent / 100;
             dmg = dmg * (90 + rng.Below(21)) / 100;
             if (me.Weak > 0) dmg = dmg * 75 / 100;
             if (me.Rage > 0) dmg = dmg * 130 / 100;
@@ -732,73 +1279,142 @@ public sealed class CardBattle
             int taken = dmg - absorbed;
             foe.Hp = Math.Max(0, foe.Hp - taken);
             dealt += taken;
-            events.Add(new(1 - side, "hit", card.Id, taken, typePct));
-            if (absorbed > 0) events.Add(new(1 - side, "blocked", card.Id, absorbed));
-            if (taken > 0 && foe.Sleep > 0 && foe.Hp > 0) { foe.Sleep = 0; foe.SleepFresh = false; events.Add(new(1 - side, "wake", card.Id)); }
+            events.Add(new(defSide, "hit", card.Id, taken, typePct, Unit: defUnit, SourceSide: atkSide, SourceUnit: atkUnit));
+            if (absorbed > 0) events.Add(new(defSide, "blocked", card.Id, absorbed, Unit: defUnit, SourceSide: atkSide, SourceUnit: atkUnit));
+            if (taken > 0 && foe.Sleep > 0 && foe.Hp > 0) { foe.Sleep = 0; foe.SleepFresh = false; events.Add(new(defSide, "wake", card.Id, Unit: defUnit)); }
+            int thorns = foe.Thorns;
             if (thorns > 0 && foe.Hp > 0)
             {
                 me.Hp = Math.Max(0, me.Hp - thorns);
-                events.Add(new(side, "thornhit", card.Id, thorns));
+                events.Add(new(atkSide, "thornhit", card.Id, thorns, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit));
+                CheckUnitFaint(atkSide, atkUnit, events);
             }
-            CheckOver(events);
+            CheckUnitFaint(defSide, defUnit, events);
         }
         return dealt;
     }
 
-    private void CheckOver(List<CardEvent> events)
+    private void CheckUnitFaint(int side, int unitIndex, List<CardEvent> events)
+    {
+        var u = Sides[side].Units[unitIndex];
+        if (u.Hp > 0) return;
+        if (events.Any(e => e.Kind == "faint" && e.Actor == side && e.Unit == unitIndex)) return;
+        events.Add(new(side, "faint", "", Unit: unitIndex));
+        PurgeUnitCards(side, unitIndex);
+        CheckOver();
+    }
+
+    private void CheckOver()
     {
         if (Over) return;
-        bool a = Sides[0].Hp <= 0, b = Sides[1].Hp <= 0;
+        bool a = Sides[0].AliveCount == 0, b = Sides[1].AliveCount == 0;
         if (!a && !b) return;
         Over = true;
         Winner = a && b ? -1 : a ? 1 : 0;
-        if (a) events.Add(new(0, "faint", ""));
-        if (b) events.Add(new(1, "faint", ""));
     }
+
+    private static string Stacks(List<Stack> stacks) => string.Join('.', stacks.Select(x => x.Source + ":" + x.Amount));
 
     public string Hash()
     {
         var sb = new StringBuilder().Append(Round).Append('|').Append(rng.State);
         foreach (var s in Sides)
-            sb.Append('|').Append(s.Hp).Append(',').Append(s.Energy).Append(',').Append(s.NextEnergy).Append(',').Append(s.EnergyDrain)
-              .Append(',').Append(s.Burn).Append(',').Append(s.Weak).Append(',').Append(s.Poison).Append(',').Append(s.Sleep)
-              .Append(',').Append(s.Fear).Append(',').Append(s.Slow).Append(',').Append(s.Regen).Append(',').Append(s.Rage)
-              .Append(',').Append(string.Join('.', s.Hand)).Append(',').Append(s.DrawPile.Count);
+        {
+            sb.Append('|').Append(s.Energy).Append(',').Append(s.NextEnergy).Append(',').Append(s.EnergyDrain)
+              .Append(',').Append(string.Join('.', s.Hand.Select(h => h.Unit + ":" + h.CardId))).Append(',').Append(s.DrawPile.Count);
+            foreach (var u in s.Units)
+                sb.Append(';').Append(u.Hp).Append(',').Append(u.Burn).Append(',').Append(u.Weak).Append(',').Append(u.Poison)
+                  .Append(',').Append(u.Sleep).Append(',').Append(u.Fear).Append(',').Append(u.Slow).Append(',').Append(u.Regen)
+                  .Append(',').Append(u.Rage).Append(',').Append(u.Fatigue)
+                  .Append(',').Append(Stacks(u.Burns)).Append(',').Append(Stacks(u.Poisons)).Append(',').Append(Stacks(u.Regens));
+        }
         ulong h = 1469598103934665603UL;
         foreach (char ch in sb.ToString()) { h ^= ch; h *= 1099511628211UL; }
         return h.ToString("x16");
     }
 
-    /// <summary>Practice-opponent brain: defends when hurt, finishes when it can, otherwise spends its energy.</summary>
+    /// <summary>3v3 AI brain: defends front tank when threatened, finishes low-HP foes, and orders buffs/block before attacks per pet.</summary>
     public List<int> ChooseAi(int side, Random random)
     {
-        var me = Sides[side];
-        var foe = Sides[1 - side];
-        bool hurt = me.Hp * 100 / me.Loadout.MaxHp < 45;
-        bool foeAttacks = foe.Hand.Any(id => PetCards.CardOf(id) is { Damage: > 0 } c && c.Cost <= foe.Energy);
-        bool foeSupports = foe.Hand.Any(id => PetCards.CardOf(id) is { Damage: 0, Block: > 0 } or { Damage: 0, Heal: > 0 });
-        int Score(string id)
+        var team = Sides[side];
+        var foeTeam = Sides[1 - side];
+        var front = team.FrontAlive;
+        var foeFront = foeTeam.FrontAlive;
+        if (front is null || foeFront is null) return [];
+
+        bool foeAttacks = foeTeam.Hand.Any(h => foeTeam.Units[h.Unit].Alive && PetCards.CardOf(h.CardId) is { Damage: > 0 } c && c.Cost <= foeTeam.Energy);
+        bool foeSupports = foeTeam.Hand.Any(h => foeTeam.Units[h.Unit].Alive && PetCards.CardOf(h.CardId) is { Damage: 0, Block: > 0 } or { Damage: 0, Heal: > 0 });
+
+        int Healing(UnitState caster, UnitState target, PetCard c, int fatigue) => c.Heal <= 0 ? 0 : Math.Max(1, PetCards.Scale(c.Heal, caster.Loadout.Vitality) * HealPercent(fatigue) / 100);
+        int Score(HandCard hc)
         {
-            var c = PetCards.CardOf(id);
-            int score = c.Damage * Math.Max(1, c.Hits) * 2 + c.Burn * 2 + c.Weak * 4 + c.Draw * 3 + c.Energy * 4;
-            // Counters are a read on what the foe is holding.
-            if (c.Parry > 0) score += foeAttacks ? c.Parry * 2 + 6 : 0;
-            if (c.Interrupt) score += foeSupports ? 14 : 0;
+            var u = team.Units[hc.Unit];
+            if (!u.Alive) return -999;
+            var c = PetCards.CardOf(hc.CardId);
+            string tgt = c.EffectiveTarget;
+            var foeTarget = ResolvePrimaryEnemy(1 - side, tgt) ?? foeFront;
+            var allyTarget = ResolveAllyTargets(side, hc.Unit, tgt).FirstOrDefault() ?? u;
+            bool isFront = u == front;
+            int missing = allyTarget.Loadout.MaxHp - allyTarget.Hp;
+            bool hurt = allyTarget.Hp * 100 / allyTarget.Loadout.MaxHp < 55;
+            int enemyCount = tgt == PetCards.TargetAll ? foeTeam.AliveCount : 1;
+            int score = c.Damage * Math.Max(1, c.Hits) * (enemyCount > 1 ? 3 : 2) + c.Burn * 2 * enemyCount + c.Weak * 4 * enemyCount + c.Draw * 3 + c.Energy * 4;
+            if (c.Element.Length > 0 && c.Damage > 0)
+                score = score * PetGame.TypePercent(c.Element, foeTarget.Loadout.Element) / 100;
+            if (c.Parry > 0) score += isFront && foeAttacks ? c.Parry * 2 + 8 : 0;
+            if (c.Interrupt) score += foeSupports ? 12 : 0;
             if (c.Punish > 0 && foeSupports) score += c.Punish * Math.Max(1, c.Hits);
-            if (c.Stun) score += 4;
-            score += c.Poison * 3 + c.Sleep * (foe.Sleep > 0 ? 0 : 12) + c.Fear * 6 + c.Slow * 4 + c.Regen * (hurt ? 4 : 2);
+            if (c.Stun) score += 6;
+            score += c.Poison * 3 * enemyCount + c.Sleep * (foeTarget.Sleep > 0 ? 0 : 12) + c.Fear * 6 * enemyCount + c.Slow * 4;
+            score += Math.Max(0, PetCards.Scale(c.Regen, u.Loadout.Vitality) * HealPercent(allyTarget.Fatigue) / 100 - UnitState.From(allyTarget.Regens, c.Id)) * (hurt ? 3 : 1);
             score += c.NextEnergy * 5 + c.StealEnergy * 7 + c.Combo * Math.Max(1, c.Hits);
-            if (c.OnHit.Length > 0 && foeAttacks) score += 6;
-            if (c.Rage > 0) score += me.Hand.Count(h => PetCards.CardOf(h).Damage > 0) * 3;
+            if (c.OnHit.Length > 0 && isFront && foeAttacks) score += 7;
+            if (c.Rage > 0) score += team.Hand.Count(h => h.Unit == hc.Unit && PetCards.CardOf(h.CardId).Damage > 0) * 4;
             if (c.Feint) score += 2;
-            score += (c.Block + c.Thorns * 2) * (hurt ? 3 : 1);
-            score += c.Heal * (hurt ? 4 : me.Hp < me.Loadout.MaxHp ? 1 : 0);
-            if (c.Damage * Math.Max(1, c.Hits) >= foe.Hp) score += 50;
+            score += (c.Block + c.Thorns * 2) * (isFront || tgt == PetCards.TargetAllAllies ? (hurt ? 3 : 2) : 0);
+            score += Math.Min(missing, Healing(u, allyTarget, c, allyTarget.Fatigue)) * (hurt ? 3 : 1);
+            if (c.Damage * Math.Max(1, c.Hits) >= foeTarget.Hp) score += 50;
             return score * 10 / Math.Max(1, c.Cost * 10) + random.Next(4);
         }
-        var order = Enumerable.Range(0, me.Hand.Count).OrderByDescending(i => Score(me.Hand[i])).ToList();
-        // Free cards (cost 0) first so their energy can be spent.
-        order = order.OrderBy(i => PetCards.CardOf(me.Hand[i]).Cost == 0 ? 0 : 1).ToList();
-        return Validate(side, order);
+
+        var order = Enumerable.Range(0, team.Hand.Count)
+            .Where(i => team.Units[team.Hand[i].Unit].Alive)
+            .OrderByDescending(i => Score(team.Hand[i]))
+            .ToList();
+        order = order.OrderBy(i => PetCards.CardOf(team.Hand[i].CardId).Cost == 0 ? 0 : 1).ToList();
+
+        int[] plannedHeal = new int[PetCards.SquadSize];
+        int[] fatigue = team.Units.Select(u => u.Fatigue).ToArray();
+        int energy = team.Energy;
+        var picks = new List<int>();
+        foreach (int i in order)
+        {
+            var hc = team.Hand[i];
+            var u = team.Units[hc.Unit];
+            var c = PetCards.CardOf(hc.CardId);
+            if (c.Cost > energy) continue;
+            string tgt = c.EffectiveTarget;
+            if (c.Heal > 0 || c.Regen > 0)
+            {
+                bool pureHeal = c.Damage == 0 && c.Block == 0 && !c.Interrupt && c.Parry == 0 && c.Draw == 0;
+                var healTargets = ResolveAllyTargets(side, hc.Unit, tgt);
+                int totalMissing = healTargets.Sum(a => Math.Max(0, a.Loadout.MaxHp - a.Hp - plannedHeal[a.Index]));
+                if (pureHeal && totalMissing <= 0) continue;
+                if (pureHeal && c.Heal <= 0 && healTargets.All(a => PetCards.Scale(c.Regen, u.Loadout.Vitality) * HealPercent(fatigue[a.Index]) / 100 <= UnitState.From(a.Regens, c.Id))) continue;
+                foreach (var a in healTargets)
+                {
+                    plannedHeal[a.Index] += Healing(u, a, c, fatigue[a.Index]) + PetCards.Scale(c.Regen, u.Loadout.Vitality) * HealPercent(fatigue[a.Index]) / 100;
+                    fatigue[a.Index]++;
+                }
+            }
+            // Don't waste pure single-target block on a protected backline pet.
+            if (c.Damage == 0 && c.Block > 0 && c.Heal == 0 && c.Draw == 0 && tgt != PetCards.TargetAllAllies && u != front) continue;
+            energy -= c.Cost;
+            picks.Add(i);
+        }
+        // Within the AI's own picks, put buffs/block/cleanse/interrupt before attacks so the AI uses strict ordering smartly!
+        static int AiOrderRank(PetCard c) => c.Interrupt ? 0 : c.Rage > 0 || c.Cleanse ? 1 : c.Damage == 0 ? 2 : 3;
+        picks = picks.OrderBy(i => team.Hand[i].Unit).ThenBy(i => AiOrderRank(PetCards.CardOf(team.Hand[i].CardId))).ToList();
+        return Validate(side, picks);
     }
 }

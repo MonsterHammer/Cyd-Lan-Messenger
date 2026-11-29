@@ -107,6 +107,8 @@ public sealed partial class PetArena : INotifyPropertyChanged
         Changed(nameof(Progress));
     }
 
+    internal void NotifyChanged() => Changed(nameof(Progress));
+
     // ── Care ─────────────────────────────────────────────────────────────
 
     public int Fullness => PetGame.CurrentFullness(Progress, DateTime.UtcNow);
@@ -138,30 +140,47 @@ public sealed partial class PetArena : INotifyPropertyChanged
         return true;
     }
 
-    public bool AddPoint(string stat)
+    public bool AddPoint(string stat) => AddPoint(0, stat);
+
+    public bool AddPoint(int petIndex, string stat)
     {
-        if (PetGame.FreePoints(Progress) <= 0) return false;
+        if (PetGame.FreePoints(Progress, petIndex) <= 0) return false;
+        var m = PetCards.PetAt(Progress, petIndex);
         switch (stat)
         {
-            case "power": Progress.Power++; break;
-            case "guard": Progress.Guard++; break;
-            case "speed": Progress.Speed++; break;
-            case "vitality": Progress.Vitality++; break;
+            case "power": m.Power++; break;
+            case "guard": m.Guard++; break;
+            case "speed": m.Speed++; break;
+            case "vitality": m.Vitality++; break;
             default: return false;
         }
         Save();
         return true;
     }
 
-    public void ResetPoints()
+    public void ResetPoints() => ResetPoints(0);
+
+    public void ResetPoints(int petIndex)
     {
-        Progress.Power = Progress.Guard = Progress.Speed = Progress.Vitality = 0;
+        var m = PetCards.PetAt(Progress, petIndex);
+        m.Power = m.Guard = m.Speed = m.Vitality = 0;
         Save();
     }
 
-    public void SetElement(string element)
+    public void SetElement(string element) => SetElement(0, element);
+
+    public void SetElement(int petIndex, string element)
     {
-        Progress.Element = PetGame.NormalizeElement(element);
+        var m = PetCards.PetAt(Progress, petIndex);
+        m.Element = PetGame.NormalizeElement(element);
+        Save();
+    }
+
+    public void SetPetName(int petIndex, string name)
+    {
+        var m = PetCards.PetAt(Progress, petIndex);
+        string clean = new string((name ?? "").Trim().Where(ch => !char.IsControl(ch)).Take(24).ToArray());
+        m.Name = clean.Length > 0 ? clean : PetGame.DefaultPetName(petIndex);
         Save();
     }
 
@@ -380,6 +399,7 @@ public sealed partial class PetArena : INotifyPropertyChanged
 
     public void OnMessage(string peerId, IReadOnlyDictionary<string, string> f)
     {
+        if (HandleGiftMessage(peerId, f)) return;
         if (HandleTradeMessage(peerId, f)) return;
         if (HandleCardMessage(peerId, f)) return;
         string op = f.GetValueOrDefault("op", ""), bid = f.GetValueOrDefault("bid", "");
@@ -458,6 +478,7 @@ public sealed partial class PetArena : INotifyPropertyChanged
         if (Current is { Finished: false } s && s.PeerId == peerId) End(s, "Connection lost", reward: false);
         OnCardPeerOffline(peerId);
         OnTradePeerOffline(peerId);
+        OnGiftPeerOffline(peerId);
     }
 
     private void Tick()

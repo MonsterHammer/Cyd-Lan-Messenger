@@ -59,18 +59,21 @@ public sealed class ChatMessage : Observable
     public DateTimeOffset Time { get; set; } = DateTimeOffset.Now;
     private string delivery = "Received";
     private bool canCancel;
-    public string Delivery { get => delivery; set { Set(ref delivery, value); Changed(nameof(CanRetry)); Changed(nameof(DeliveryProblem)); Changed(nameof(AwaitingAnswer)); } }
+    public string Delivery { get => delivery; set { Set(ref delivery, value); Changed(nameof(CanRetry)); Changed(nameof(DeliveryProblem)); Changed(nameof(AwaitingAnswer)); Changed(nameof(AwaitingCardAnswer)); } }
     /// <summary>An incoming file offer that has not been accepted or declined yet.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AwaitingAnswer => !Outgoing && HasFile && Delivery == "Waiting";
+    /// <summary>An incoming card gift that has not been accepted or declined yet.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AwaitingCardAnswer => !Outgoing && HasCard && Delivery == "Waiting";
     /// <summary>An outgoing file offer or active transfer that can currently be cancelled.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanCancel { get => canCancel; set { if (Set(ref canCancel, value)) Changed(nameof(CanCancelInline)); } }
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool CanCancelInline => !HasFile && CanCancel;
+    public bool CanCancelInline => !HasFile && !HasCard && CanCancel;
     /// <summary>The message (or its file) did not get through: shown in the warning colour.</summary>
-    public bool DeliveryProblem => Delivery is "Declined" or "Cancelled" or "Aborted" or "Interrupted" or "Unconfirmed" || Delivery.StartsWith("Failed", StringComparison.Ordinal) || Delivery.StartsWith("Not sent", StringComparison.Ordinal);
-    public bool CanRetry => Outgoing && !Broadcast && ImagePath.Length == 0 && FileName.Length == 0 && Delivery is "Failed" or "Unconfirmed";
+    public bool DeliveryProblem => Delivery is "Declined" or "Cancelled" or "Aborted" or "Interrupted" or "Unconfirmed" or "Unavailable" || Delivery.StartsWith("Failed", StringComparison.Ordinal) || Delivery.StartsWith("Not sent", StringComparison.Ordinal);
+    public bool CanRetry => Outgoing && !Broadcast && ImagePath.Length == 0 && FileName.Length == 0 && CardId.Length == 0 && Delivery is "Failed" or "Unconfirmed";
     public string TimeLabel => Time.ToLocalTime().ToString("h:mm tt");
     /// <summary>Local copy of an image sent or received in this conversation; empty for text messages.</summary>
     private string imagePath = "";
@@ -78,6 +81,9 @@ public sealed class ChatMessage : Observable
     /// <summary>Name of a non-image file offered in this conversation; empty otherwise.</summary>
     private string fileName = "";
     public string FileName { get => fileName; set { if (Set(ref fileName, value)) { Changed(nameof(HasFile)); Changed(nameof(CanCancelInline)); } } }
+    /// <summary>Pet battle card ID sent in this conversation; empty otherwise.</summary>
+    private string cardId = "";
+    public string CardId { get => cardId; set { if (Set(ref cardId, value)) { Changed(nameof(HasCard)); Changed(nameof(CanRetry)); Changed(nameof(AwaitingCardAnswer)); Changed(nameof(CanCancelInline)); } } }
     public bool FolderAttachment { get; set; }
     /// <summary>File-transfer ID backing an image or file message, so its delivery state can follow the transfer.</summary>
     public string TransferId { get; set; } = "";
@@ -88,6 +94,7 @@ public sealed class ChatMessage : Observable
     public bool ShowSender => GroupId.Length > 0 && !Outgoing && SenderName.Length > 0;
     public bool HasImage => ImagePath.Length > 0;
     public bool HasFile => FileName.Length > 0;
+    public bool HasCard => CardId.Length > 0;
     public bool HasText => Text.Length > 0;
 }
 
@@ -208,10 +215,14 @@ public sealed class AppSettings
     public string PetVibe { get; set; } = "bouncy";
     public string PetBrows { get; set; } = "none";
     public string PetAura { get; set; } = "none";
+    public string PetTail { get; set; } = "none";
+    public string PetMark { get; set; } = "none";
+    public string PetOutline { get; set; } = "auto";
     public List<string> PetTraits { get; set; } = [];
     public string PetBodyColor { get; set; } = "";
     public string PetAccentColor { get; set; } = "";
     public string PetDetailColor { get; set; } = "";
+    public string PetEyeColor { get; set; } = "";
     public double PetSize { get; set; } = 1.0;
     /// <summary>Desktop colour theme: "light", "dark" or "system".</summary>
     public string Theme { get; set; } = "light";

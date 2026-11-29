@@ -13,6 +13,7 @@
     <local:AvatarPathConverter x:Key="AvatarFile"/>
     <local:SmileyVisibilityConverter x:Key="SmileyVisibility"/>
     <local:LookMessageConverter x:Key="LookMessage"/>
+    <local:CardMessageConverter x:Key="CardMessage"/>
     <local:MediaFileVisibilityConverter x:Key="MediaFile"/>
     <local:ResourceKeyConverter x:Key="ResourceKey"/>
     <Style x:Key="ReminderPills" TargetType="ListBox">
@@ -237,6 +238,55 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0" Visibility="{Binding CanCancel, Converter={StaticResource Bool}}">
                   <Button Content="Cancel" Style="{StaticResource Secondary}" Background="{DynamicResource Hover}" Click="MessageCancelFile_Click" AutomationProperties.Name="Cancel transfer"/>
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border x:Name="CardBubble" Padding="0" Visibility="{Binding HasCard, Converter={StaticResource Bool}}"
+                  HorizontalAlignment="{Binding HorizontalAlignment, RelativeSource={RelativeSource AncestorType=Grid}}">
+            <Border.Style><Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource IncomingBubbleBackground}"/>
+              <Setter Property="BorderBrush" Value="{DynamicResource IncomingBubbleBorder}"/>
+              <Setter Property="BorderThickness" Value="{DynamicResource IncomingBubbleBorderThickness}"/>
+              <Setter Property="CornerRadius" Value="{DynamicResource IncomingFileBubbleCorner}"/>
+              <Setter Property="TextElement.Foreground" Value="{DynamicResource IncomingBubbleForeground}"/>
+              <Style.Triggers><DataTrigger Binding="{Binding Outgoing}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource OutgoingBubbleBackground}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource OutgoingBubbleBorder}"/>
+                <Setter Property="BorderThickness" Value="{DynamicResource OutgoingBubbleBorderThickness}"/>
+                <Setter Property="CornerRadius" Value="{DynamicResource OutgoingFileBubbleCorner}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource OutgoingBubbleForeground}"/>
+              </DataTrigger></Style.Triggers>
+            </Style></Border.Style>
+            <Grid>
+              <local:BubbleDecoration IsOutgoing="{Binding Outgoing}"/>
+              <StackPanel Margin="10,9" MinWidth="220" MaxWidth="320">
+                <Border DataContext="{Binding CardId, Converter={StaticResource CardMessage}}"
+                        Background="{DynamicResource Surface}" BorderBrush="{Binding RarityBrush}" BorderThickness="1.5"
+                        CornerRadius="{DynamicResource ControlCorner}" Padding="8,7" TextElement.Foreground="{DynamicResource Ink}">
+                  <DockPanel>
+                    <Grid DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,9,0">
+                      <Border CornerRadius="8" Background="{Binding KindBrush}" Opacity=".35"/>
+                      <Image Source="{Binding Art}" Width="40" Height="40" RenderOptions.BitmapScalingMode="NearestNeighbor">
+                        <Image.Clip><RectangleGeometry Rect="0,0,40,40" RadiusX="8" RadiusY="8"/></Image.Clip>
+                      </Image>
+                      <Border HorizontalAlignment="Left" VerticalAlignment="Top" Width="16" Height="16" CornerRadius="8" Background="{DynamicResource Accent}" Margin="-4,-4,0,0">
+                        <TextBlock Text="{Binding Cost}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentInk}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Text}" FontSize="11" Foreground="{DynamicResource Faint}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" Visibility="{Binding AwaitingCardAnswer, Converter={StaticResource Bool}}">
+                  <Button Content="Decline" Style="{StaticResource Secondary}" Margin="0,0,6,0" Click="MessageDeclineCard_Click" AutomationProperties.Name="Decline card"/>
+                  <Button Content="Accept" Style="{StaticResource Primary}" Click="MessageAcceptCard_Click" AutomationProperties.Name="Accept card"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" Visibility="{Binding CanCancel, Converter={StaticResource Bool}}">
+                  <Button Content="Cancel" Style="{StaticResource Secondary}" Background="{DynamicResource Hover}" Click="MessageCancelCard_Click" AutomationProperties.Name="Cancel card offer"/>
                 </StackPanel>
               </StackPanel>
             </Grid>
@@ -924,15 +974,59 @@
                     </ItemsControl>
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <Button Style="{StaticResource Icon}" Width="34" Height="34" VerticalAlignment="Bottom" ToolTip="Attachments" Click="AttachmentMenu_Click" IsEnabled="{Binding CanAttach}" AutomationProperties.Name="Add attachment">
+                      <Button x:Name="AttachButton" Style="{StaticResource Icon}" Width="34" Height="34" VerticalAlignment="Bottom" ToolTip="Attachments" Click="AttachmentMenu_Click" IsEnabled="{Binding CanAttach}" AutomationProperties.Name="Add attachment">
                         <local:Glyph Data="{DynamicResource IconPlus}" Size="19"/>
                         <Button.ContextMenu>
                           <ContextMenu>
                             <MenuItem Header="Attach files" Click="Attach_Click"/>
                             <MenuItem Header="Attach folder" Click="AttachFolder_Click"/>
+                            <MenuItem x:Name="SendCardMenuItem" Header="Send card" Click="SendCardMenu_Click" Visibility="{Binding CanSendCard, Converter={StaticResource Bool}}"/>
                           </ContextMenu>
                         </Button.ContextMenu>
                       </Button>
+                      <Popup x:Name="CardPickerPopup" PlacementTarget="{Binding ElementName=AttachButton}" Placement="Top" VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                        <Border Width="304" MaxHeight="340" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{DynamicResource PanelCorner}" Padding="8">
+                          <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                            <Border Height="32" Background="{DynamicResource Input}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{DynamicResource ControlCorner}" Margin="0,0,0,8">
+                              <Grid>
+                                <TextBox x:Name="CardPickerSearch" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}" FontSize="12.5" Padding="9,6" VerticalContentAlignment="Center" TextChanged="CardPickerSearch_TextChanged" AutomationProperties.Name="Search cards"/>
+                                <TextBlock Text="Search cards" FontSize="12.5" Foreground="{DynamicResource Faint}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                  <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=CardPickerSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                </TextBlock>
+                              </Grid>
+                            </Border>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="280">
+                              <ItemsControl x:Name="CardPickerList" AutomationProperties.Name="Send card">
+                                <ItemsControl.ItemTemplate><DataTemplate>
+                                  <Button Style="{StaticResource Secondary}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,6" Padding="8,6"
+                                          BorderBrush="{Binding RarityBrush}" BorderThickness="1.5" Tag="{Binding Id}" Click="CardPickerItem_Click" AutomationProperties.Name="{Binding PickName}">
+                                    <DockPanel>
+                                      <Grid DockPanel.Dock="Left" Width="34" Height="34" Margin="0,0,8,0">
+                                        <Border CornerRadius="7" Background="{Binding KindBrush}" Opacity=".35"/>
+                                        <Image Source="{Binding Art}" Width="34" Height="34" RenderOptions.BitmapScalingMode="NearestNeighbor">
+                                          <Image.Clip><RectangleGeometry Rect="0,0,34,34" RadiusX="7" RadiusY="7"/></Image.Clip>
+                                        </Image>
+                                      </Grid>
+                                      <StackPanel VerticalAlignment="Center">
+                                        <DockPanel>
+                                          <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="10.5" Foreground="{DynamicResource Faint}" Margin="6,0,0,0"/>
+                                          <Border DockPanel.Dock="Left" Width="15" Height="15" CornerRadius="7.5" Background="{DynamicResource Accent}" Margin="0,0,5,0">
+                                            <TextBlock Text="{Binding Cost}" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource AccentInk}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                          </Border>
+                                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                      </StackPanel>
+                                    </DockPanel>
+                                  </Button>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock x:Name="CardPickerEmpty" Grid.Row="1" Text="No cards" FontSize="12.5" Foreground="{DynamicResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,18" Visibility="Collapsed"/>
+                          </Grid>
+                        </Border>
+                      </Popup>
                       <Button x:Name="EmojiButton" Grid.Column="1" Style="{StaticResource Icon}" Width="34" Height="34" VerticalAlignment="Bottom" ToolTip="Emoji" Click="Emoji_Click" IsEnabled="{Binding CanCompose}" AutomationProperties.Name="Emoticons"><local:Glyph Data="{DynamicResource IconSmile}" Size="19"/></Button>
                       <Popup x:Name="SmileyPopup" Grid.Column="1" PlacementTarget="{Binding ElementName=EmojiButton}" Placement="Top" VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
                         <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{DynamicResource PanelCorner}" Padding="6">

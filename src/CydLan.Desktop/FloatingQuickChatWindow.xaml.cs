@@ -137,6 +137,27 @@ public partial class FloatingQuickChatWindow : Window
         QuickComposer.Focus();
     }
 
+    private async void AcceptCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CydLan.Core.ChatMessage message })
+            await model.AcceptMessageCardAsync(message);
+        QuickComposer.Focus();
+    }
+
+    private async void DeclineCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CydLan.Core.ChatMessage message })
+            await model.DeclineMessageCardAsync(message);
+        QuickComposer.Focus();
+    }
+
+    private async void CancelCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CydLan.Core.ChatMessage message })
+            await model.CancelMessageCardAsync(message);
+        QuickComposer.Focus();
+    }
+
     private void Roam_Click(object sender, RoutedEventArgs e) =>
         model.UpdateFloatingState(roam: !model.FloatingLanRoam);
 

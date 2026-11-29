@@ -119,6 +119,7 @@ public sealed partial class FloatingPetVisual : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight;
         if (w <= 12 || h <= 12) return;
+        if (IsHitTestVisible) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
 
         PetAppearance style = PetStyle;
         Color themeAccent = ColorOf(AccentBrush, Color.FromRgb(0x3B, 0x7A, 0x8C));
@@ -204,15 +205,31 @@ public sealed partial class FloatingPetVisual : FrameworkElement
 
         bool darkBody = AppearanceOptions.RelativeLuminance(surface) < .40;
         Color featureInk = darkBody ? Color.FromRgb(0xF8, 0xFA, 0xFC) : Color.FromRgb(0x18, 0x1F, 0x26);
-        Color outlineColor = AppearanceOptions.RelativeLuminance(surface) < .30
-            ? EffectPalette.Blend(accent, Colors.White, .38)
-            : EffectPalette.Blend(accent, line, .44);
-        Pen outlinePen = FrozenPen(outlineColor, 1.5);
+        bool hasCustomEye = AppearanceOptions.TryParseHex(style.EyeColor, out var customEye);
+        Color eyeInk = hasCustomEye ? customEye : featureInk;
+        Color eyeAccent = hasCustomEye ? customEye : accent;
+        Color outlineColor = style.Outline switch
+        {
+            "dark" => Color.FromRgb(0x0F, 0x17, 0x2A),
+            "soft" => EffectPalette.Blend(surface, accent, .32),
+            "gold" => Color.FromRgb(0xF5, 0x9E, 0x0B),
+            "neon" => accent,
+            _ => AppearanceOptions.RelativeLuminance(surface) < .30
+                ? EffectPalette.Blend(accent, Colors.White, .38)
+                : EffectPalette.Blend(accent, line, .44)
+        };
+        double outlineWidth = style.Outline switch { "dark" => 2.1, "soft" => 1.1, "gold" => 1.85, "neon" => 2.0, _ => 1.5 };
+        Pen outlinePen = style.Outline == FloatingPetStyle.None
+            ? FrozenPen(Colors.Transparent, 0)
+            : FrozenPen(outlineColor, outlineWidth);
+        Pen? bodyBorderPen = style.Outline == FloatingPetStyle.None ? null : outlinePen;
 
         dc.PushTransform(new RotateTransform(tiltDeg, 0, bodyBottom));
         dc.PushTransform(new RotateTransform(poseSpin, 0, bodyBottom - bodyH * .5));
 
-        // 1. Back wings / cape / tail / jetpack (drawn behind ears & body).
+        // 1. Back wings / cape / jetpack + independent tail (drawn behind ears & body).
+        if (style.Tail != FloatingPetStyle.None)
+            DrawTail(dc, style.Tail, bodyBottom, bodyW, bodyH, surface, accent, detail, outlinePen, breathPhase, facing);
         DrawBackAccessory(dc, style.Back, 0, bodyBottom, bodyTop, bodyW, bodyH, accent, accentSoft, surface, detail, outlinePen, breathPhase, hopArc, isRoaming, facing);
 
         // 2. Ears / horns (behind upper head edge).
@@ -245,7 +262,10 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         dc.Pop();
 
         // Crisp body outline around perimeter.
-        dc.DrawGeometry(null, outlinePen, bodyGeo);
+        if (style.Outline == "neon")
+            dc.DrawGeometry(null, FrozenPen(Color.FromArgb(95, accent.R, accent.G, accent.B), 4.6), bodyGeo);
+        if (bodyBorderPen is not null)
+            dc.DrawGeometry(null, bodyBorderPen, bodyGeo);
 
         // 5. Outfit / chest badge.
         string effectiveOutfit = style.Outfit == FloatingPetStyle.Auto
@@ -254,15 +274,17 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         if (effectiveOutfit != FloatingPetStyle.None)
             DrawOutfit(dc, effectiveOutfit, bodyBottom, bodyW, bodyH, surface, accent, accentSoft, detail, featureInk, outlinePen, facing);
 
-        // 6. Face: cheeks, eyes, mouth, and optional glasses.
+        // 6. Face: cheeks, eyes, forehead mark, brows, mouth, and optional glasses.
         double lookX = facing * 2.3;
         double eyeY = faceCenterY + (isExcited || hopArc > 3 ? -1.4 : 0);
         double eyeSep = style.Body == "bean" ? 7.2 : 8.4;
 
         DrawCheeks(dc, style.Cheeks, lookX, eyeY, eyeSep, accent, detail, featureInk, isHovered, showHappy);
         DrawMoodCheeks(dc, lookX, eyeY, eyeSep);
-        if (sleepyMood || !DrawMoodEyes(dc, lookX, eyeY, eyeSep, featureInk, accent, breathPhase, blinkProgress))
-            DrawEyes(dc, style.Eyes, lookX, eyeY, eyeSep, accent, detail, featureInk, surface, blinkProgress, isHovered, showHappy, sleepyMood);
+        if (sleepyMood || !DrawMoodEyes(dc, lookX, eyeY, eyeSep, eyeInk, eyeAccent, breathPhase, blinkProgress))
+            DrawEyes(dc, style.Eyes, lookX, eyeY, eyeSep, eyeAccent, detail, eyeInk, surface, blinkProgress, isHovered, showHappy, sleepyMood);
+        if (style.Mark != FloatingPetStyle.None)
+            DrawForeheadMark(dc, style.Mark, lookX, eyeY - 10.5, accent, detail, featureInk, breathPhase);
         if (!DrawMoodBrows(dc, lookX, eyeY - 6.3, eyeSep, featureInk) && style.Brows != FloatingPetStyle.None)
             DrawBrows(dc, style.Brows, lookX, eyeY - 6.3, eyeSep, featureInk);
         if (sleepyMood || !DrawMoodMouth(dc, lookX, eyeY + 4.5, featureInk, detail, breathPhase))

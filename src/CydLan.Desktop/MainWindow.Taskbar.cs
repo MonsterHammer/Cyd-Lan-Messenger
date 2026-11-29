@@ -18,8 +18,14 @@ public partial class MainWindow
     private const int ToolWindowStyle = 0x00000080;
     private const int ShowMinimizedWithoutActivation = 7;
     private const uint UpdateFrameWithoutMoving = 0x0037; // FRAMECHANGED | NOACTIVATE | NOZORDER | NOMOVE | NOSIZE
+    private const int WmSetIcon = 0x0080;
+    private static readonly IntPtr IconSmall = new(0);
+    private static readonly IntPtr IconBig = new(1);
     private static readonly int TaskbarButtonCreated = RegisterWindowMessage("TaskbarButtonCreated");
     private bool taskbarAttentionRequested;
+    private Icon? ownedBigIcon;
+    private Icon? ownedSmallIcon;
+    private Action? appIconChangedHandler;
 
     internal void RequestTaskbarAttention()
     {
@@ -79,14 +85,45 @@ public partial class MainWindow
         DwmSetWindowAttribute(source.Handle, DisallowPeek, ref enabled, sizeof(int));
         DwmSetWindowAttribute(source.Handle, ForceIconicRepresentation, ref enabled, sizeof(int));
         DwmSetWindowAttribute(source.Handle, HasIconicBitmap, ref enabled, sizeof(int));
+        ApplyWindowIcons(source.Handle);
+        appIconChangedHandler = () => Dispatcher.BeginInvoke(RefreshTaskbarIcon);
+        ThemeManager.AppIconChanged += appIconChangedHandler;
+        Closed += (_, _) =>
+        {
+            if (appIconChangedHandler is not null)
+            {
+                ThemeManager.AppIconChanged -= appIconChangedHandler;
+                appIconChangedHandler = null;
+            }
+            ownedBigIcon?.Dispose(); ownedBigIcon = null;
+            ownedSmallIcon?.Dispose(); ownedSmallIcon = null;
+        };
         Activated += (_, _) => taskbarAttentionRequested = false;
+    }
+
+    private void ApplyWindowIcons(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        var nextBig = App.MakeIcon(48);
+        var nextSmall = App.MakeIcon(16);
+        SendMessage(hwnd, WmSetIcon, IconBig, nextBig.Handle);
+        SendMessage(hwnd, WmSetIcon, IconSmall, nextSmall.Handle);
+        var oldBig = ownedBigIcon;
+        var oldSmall = ownedSmallIcon;
+        ownedBigIcon = nextBig;
+        ownedSmallIcon = nextSmall;
+        oldBig?.Dispose();
+        oldSmall?.Dispose();
     }
 
     private IntPtr HandleTaskbarMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message == TaskbarButtonCreated && taskbarAttentionRequested && IsVisible &&
-            (WindowState == WindowState.Minimized || !IsActive))
-            FlashTaskbarButton(hwnd);
+        if (message == TaskbarButtonCreated)
+        {
+            ApplyWindowIcons(hwnd);
+            if (taskbarAttentionRequested && IsVisible && (WindowState == WindowState.Minimized || !IsActive))
+                FlashTaskbarButton(hwnd);
+        }
         if (message == SendIconicThumbnail)
         {
             int requestedSize = lParam.ToInt32(); // Width is the high word, height is the low word.
@@ -105,10 +142,14 @@ public partial class MainWindow
         return IntPtr.Zero;
     }
 
-    /// <summary>Asks Windows for a fresh taskbar thumbnail after the logo changes.</summary>
+    /// <summary>Updates the Win32 taskbar/window icons and requests a fresh DWM thumbnail after the logo changes.</summary>
     internal void RefreshTaskbarIcon()
     {
-        if (PresentationSource.FromVisual(this) is HwndSource source) DwmInvalidateIconicBitmaps(source.Handle);
+        if (PresentationSource.FromVisual(this) is HwndSource source)
+        {
+            ApplyWindowIcons(source.Handle);
+            DwmInvalidateIconicBitmaps(source.Handle);
+        }
     }
 
     private static void FlashTaskbarButton(IntPtr hwnd)
@@ -130,6 +171,7 @@ public partial class MainWindow
         public uint Flags, Count, Timeout;
     }
 
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int RegisterWindowMessage(string name);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr window, int index, int value);

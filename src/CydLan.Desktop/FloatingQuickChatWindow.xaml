@@ -11,6 +11,7 @@
     <local:ImagePathConverter x:Key="ImageFile"/>
     <local:AvatarPathConverter x:Key="AvatarFile"/>
     <local:LookMessageConverter x:Key="LookMessage"/>
+    <local:CardMessageConverter x:Key="CardMessage"/>
     <Style x:Key="PeerChipStyle" TargetType="ListBoxItem">
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -198,6 +199,31 @@
                     <StackPanel Orientation="Horizontal" Visibility="{Binding HasFile, Converter={StaticResource Bool}}">
                       <local:Glyph Data="{DynamicResource IconFile}" Size="13" Margin="0,0,5,0" VerticalAlignment="Center"/>
                       <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="182"/>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding HasCard, Converter={StaticResource Bool}}">
+                      <Border DataContext="{Binding CardId, Converter={StaticResource CardMessage}}"
+                              Background="{DynamicResource Surface}" BorderBrush="{Binding RarityBrush}" BorderThickness="1.2"
+                              CornerRadius="{DynamicResource ControlCorner}" Padding="6,5" TextElement.Foreground="{DynamicResource Ink}">
+                        <DockPanel>
+                          <Grid DockPanel.Dock="Left" Width="28" Height="28" Margin="0,0,7,0">
+                            <Border CornerRadius="6" Background="{Binding KindBrush}" Opacity=".35"/>
+                            <Image Source="{Binding Art}" Width="28" Height="28" RenderOptions.BitmapScalingMode="NearestNeighbor">
+                              <Image.Clip><RectangleGeometry Rect="0,0,28,28" RadiusX="6" RadiusY="6"/></Image.Clip>
+                            </Image>
+                          </Grid>
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Meta}" FontSize="10" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0" Visibility="{Binding AwaitingCardAnswer, Converter={StaticResource Bool}}">
+                        <Button Content="Decline" Style="{StaticResource Secondary}" Padding="7,2" FontSize="10.5" Margin="0,0,4,0" Click="DeclineCard_Click"/>
+                        <Button Content="Accept" Style="{StaticResource Primary}" Padding="8,2" FontSize="10.5" Click="AcceptCard_Click"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0" Visibility="{Binding CanCancel, Converter={StaticResource Bool}}">
+                        <Button Content="Cancel" Style="{StaticResource Secondary}" Padding="7,2" FontSize="10.5" Click="CancelCard_Click"/>
+                      </StackPanel>
                     </StackPanel>
                     <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="Uniform" MaxHeight="96" MaxWidth="190"
                            local:Rounded.Radius="6" Margin="0,0,0,4" Visibility="{Binding HasImage, Converter={StaticResource Bool}}"/>

@@ -124,6 +124,11 @@ public partial class App : System.Windows.Application
                     {
                         ShowWindow(window);
                         window.OpenReminders(id);
+                    },
+                    slot =>
+                    {
+                        ShowWindow(window);
+                        window.OpenCompanionSlot(slot);
                     });
                 floatingPet.SyncVisibility();
                 if (!preview) ConnectNotifications(window, model);

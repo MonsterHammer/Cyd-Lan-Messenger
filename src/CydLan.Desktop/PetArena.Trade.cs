@@ -3,7 +3,7 @@ using CydLan.Core;
 
 namespace CydLan.Desktop;
 
-/// <summary>A live one-for-one LAN card trade session between two online CydLan peers.</summary>
+/// <summary>A live LAN card trade between two online CydLan peers: one card each, or a gift when one side offers nothing.</summary>
 public sealed class CardTradeSession
 {
     public required string Id { get; init; }
@@ -124,10 +124,10 @@ public sealed partial class PetArena
     public async Task ToggleTradeLockAsync()
     {
         if (CurrentTrade is not { Finished: false } s) return;
-        if (!s.MyLocked && (s.MyOffer is null || s.TheirOffer is null)) return;
-        if (!s.MyLocked && !PetCards.CanTrade(Progress, s.MyOffer!, s.TheirOffer!))
+        if (!s.MyLocked && s.MyOffer is null && s.TheirOffer is null) return;
+        if (!s.MyLocked && PetCards.TradeProblem(Progress, s.MyOffer, s.TheirOffer) is { } problem)
         {
-            s.Status = "Cannot hold more than " + PetCards.MaxOwned;
+            s.Status = problem;
             s.RaiseState();
             return;
         }
@@ -171,7 +171,8 @@ public sealed partial class PetArena
 
     private void TryCompleteTrade(CardTradeSession s)
     {
-        if (s.Finished || !s.MyLocked || !s.TheirLocked || s.MyOffer is not { } give || s.TheirOffer is not { } take) return;
+        if (s.Finished || !s.MyLocked || !s.TheirLocked) return;
+        string? give = s.MyOffer, take = s.TheirOffer;
         if (!PetCards.TradeCards(Progress, give, take))
         {
             s.MyLocked = false;
@@ -182,7 +183,13 @@ public sealed partial class PetArena
         Save();
         s.Completed = true;
         s.Finished = true;
-        s.Status = $"Traded {PetCards.CardOf(give).Name} for {PetCards.CardOf(take).Name}";
+        s.Status = (give, take) switch
+        {
+            ({ } g, { } t) => $"Traded {PetCards.CardOf(g).Name} for {PetCards.CardOf(t).Name}",
+            ({ } g, null) => $"Gave {PetCards.CardOf(g).Name}",
+            (null, { } t) => $"Got {PetCards.CardOf(t).Name}",
+            _ => ""
+        };
         PetAction?.Invoke("laugh", null);
     }
 
@@ -250,7 +257,7 @@ public sealed partial class PetArena
                 }
                 else
                 {
-                    s.TheirLocked = theirLocked && theirOffer is not null && theirExpectedMine == (s.MyOffer ?? "");
+                    s.TheirLocked = theirLocked && (theirOffer is not null || s.MyOffer is not null) && theirExpectedMine == (s.MyOffer ?? "");
                 }
                 TryCompleteTrade(s);
                 s.RaiseState();

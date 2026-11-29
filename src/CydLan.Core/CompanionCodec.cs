@@ -34,9 +34,13 @@ public static class CompanionProfileCodec
         public string? Pa { get; set; }
         public string? Vi { get; set; }
         public string? Au { get; set; }
+        public string? Ta { get; set; }
+        public string? Mk { get; set; }
+        public string? Ol { get; set; }
         public string? Bc { get; set; }
         public string? Ac { get; set; }
         public string? Dc { get; set; }
+        public string? Ec { get; set; }
         public double? Sz { get; set; }
     }
 
@@ -71,9 +75,13 @@ public static class CompanionProfileCodec
             Pa = NonDef(s.PetPattern, "solid"),
             Vi = NonDef(s.PetVibe, "bouncy"),
             Au = NonDef(s.PetAura, "none"),
+            Ta = NonDef(s.PetTail, "none"),
+            Mk = NonDef(s.PetMark, "none"),
+            Ol = NonDef(s.PetOutline, "auto"),
             Bc = NonEmptyHex(s.PetBodyColor),
             Ac = NonEmptyHex(s.PetAccentColor),
             Dc = NonEmptyHex(s.PetDetailColor),
+            Ec = NonEmptyHex(s.PetEyeColor),
             Sz = Math.Abs(size - 1.0) > .01 ? size : null
         };
 
@@ -121,9 +129,13 @@ public static class CompanionProfileCodec
             target.PetPattern = wire.Pa ?? "solid";
             target.PetVibe = wire.Vi ?? "bouncy";
             target.PetAura = wire.Au ?? "none";
+            target.PetTail = wire.Ta ?? "none";
+            target.PetMark = wire.Mk ?? "none";
+            target.PetOutline = wire.Ol ?? "auto";
             target.PetBodyColor = wire.Bc ?? "";
             target.PetAccentColor = wire.Ac ?? "";
             target.PetDetailColor = wire.Dc ?? "";
+            target.PetEyeColor = wire.Ec ?? "";
             target.PetSize = wire.Sz is { } sz && double.IsFinite(sz) ? Math.Clamp(sz, .75, 5.0) : 1.0;
             return true;
         }

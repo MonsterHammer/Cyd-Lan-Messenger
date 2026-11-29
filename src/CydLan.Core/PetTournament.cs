@@ -3,14 +3,14 @@ using System.Globalization;
 namespace CydLan.Core;
 
 /// <summary>
-/// Local time-based tournament bracket so players can reliably grind coins, XP, and cards without facing
-/// overly scaled world bosses. Each local hour hosts a themed 3-round bracket scaled to the player's own strength.
+/// Local time-based 3v3 tournament bracket so players can reliably grind coins, XP, and cards. Each local hour hosts
+/// a themed 3-round bracket scaled to the player's own strength.
 /// </summary>
 public static class PetTournament
 {
     public const int RoundsPerTournament = 3;
 
-    public sealed record Contender(int Round, string RoundName, string Name, string Element, int Power, int Guard, int Speed, int Vitality, IReadOnlyList<string> Deck, int LookSeed);
+    public sealed record Contender(int Round, string RoundName, string Name, string Element, IReadOnlyList<PetWorld.EnemyUnit> Units, int LookSeed);
     public sealed record Event(string Slot, string Name, string Element, DateTime EndsLocal, IReadOnlyList<Contender> Bracket);
 
     private static readonly string[] RoundNames = ["Quarterfinal", "Semifinal", "Final"];
@@ -57,19 +57,29 @@ public static class PetTournament
                 : PetGame.Wheel[rng.Below(PetGame.Wheel.Count)];
             int bonus = r switch
             {
-                0 => Math.Max(0, playerBonus - 2),
-                1 => playerBonus,
-                _ => Math.Min(PetGame.MaxBonusPoints, playerBonus + 1)
+                0 => playerBonus - 4,
+                1 => playerBonus - 2,
+                _ => playerBonus
             };
             int cap = r switch
             {
-                0 => playerBonus >= 6 ? 1 : 0,
-                1 => 1,
-                _ => p.Level >= 6 ? 2 : 1
+                0 => 0,
+                1 => playerBonus >= 6 ? 1 : 0,
+                _ => p.Level >= 12 ? 2 : 1
             };
-            int[] stats = RollStats(rng, bonus);
-            string title = Names[rng.Below(Names.Length)];
-            bracket.Add(new Contender(r, RoundNames[r], title, e, stats[0], stats[1], stats[2], stats[3], DeckFor(rng, e, cap), (int)(rng.Next() & 0x7FFFFFFF)));
+            var own = new BattleRng(Hash(p.Seed, $"tourney:{slot}:{r}"));
+            string title = Names[own.Below(Names.Length)];
+            var units = new List<PetWorld.EnemyUnit>(PetCards.SquadSize);
+            for (int u = 0; u < PetCards.SquadSize; u++)
+            {
+                string ue = u == 0 || own.Below(100) < 55 ? e : PetGame.Wheel[own.Below(PetGame.Wheel.Count)];
+                int lookSeed = (int)(own.Next() & 0x7FFFFFFF);
+                var deck = DeckFor(own, ue, cap, basics: Math.Max(1, RoundsPerTournament - r));
+                int[] stats = RollStats(own, bonus);
+                string uName = u == 0 ? title : Names[own.Below(Names.Length)];
+                units.Add(new PetWorld.EnemyUnit(u, uName, ue, stats[0], stats[1], stats[2], stats[3], deck, lookSeed));
+            }
+            bracket.Add(new Contender(r, RoundNames[r], title, e, units, units[0].LookSeed));
         }
         return new Event(slot, cupName, element, SlotEndsLocal(localNow), bracket);
     }
@@ -84,27 +94,44 @@ public static class PetTournament
             v[i]++; left--;
         }
         for (int i = 0; i < bonus; i++) v[rng.Below(4)]++;
+        for (int i = 0, tries = 0; i < -bonus && tries < 200; tries++)
+        {
+            int k = rng.Below(4);
+            if (v[k] <= PetGame.BaseStatMin) continue;
+            v[k]--; i++;
+        }
         return v;
     }
 
-    private static List<string> DeckFor(BattleRng rng, string element, int rarityCap)
+    private static List<string> DeckFor(BattleRng rng, string element, int rarityCap, int basics)
     {
         var own = PetCards.Cards.Where(c => c.Element == element && PetCards.RarityRank(c.Rarity) <= rarityCap).ToList();
         var other = PetCards.Cards.Where(c => c.Element != element && PetCards.RarityRank(c.Rarity) <= rarityCap).ToList();
-        var deck = new List<string> { "strike", "guard" };
-        for (int tries = 0; deck.Count < PetCards.DeckSize && tries < 500; tries++)
+        var deck = new List<string>();
+        string[] plain = ["strike", "guard", "focus"];
+        for (int i = 0; i < Math.Min(basics, PetCards.PetDeckSize - 2); i++) deck.Add(plain[i % plain.Length]);
+        for (int tries = 0; deck.Count < PetCards.PetDeckSize && tries < 300; tries++)
         {
             var pool = rng.Below(100) < 65 ? own : other;
             var card = pool[rng.Below(pool.Count)];
             if (deck.Count(c => c == card.Id) >= PetCards.CopyLimit(card)) continue;
+            if (card.Kind == "heal" && deck.Count(c => PetCards.CardOf(c).Kind == "heal") >= PetCards.EnemyHealCards) continue;
             deck.Add(card.Id);
         }
+        while (deck.Count < PetCards.PetDeckSize) deck.Add("strike");
         return deck;
     }
 
-    public static PetCards.Loadout LoadoutOf(PetProgress p, Contender contender, string displayName, string petCode) =>
-        new(displayName, petCode, Math.Max(1, p.Level), contender.Element, PetCards.MaxHpFor(contender.Vitality),
-            contender.Power, contender.Guard, contender.Speed, contender.Deck, contender.Vitality);
+    public static PetCards.Loadout LoadoutOf(PetProgress p, Contender contender, string displayName, IReadOnlyList<string> petCodes)
+    {
+        var units = contender.Units.Select((u, i) => new PetCards.UnitLoadout(
+            u.Name,
+            i < petCodes.Count ? petCodes[i] : "",
+            u.Element,
+            PetCards.MaxHpFor(u.Vitality),
+            u.Power, u.Guard, u.Speed, u.Deck, u.Vitality)).ToList();
+        return new(displayName, Math.Max(1, p.Level), units);
+    }
 
     public static void SyncSlot(PetProgress p, string slot)
     {
@@ -113,17 +140,12 @@ public static class PetTournament
         p.TournamentRound = 0;
     }
 
-    /// <summary>Updates bracket progress after a tournament match. Winning Round 3 crowns a champion and resets for the next run.</summary>
     public static void Advance(PetProgress p, string slot, bool won, out bool champion, out bool firstClear)
     {
         SyncSlot(p, slot);
         champion = false;
         firstClear = false;
-        if (!won)
-        {
-            p.TournamentRound = 0;
-            return;
-        }
+        if (!won) return;
         if (p.TournamentRound < RoundsPerTournament - 1)
         {
             p.TournamentRound++;
@@ -148,7 +170,6 @@ public static class PetTournament
         return new PetGame.BattleReward(baseReward.Xp + bonusXp, baseReward.Coins + bonusCoins, baseReward.LevelsGained + extraLevels);
     }
 
-    /// <summary>Guaranteed card drop for winning a local tournament championship.</summary>
     public static PetCard? RollChampionCard(PetProgress p, Random random, bool firstClear)
     {
         var pool = PetCards.Obtainable(p).Where(c => PetCards.Owned(p, c.Id) < PetCards.MaxOwned).ToList();

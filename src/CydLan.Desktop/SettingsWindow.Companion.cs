@@ -11,7 +11,9 @@ public partial class SettingsWindow
     private readonly DispatcherTimer petStudioTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
     private List<SavedCompanion> savedCompanions = [];
     private ColorChannel[] companionChannels = [];
-    private string petBodyHex = "", petAccentHex = "", petDetailHex = "";
+    private readonly PetAppearance[] editedPetLooks = new PetAppearance[PetCards.SquadSize];
+    private int companionSlot;
+    private string petBodyHex = "", petAccentHex = "", petDetailHex = "", petEyeHex = "";
     private double studioBreath, studioBlink, studioBlinkElapsed, studioNextBlink = 2.6, studioHop;
     private bool studioBlinkDown, studioHovered, studioExcited;
     private DateTime studioExcitedUntil = DateTime.MinValue;
@@ -22,16 +24,19 @@ public partial class SettingsWindow
         [
             new(PetBodyColorBox, PetBodyHexBox, PetBodyColorPicker, () => petBodyHex, v => petBodyHex = v),
             new(PetAccentColorBox, PetAccentHexBox, PetAccentColorPicker, () => petAccentHex, v => petAccentHex = v),
-            new(PetDetailColorBox, PetDetailHexBox, PetDetailColorPicker, () => petDetailHex, v => petDetailHex = v)
+            new(PetDetailColorBox, PetDetailHexBox, PetDetailColorPicker, () => petDetailHex, v => petDetailHex = v),
+            new(PetEyeColorBox, PetEyeHexBox, PetEyeColorPicker, () => petEyeHex, v => petEyeHex = v)
         ];
         savedCompanions = (s.SavedCompanions ?? []).Select(p => new SavedCompanion { Id = p.Id, Name = p.Name, Code = p.Code }).ToList();
         PetPresetBox.ItemsSource = FloatingPetStyle.Presets;
         PetBodyBox.ItemsSource = FloatingPetStyle.Bodies;
         PetPatternBox.ItemsSource = FloatingPetStyle.Patterns;
         PetEarsBox.ItemsSource = FloatingPetStyle.Ears;
+        PetTailBox.ItemsSource = FloatingPetStyle.Tails;
         PetFeetBox.ItemsSource = FloatingPetStyle.Feet;
         PetEyesBox.ItemsSource = FloatingPetStyle.Eyes;
         PetBrowsBox.ItemsSource = FloatingPetStyle.Brows;
+        PetMarkBox.ItemsSource = FloatingPetStyle.Marks;
         PetMouthBox.ItemsSource = FloatingPetStyle.Mouths;
         PetCheeksBox.ItemsSource = FloatingPetStyle.Cheeks;
         PetGlassesBox.ItemsSource = FloatingPetStyle.Glasses;
@@ -41,16 +46,50 @@ public partial class SettingsWindow
         PetPropBox.ItemsSource = FloatingPetStyle.Props;
         PetVibeBox.ItemsSource = FloatingPetStyle.Vibes;
         PetAuraBox.ItemsSource = FloatingPetStyle.Auras;
+        PetOutlineBox.ItemsSource = FloatingPetStyle.Outlines;
         PetBodyColorBox.ItemsSource = FloatingPetStyle.BodySwatches;
         PetAccentColorBox.ItemsSource = FloatingPetStyle.AccentSwatches;
         PetDetailColorBox.ItemsSource = FloatingPetStyle.DetailSwatches;
+        PetEyeColorBox.ItemsSource = FloatingPetStyle.AccentSwatches;
 
-        PetFloatingBox.IsChecked = model.FloatingLanEnabled;
+        PetFloatingBox.IsChecked = model.GetPetOnScreen(0);
+        Pet2FloatingBox.IsChecked = model.GetPetOnScreen(1);
+        Pet3FloatingBox.IsChecked = model.GetPetOnScreen(2);
         PetRoamBox.IsChecked = model.FloatingLanRoam;
         RefreshSavedCompanions();
 
         petStudioTimer.Tick += (_, _) => StepCompanionStage();
         IsVisibleChanged += (_, _) => UpdateCompanionTimerState();
+    }
+
+    public void SelectCompanionSlot(int slot)
+    {
+        int next = Math.Clamp(slot, 0, PetCards.SquadSize - 1);
+        var btn = next switch { 1 => CompanionSlot1, 2 => CompanionSlot2, _ => CompanionSlot0 };
+        if (btn is not null) btn.IsChecked = true;
+        SwitchCompanionSlot(next);
+    }
+
+    private void CompanionSlot_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized || closing || applyingAppearance || sender is not FrameworkElement { Tag: string raw } || !int.TryParse(raw, out int idx)) return;
+        SwitchCompanionSlot(idx);
+    }
+
+    private void SwitchCompanionSlot(int next)
+    {
+        next = Math.Clamp(next, 0, PetCards.SquadSize - 1);
+        if (next == companionSlot && editedPetLooks[next] is not null) return;
+        if (IsInitialized && !applyingAppearance)
+        {
+            CommitCompanionHexInputs();
+            editedPetLooks[companionSlot] = BuildCurrentPetAppearance();
+        }
+        companionSlot = next;
+        applyingAppearance = true;
+        LoadCompanionAppearance(editedPetLooks[companionSlot] ?? model.GetPetAppearance(companionSlot));
+        applyingAppearance = false;
+        ApplyCompanionPreview();
     }
 
     private void DisposeCompanionControls()
@@ -61,9 +100,11 @@ public partial class SettingsWindow
         PetBodyBox.ItemsSource = null;
         PetPatternBox.ItemsSource = null;
         PetEarsBox.ItemsSource = null;
+        PetTailBox.ItemsSource = null;
         PetFeetBox.ItemsSource = null;
         PetEyesBox.ItemsSource = null;
         PetBrowsBox.ItemsSource = null;
+        PetMarkBox.ItemsSource = null;
         PetMouthBox.ItemsSource = null;
         PetCheeksBox.ItemsSource = null;
         PetGlassesBox.ItemsSource = null;
@@ -73,21 +114,31 @@ public partial class SettingsWindow
         PetPropBox.ItemsSource = null;
         PetVibeBox.ItemsSource = null;
         PetAuraBox.ItemsSource = null;
+        PetOutlineBox.ItemsSource = null;
         PetBodyColorBox.ItemsSource = null;
         PetAccentColorBox.ItemsSource = null;
         PetDetailColorBox.ItemsSource = null;
+        PetEyeColorBox.ItemsSource = null;
     }
 
-    private void LoadCompanionControls(AppSettings s) => LoadCompanionAppearance(PetAppearance.From(s));
+    private void LoadCompanionControls(AppSettings s)
+    {
+        editedPetLooks[0] = PetAppearance.From(s);
+        for (int i = 1; i < PetCards.SquadSize; i++) editedPetLooks[i] = model.GetPetAppearance(i);
+        companionSlot = 0;
+        LoadCompanionAppearance(editedPetLooks[0]);
+    }
 
     private void LoadCompanionAppearance(PetAppearance p)
     {
         PetBodyBox.SelectedValue = p.Body;
         PetPatternBox.SelectedValue = p.Pattern;
         PetEarsBox.SelectedValue = p.Ears;
+        PetTailBox.SelectedValue = p.Tail;
         PetFeetBox.SelectedValue = p.Feet;
         PetEyesBox.SelectedValue = p.Eyes;
         PetBrowsBox.SelectedValue = p.Brows;
+        PetMarkBox.SelectedValue = p.Mark;
         PetMouthBox.SelectedValue = p.Mouth;
         PetCheeksBox.SelectedValue = p.Cheeks;
         PetGlassesBox.SelectedValue = p.Glasses;
@@ -97,10 +148,12 @@ public partial class SettingsWindow
         PetPropBox.SelectedValue = p.Prop;
         PetVibeBox.SelectedValue = p.Vibe;
         PetAuraBox.SelectedValue = p.Aura;
+        PetOutlineBox.SelectedValue = p.Outline;
         PetSizeBox.Value = FloatingPetStyle.ClampSize(p.Size);
         SetColorChannel(companionChannels[0], p.BodyColor);
         SetColorChannel(companionChannels[1], p.AccentColor);
         SetColorChannel(companionChannels[2], p.DetailColor);
+        SetColorChannel(companionChannels[3], p.EyeColor);
         SyncMatchedPreset(p);
         UpdateCompanionSummary(p);
     }
@@ -124,9 +177,23 @@ public partial class SettingsWindow
         petDetailHex,
         FloatingPetStyle.ClampSize(PetSizeBox.Value),
         FloatingPetStyle.NormalizeBrows(PetBrowsBox.SelectedValue as string),
-        FloatingPetStyle.NormalizeAura(PetAuraBox.SelectedValue as string));
+        FloatingPetStyle.NormalizeAura(PetAuraBox.SelectedValue as string),
+        FloatingPetStyle.NormalizeTail(PetTailBox.SelectedValue as string),
+        FloatingPetStyle.NormalizeMark(PetMarkBox.SelectedValue as string),
+        FloatingPetStyle.NormalizeOutline(PetOutlineBox.SelectedValue as string),
+        petEyeHex);
 
-    private void WriteCompanionTo(AppSettings s) => FloatingPetStyle.Apply(BuildCurrentPetAppearance(), s);
+    private void WriteCompanionTo(AppSettings s)
+    {
+        editedPetLooks[companionSlot] = BuildCurrentPetAppearance();
+        var look0 = editedPetLooks[0] ?? PetAppearance.From(s);
+        FloatingPetStyle.Apply(look0, s);
+        PetCards.EnsureSquad(s.PetGame);
+        s.PetGame.Squad[0].PetCode = look0.ToWireCode();
+        for (int i = 1; i < PetCards.SquadSize; i++)
+            if (editedPetLooks[i] is { } look)
+                s.PetGame.Squad[i].PetCode = look.ToWireCode();
+    }
 
     private void SyncMatchedPreset(PetAppearance current)
     {
@@ -147,8 +214,9 @@ public partial class SettingsWindow
     {
         if (!IsInitialized || closing) return;
         var current = BuildCurrentPetAppearance();
+        editedPetLooks[companionSlot] = current;
         PetStudioPreview.PetStyle = current;
-        model.PreviewPetAppearance(current);
+        model.PreviewPetAppearance(companionSlot, current);
         SyncMatchedPreset(current);
         UpdateCompanionSummary(current);
         RenderCompanionStage();
@@ -159,7 +227,7 @@ public partial class SettingsWindow
         studioHop = .02;
         studioExcited = true;
         studioExcitedUntil = DateTime.UtcNow.AddSeconds(1.8);
-        model.RequestPetHop();
+        model.RequestPetHop(companionSlot);
         RenderCompanionStage();
     }
 
@@ -291,10 +359,10 @@ public partial class SettingsWindow
         PetStatusText.Text = "Imported";
     }
 
-    private void PetFloating_Changed(object sender, RoutedEventArgs e)
+    private void PetSlotFloating_Changed(object sender, RoutedEventArgs e)
     {
-        if (!IsInitialized || closing || applyingAppearance) return;
-        model.UpdateFloatingState(enabled: PetFloatingBox.IsChecked == true);
+        if (!IsInitialized || closing || applyingAppearance || sender is not System.Windows.Controls.CheckBox cb || cb.Tag is not string raw || !int.TryParse(raw, out int slot)) return;
+        model.SetPetOnScreen(slot, cb.IsChecked == true);
     }
 
     private void PetRoam_Changed(object sender, RoutedEventArgs e)

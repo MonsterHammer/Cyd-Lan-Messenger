@@ -431,6 +431,7 @@ public sealed partial class FloatingPetVisual
         DrawingContext dc, string outfit, double bodyBottom, double bodyW, double bodyH,
         Color surface, Color accent, Color accentSoft, Color detail, Color ink, Pen outline, double facing)
     {
+        if (DrawMoreOutfit(dc, outfit, bodyBottom, bodyW, bodyH, surface, accent, detail, ink, outline, facing)) return;
         double neckY = bodyBottom - bodyH * .23;
         switch (outfit)
         {
@@ -1017,6 +1018,7 @@ public sealed partial class FloatingPetVisual
 
     private static void DrawAura(DrawingContext dc, string aura, double cy, double bodyW, Color accent, Color detail, double breathPhase)
     {
+        if (DrawMoreAura(dc, aura, cy, bodyW, accent, detail, breathPhase)) return;
         switch (aura)
         {
             case "ring":

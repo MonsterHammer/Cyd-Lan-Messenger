@@ -17,12 +17,14 @@ public partial class FloatingPetWindow : Window
     private const double SavedWidth = 240, SavedHeight = 198;
 
     private readonly MainViewModel model;
+    private readonly int petSlot;
     private readonly Action toggleQuickChat;
     private readonly Action openMainWindow;
     private readonly Func<bool> isQuickChatOpen;
     private readonly Action? customizePet;
     private readonly Action<string?>? openReminders;
     private readonly Action? openArena;
+    private bool showUnreadBadge = true;
     private readonly DispatcherTimer animTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer speechTimer = new() { Interval = TimeSpan.FromSeconds(4.5) };
     private readonly DispatcherTimer mindTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -72,6 +74,15 @@ public partial class FloatingPetWindow : Window
     private ReminderAlert? currentReminder;
     private double shakeClock;
 
+    public int PetSlot => petSlot;
+    private PetAppearance CurrentAppearance => model.GetPetAppearance(petSlot);
+
+    public void SetPrimaryBadge(bool primary)
+    {
+        showUnreadBadge = primary;
+        UnreadBadge.Opacity = primary ? 1 : 0;
+    }
+
     public FloatingPetWindow(
         MainViewModel model,
         Action toggleQuickChat,
@@ -79,9 +90,11 @@ public partial class FloatingPetWindow : Window
         Func<bool> isQuickChatOpen,
         Action? customizePet = null,
         Action<string?>? openReminders = null,
-        Action? openArena = null)
+        Action? openArena = null,
+        int petSlot = 0)
     {
         InitializeComponent();
+        this.petSlot = Math.Clamp(petSlot, 0, PetCards.SquadSize - 1);
         this.openArena = openArena;
         this.model = model;
         this.toggleQuickChat = toggleQuickChat;
@@ -90,6 +103,7 @@ public partial class FloatingPetWindow : Window
         this.customizePet = customizePet;
         this.openReminders = openReminders;
         DataContext = model;
+        PetVisual.PetStyle = CurrentAppearance;
         mind.SetTraits(model.PetTraitList);
         ApplyPetSize();
 
@@ -100,6 +114,7 @@ public partial class FloatingPetWindow : Window
         {
             animTimer.Stop(); speechTimer.Stop(); mindTimer.Stop(); gentleReminderTimer.Stop();
             model.PropertyChanged -= ModelChanged;
+            model.PetSlotAppearanceChanged -= OnSlotAppearanceChanged;
         };
 
         animTimer.Tick += (_, _) => StepAnimation();
@@ -109,12 +124,26 @@ public partial class FloatingPetWindow : Window
         gentleReminderTimer.Tick += (_, _) => { gentleReminderTimer.Stop(); if (currentReminder?.Reminder.Priority == "gentle") CollapseReminder(); };
         PetContextMenu.Opened += (_, _) => SyncContextMenu();
         model.PropertyChanged += ModelChanged;
+        model.PetSlotAppearanceChanged += OnSlotAppearanceChanged;
+    }
+
+    private void OnSlotAppearanceChanged(int slot)
+    {
+        if (slot != petSlot) return;
+        PetVisual.PetStyle = CurrentAppearance;
+        ApplyPetSize();
+        UpdateVisual();
     }
 
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.PetTraitList)) { mind.SetTraits(model.PetTraitList); ApplyMindNow(); }
-        else if (e.PropertyName == nameof(MainViewModel.PetAppearance)) ApplyPetSize();
+        else if (e.PropertyName == nameof(MainViewModel.PetAppearance) && petSlot == 0)
+        {
+            PetVisual.PetStyle = CurrentAppearance;
+            ApplyPetSize();
+            UpdateVisual();
+        }
     }
 
     private const double BaseHitWidth = 136, BaseHitHeight = 124, BubbleRoom = 172;
@@ -123,7 +152,7 @@ public partial class FloatingPetWindow : Window
     /// <summary>Grows the window, hit area and bubble anchors with the companion size, keeping its feet in place.</summary>
     private void ApplyPetSize()
     {
-        double s = FloatingPetStyle.ClampSize(model.PetAppearance.Size);
+        double s = FloatingPetStyle.ClampSize(CurrentAppearance.Size);
         if (Math.Abs(s - appliedPetSize) < .001) return;
         bool reposition = appliedPetSize > 0 && IsLoaded;
         appliedPetSize = s;
@@ -279,7 +308,7 @@ public partial class FloatingPetWindow : Window
             wanderTarget = target = new Point(tx, ty);
         }
         double dx = target.X - Left, dy = target.Y - Top, dist = Math.Sqrt(dx * dx + dy * dy);
-        var look = model.PetAppearance;
+        var look = CurrentAppearance;
         bool flyer = look.Feet == "hover" || look.Body is "ghost" or "cloud"
             || look.Back is "angel" or "bat" or "fairy" or "mecha" or "jetpack" or "dragon" or "butterfly";
         // Speed follows real time so a slow timer doesn't slow the walk.
@@ -572,16 +601,17 @@ public partial class FloatingPetWindow : Window
     private void MoveToSavedSpot()
     {
         var work = CurrentWorkAreaDip();
-        double targetLeft = model.Settings.FloatingLanLeft is { } l && double.IsFinite(l)
+        var (savedLeft, savedTop) = model.GetPetScreenPosition(petSlot);
+        double targetLeft = savedLeft is { } l && double.IsFinite(l)
             ? l - (Width - SavedWidth) * .5
-            : work.Right - Width + 38;
-        double targetTop = model.Settings.FloatingLanTop is { } t && double.IsFinite(t)
+            : work.Right - Width + 38 - petSlot * 145;
+        double targetTop = savedTop is { } t && double.IsFinite(t)
             ? t - (Height - SavedHeight)
             : work.Bottom - Height - 10;
         MoveClamped(targetLeft, targetTop);
     }
 
-    private void SavePosition() => model.UpdateFloatingState(left: Left + (Width - SavedWidth) * .5, top: Top + (Height - SavedHeight));
+    private void SavePosition() => model.UpdatePetScreenPosition(petSlot, Left + (Width - SavedWidth) * .5, Top + (Height - SavedHeight));
 
     private void UpdateTimerState()
     {
@@ -642,7 +672,7 @@ public partial class FloatingPetWindow : Window
             ReminderShake.X = (shakeClock % 2.2) < .45 ? Math.Sin(shakeClock * 60) * 2.6 : 0;
         else if (ReminderShake.X != 0) ReminderShake.X = 0;
 
-        string vibe = model.PetAppearance.Vibe;
+        string vibe = CurrentAppearance.Vibe;
         bool busy = dragging || hovered || isQuickChatOpen() || Fainted || mindAsleep || IsSleepy() || actionName.Length > 0;
         bool zoom = Zoomies;
         if (model.PetFreeRoam && !busy)
@@ -718,7 +748,7 @@ public partial class FloatingPetWindow : Window
         // An active personality mood (angry, alert, love…) keeps the companion awake.
         if (currentMood is not (PetMood.Neutral or PetMood.Sleeping or PetMood.Drowsy or PetMood.Bored or PetMood.Happy or PetMood.Smug)) return false;
         bool online = model.OnlineCount > 0;
-        bool sleepyVibe = model.PetAppearance.Vibe == "sleepy" && !hovered && !excited && !model.IsMediaPlaying;
+        bool sleepyVibe = CurrentAppearance.Vibe == "sleepy" && !hovered && !excited && !model.IsMediaPlaying;
         return sleepyVibe || model.Settings.Status == "dnd" || (!online && !hovered && !excited && !model.IsMediaPlaying);
     }
 
@@ -875,7 +905,7 @@ public partial class FloatingPetWindow : Window
 
     private void Customize_Click(object sender, RoutedEventArgs e) => (customizePet ?? openMainWindow)();
     private void OpenApp_Click(object sender, RoutedEventArgs e) => openMainWindow();
-    private void HidePet_Click(object sender, RoutedEventArgs e) => model.UpdateFloatingState(enabled: false);
+    private void HidePet_Click(object sender, RoutedEventArgs e) => model.SetPetOnScreen(petSlot, false);
 
     private void MoveClamped(double targetLeft, double targetTop)
     {

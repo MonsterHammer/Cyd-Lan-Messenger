@@ -1602,8 +1602,8 @@ internal static partial class Program
         var textureBox = (System.Windows.Controls.ListBox)preferences.FindName("ChromeTextureBox");
         var intensityBox = (System.Windows.Controls.Slider)preferences.FindName("ChromeTextureIntensityBox");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Check(textureBox.IsVisible && textureBox.Items.Count == 32 && (string)textureBox.SelectedValue == ChromeTexture.Off,
-            "All 31 textures + None should appear directly on the Textures tab.");
+        Check(textureBox.IsVisible && textureBox.Items.Count == ChromeTexture.Catalog.Count && (string)textureBox.SelectedValue == ChromeTexture.Off,
+            $"All {ChromeTexture.Catalog.Count - 1} textures + None should appear directly on the Textures tab.");
 
         ((System.Windows.Controls.ListBox)preferences.FindName("ThemeBox")).SelectedValue = ThemeManager.Cyberpunk;
         textureBox.SelectedValue = ChromeTexture.Silk;
@@ -1692,12 +1692,12 @@ internal static partial class Program
 
         window.Close();
         ThemeManager.Apply(ThemeManager.Light, AppearanceOverrides.Default);
-        Console.WriteLine("PASS  Uniform chrome shell with all 31 theme-adaptive background textures");
+        Console.WriteLine($"PASS  Uniform chrome shell with all {ChromeTexture.Catalog.Count - 1} theme-adaptive background textures");
     }
 
     private static async Task TestTargetAuraAsync(string artifacts)
     {
-        Check(TargetAura.Catalog.Count == 14, $"Expected 13 target aura styles + None, found {TargetAura.Catalog.Count}.");
+        Check(TargetAura.Catalog.Count == 34, $"Expected 33 target aura styles + None, found {TargetAura.Catalog.Count}.");
         await using var model = new MainViewModel(preview: true);
         model.Draft = "Looking great!";
         var window = new MainWindow(model);
@@ -1725,8 +1725,8 @@ internal static partial class Program
         var buttonsBox = (System.Windows.Controls.CheckBox)preferences.FindName("AuraButtonsBox");
         var intensityBox = (System.Windows.Controls.Slider)preferences.FindName("TargetAuraIntensityBox");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Check(auraBox.IsVisible && auraBox.Items.Count == 14 && (string)auraBox.SelectedValue == TargetAura.Off,
-            "All 13 aura styles + None should appear directly on the Aura tab.");
+        Check(auraBox.IsVisible && auraBox.Items.Count == TargetAura.Catalog.Count && (string)auraBox.SelectedValue == TargetAura.Off,
+            $"All {TargetAura.Catalog.Count - 1} aura styles + None should appear directly on the Aura tab.");
 
         ((System.Windows.Controls.ListBox)preferences.FindName("ThemeBox")).SelectedValue = ThemeManager.Cyberpunk;
         ((System.Windows.Controls.ListBox)preferences.FindName("ChromeTextureBox")).SelectedValue = ChromeTexture.Hex;
@@ -2071,7 +2071,7 @@ internal static partial class Program
         // 4. Customize tab: UI font, message font, exact font px, window opacity, canvas gradient, background image + opacity + blur.
         preferences.ShowAppearanceTab("Customize");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        ((System.Windows.Controls.ComboBox)preferences.FindName("UiFontBox")).SelectedItem = "Consolas";
+        ((System.Windows.Controls.ListBox)preferences.FindName("AppFontGallery")).SelectedValue = "Consolas";
         ((System.Windows.Controls.ComboBox)preferences.FindName("FontBox")).SelectedItem = "Verdana";
         ((System.Windows.Controls.Slider)preferences.FindName("MessageFontPxBox")).Value = 19;
         ((System.Windows.Controls.Slider)preferences.FindName("WindowOpacityBox")).Value = .92;
@@ -2714,20 +2714,24 @@ internal static partial class Program
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetBodyBox")).SelectedValue = "star";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetPatternBox")).SelectedValue = "gradient";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetEarsBox")).SelectedValue = "bunny";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetTailBox")).SelectedValue = "fox";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetFeetBox")).SelectedValue = "hover";
-        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetEyesBox")).SelectedValue = "big";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetEyesBox")).SelectedValue = "cyber";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetMarkBox")).SelectedValue = "moon";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetMouthBox")).SelectedValue = "fang";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetCheeksBox")).SelectedValue = "hearts";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetGlassesBox")).SelectedValue = "star";
-        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetHatBox")).SelectedValue = "crown";
-        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetOutfitBox")).SelectedValue = "hoodie";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetHatBox")).SelectedValue = "samurai";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetOutfitBox")).SelectedValue = "kimono";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetBackBox")).SelectedValue = "angel";
-        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetPropBox")).SelectedValue = "sparkles";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetPropBox")).SelectedValue = "katana";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetVibeBox")).SelectedValue = "zoomies";
         ((System.Windows.Controls.Slider)saveSettings.FindName("PetSizeBox")).Value = 1.25;
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetBodyColorBox")).SelectedValue = "#FCE7F3";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetAccentColorBox")).SelectedValue = "#EC4899";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetDetailColorBox")).SelectedValue = "#FACC15";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetEyeColorBox")).SelectedValue = "#06B6D4";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetOutlineBox")).SelectedValue = "gold";
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Capture(petWindow, Path.Combine(artifacts, "companion-pet-custom.png"));
         static System.Windows.Controls.RadioButton? FindTagRadio(DependencyObject root, string tag)
@@ -2757,8 +2761,11 @@ internal static partial class Program
         ClickNamed(saveSettings, "Save");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(model.Settings.PetBody == "star" && model.Settings.PetEars == "bunny" &&
+            model.Settings.PetTail == "fox" && model.Settings.PetMark == "moon" &&
+            model.Settings.PetOutline == "gold" && model.Settings.PetEyeColor == "#06B6D4" &&
             model.Settings.PetBrows == "happy" && model.Settings.PetAura == "stars" &&
-            model.Settings.PetHat == "crown" && model.Settings.PetBack == "angel" &&
+            model.Settings.PetHat == "samurai" && model.Settings.PetOutfit == "kimono" &&
+            model.Settings.PetBack == "angel" && model.Settings.PetProp == "katana" &&
             model.Settings.PetFeet == "hover" && model.Settings.PetPattern == "gradient" &&
             model.Settings.PetBodyColor == "#FCE7F3" && Math.Abs(model.Settings.PetSize - 1.25) < .01,
             "Saving companion settings must commit every customized field into Settings.");
@@ -2853,11 +2860,42 @@ internal static partial class Program
             "Preview legacy peer must represent old LAN Messenger without PetCode.");
         await OpenAndVerifyProfileAsync(legacyPeer, "peer-profile-legacy-tested.png", expectCompanion: false, adoptCompanion: false);
 
-        // 5. Turning off Floating LAN closes both quick chat and pet cleanly.
+        // 4c. Up to 3 screen pets can be toggled independently on/off simultaneously.
+        Check(controller.PetWindows.Count == PetCards.SquadSize
+            && controller.PetWindows[0] is { IsVisible: true }
+            && controller.PetWindows[1] is null or { IsVisible: false }
+            && controller.PetWindows[2] is null or { IsVisible: false },
+            "Only Pet 1 is shown on screen by default when Floating LAN is enabled.");
+
+        model.SetPetOnScreen(1, true);
+        model.SetPetOnScreen(2, true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(model.GetPetOnScreen(0) && model.GetPetOnScreen(1) && model.GetPetOnScreen(2)
+            && controller.PetWindows.All(w => w is { IsVisible: true, ShowInTaskbar: false }),
+            "Enabling Pet 1, Pet 2 and Pet 3 shows all 3 floating pets simultaneously off-taskbar.");
+        Check(Math.Abs(controller.PetWindows[0]!.Left - controller.PetWindows[1]!.Left) >= 40
+            && Math.Abs(controller.PetWindows[1]!.Left - controller.PetWindows[2]!.Left) >= 40,
+            "All 3 floating pets stagger cleanly across the desktop without stacking on top of each other.");
+
+        var pet2Look = FloatingPetStyle.Presets.First(p => p.Name == "Shark").Appearance;
+        model.PreviewPetAppearance(1, pet2Look);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(model.GetPetAppearance(1) == pet2Look && model.GetPetAppearance(0) != pet2Look,
+            "Per-slot pet appearance updates only the targeted pet slot.");
+        model.ClearPreviewPetAppearances();
+
+        model.SetPetOnScreen(1, false);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(controller.PetWindows[0] is { IsVisible: true }
+            && controller.PetWindows[1] is null or { IsVisible: false }
+            && controller.PetWindows[2] is { IsVisible: true },
+            "Disabling Pet 2 hides only Pet 2 while keeping Pet 1 and Pet 3 visible.");
+
+        // 5. Turning off Floating LAN closes both quick chat and all floating pets cleanly.
         model.UpdateFloatingState(enabled: false);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Check(!petWindow.IsVisible && !quickChat.IsVisible,
-            "Turning Floating LAN off must hide both the pet and quick chat windows.");
+        Check(controller.PetWindows.All(w => w is null or { IsVisible: false }) && !quickChat.IsVisible,
+            "Turning Floating LAN off must hide all floating pets and quick chat windows.");
 
         window.Close();
         ThemeManager.Apply(ThemeManager.Light, AppearanceOverrides.Default);

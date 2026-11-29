@@ -148,7 +148,7 @@ public partial class PetArenaView
         var from = CenterOf(attacker);
         var to = CenterOf(target);
         from.Y -= 10;
-        double dir = attacker == left ? 1 : -1;
+        double dir = attacker.Facing;
         var (main, core) = CardArt.Palette(card);
         int ms = multi ? 200 : 290;
 
@@ -158,18 +158,21 @@ public partial class PetArenaView
             case "strike" or "lightblade" or "dawn":
                 await SwordAttack(to, dir, card.Id == "strike" ? Steel : main, core, twin: card.Id == "dawn", heavy: card.Id == "dawn");
                 break;
-            case "sneak" or "feint" or "ambush":
-                await DaggerStrike(from, to, dir, main, core, twin: card.Id == "ambush");
+            case "sneak" or "feint" or "ambush" or "venomshiv" or "nightstalker":
+                await DaggerStrike(from, to, dir, main, core, twin: card.Id is "ambush" or "nightstalker");
                 break;
-            case "iceaxe" or "branding" or "sleepdart":
+            case "iceaxe" or "branding" or "sleepdart" or "frostspear" or "holyspear" or "grappling":
                 await LanceThrow(from, to, dir, main, core, card.Id);
                 break;
-            case "reaper":
+            case "snipershot" or "firearrow" or "artillery":
+                await ArrowShot(from, to, dir, main, core, multi: card.Id == "artillery", fiery: card.Id == "firearrow", pierce: card.Pierce);
+                break;
+            case "reaper" or "soulharvest":
                 await ScytheCleave(to, from, dir, main, core);
                 break;
 
             // ── Martial / Heavy impacts ──
-            case "jab" or "combo" or "searingfist" or "headbutt":
+            case "jab" or "combo" or "searingfist" or "headbutt" or "sparkpalm":
                 await FistStrike(from, to, dir, card.Id == "searingfist" ? Ember : main, core, fiery: card.Id == "searingfist", multi);
                 break;
             case "shieldbash" or "glacialram":
@@ -194,13 +197,13 @@ public partial class PetArenaView
                 break;
 
             // ── Fire cataclysms & projectiles ──
-            case "meteor":
+            case "meteor" or "blastkeg":
                 await MeteorDrop(to, main, core);
                 break;
             case "solarflare":
                 await SolarFlareBlast(to, main, core);
                 break;
-            case "hellfire" or "inferno":
+            case "hellfire" or "inferno" or "hellhound":
                 await FlameColumns(to, main, core, count: card.Id == "hellfire" ? 4 : 3);
                 break;
             case "fireball" or "blaze" or "ember" or "cinder" or "sparkspit":
@@ -211,8 +214,8 @@ public partial class PetArenaView
                 break;
 
             // ── Ocean waves, jets, sea dragon ──
-            case "tide" or "tsunami" or "breaker" or "riptide":
-                await TidalWave(from, to, dir, main, core, huge: card.Id == "tsunami");
+            case "tide" or "tsunami" or "breaker" or "riptide" or "broadside":
+                await TidalWave(from, to, dir, main, core, huge: card.Id is "tsunami" or "broadside");
                 break;
             case "hydrojet" or "current" or "splash":
                 if (card.Id == "splash")
@@ -228,7 +231,7 @@ public partial class PetArenaView
                 break;
 
             // ── Ice, snow, avalanches, blizzards ──
-            case "glacier":
+            case "glacier" or "permafreeze":
                 await GlacierEruption(to, main, core);
                 break;
             case "icicle" or "iceshard":
@@ -260,8 +263,8 @@ public partial class PetArenaView
             case "glitch":
                 await GlitchStrike(to, main, core);
                 break;
-            case "skyfall" or "thunderclap":
-                await SkyThunder(to, main, core, bolts: card.Id == "skyfall" ? 3 : 2);
+            case "skyfall" or "thunderclap" or "tempestcore":
+                await SkyThunder(to, main, core, bolts: card.Id is "skyfall" or "tempestcore" ? 3 : 2);
                 break;
             case "chainbolt" or "blitz" or "overcharge":
                 Lightning(from, to, multi ? 2 : 4, main, core);
@@ -332,18 +335,18 @@ public partial class PetArenaView
                 Wings(me, Ember, Flame);
                 FlameBurst(me, 8, Ember, Flame);
                 break;
-            case "archangel":
+            case "archangel" or "seraphwing":
                 Wings(me, Holy, Colors.White);
                 HaloRing(me, Holy);
                 break;
-            case "worldtree":
+            case "worldtree" or "deeproots":
                 VineBarrier(me, LeafGreen, Holy);
                 RisingLeaves(me, LeafGreen, 10);
                 break;
             case "lullaby" or "sirensong":
                 MusicNotes(me, them, main);
                 break;
-            case "raindance" or "deluge" or "monsoon":
+            case "raindance" or "deluge" or "monsoon" or "fairyspring":
                 RainCloud(card.Id == "monsoon" ? them : me, main);
                 break;
             case "lavapool" or "smolder" or "kindle" or "stoke":
@@ -367,13 +370,13 @@ public partial class PetArenaView
             case "heatshield" or "firewall" or "pyreward":
                 FlameWall(me, main, core);
                 break;
-            case "icewall" or "frostguard" or "frostcoat" or "snowfort" or "frozenheart" or "permafrost" or "icemirror":
+            case "icewall" or "frostguard" or "frostcoat" or "snowfort" or "frozenheart" or "permafrost" or "icemirror" or "cryoshell":
                 CrystalWall(me, main, core);
                 break;
-            case "bubblewrap" or "pearlshell" or "coralguard" or "seamist":
+            case "bubblewrap" or "pearlshell" or "coralguard" or "seamist" or "tidecrest":
                 BubbleDome(me, main, core);
                 break;
-            case "barkskin" or "bramble" or "leafshield" or "thornhide":
+            case "barkskin" or "bramble" or "leafshield" or "thornhide" or "stoneshield" or "stonegolem":
                 VineBarrier(me, main, core);
                 break;
             case "sparkguard" or "stormcell" or "magnetfield" or "staticfield":
@@ -386,15 +389,15 @@ public partial class PetArenaView
             case "guard" or "brace" or "ironwall" or "bulwark" or "holyshield" or "aegis" or "halo":
                 ShieldCrest(me, main, core, halo: card.Id is "halo" or "aegis" or "holyshield");
                 break;
-            case "tesla" or "supercharge" or "dynamo" or "charge" or "overclock" or "conduit":
+            case "tesla" or "supercharge" or "dynamo" or "charge" or "overclock" or "conduit" or "voltsurge":
                 EnergySurge(me, main, core);
                 break;
-            case "battlecry" or "ragepill" or "ragefire" or "boost" or "focus":
+            case "battlecry" or "ragepill" or "ragefire" or "boost" or "focus" or "whetstone":
                 Ring(me, main, 95);
                 Ring(me, core, 130);
                 Spray(me, main, 10, 60, 3, 380, -30, up: true);
                 break;
-            case "lantern" or "wish" or "prayer" or "blessing" or "revive" or "purify" or "sanctuary":
+            case "lantern" or "wish" or "prayer" or "blessing" or "revive" or "purify" or "sanctuary" or "lotusmend":
                 HaloRing(me, main);
                 RisingPlus(caster, core, 0);
                 break;
@@ -499,9 +502,35 @@ public partial class PetArenaView
         }
         Trail(from, to, 210, 10, main, 4, 24);
         await Fly(lance, 68, 14, from, to, 210, 10);
-        if (id == "iceaxe") IceBurst(to, main);
+        if (id is "iceaxe" or "frostspear") IceBurst(to, main);
         else if (id == "branding") { FlameBurst(to, 9, Ember, Flame); Smoke(to, Color.FromRgb(0x64, 0x74, 0x8B), 4); }
+        else if (id == "holyspear") { HaloRing(to, Holy); Spray(to, core, 10, 56, 2.8, 280, 10); }
         else { Ring(to, Dream, 85); Smoke(to, Dream, 4); }
+    }
+
+    private async Task ArrowShot(Point from, Point to, double dir, Color main, Color core, bool multi, bool fiery, bool pierce)
+    {
+        int count = multi ? 2 : 1;
+        var flights = new List<Task>();
+        for (int i = 0; i < count; i++)
+        {
+            var arrow = new Canvas { Width = 44, Height = 12 };
+            arrow.Children.Add(new Rectangle { Width = 28, Height = 3, RadiusX = 1.5, RadiusY = 1.5, Fill = new SolidColorBrush(fiery ? Ember : main), Effect = Glow(core, 8) });
+            Canvas.SetLeft(arrow.Children[^1], dir > 0 ? 4 : 12); Canvas.SetTop(arrow.Children[^1], 4.5);
+            arrow.Children.Add(new Polygon
+            {
+                Points = dir > 0 ? [new(30, 1), new(44, 6), new(30, 11)] : [new(14, 1), new(0, 6), new(14, 11)],
+                Fill = new SolidColorBrush(Colors.White), Effect = Glow(main, 12)
+            });
+            var start = new Point(from.X + dir * 18, from.Y + (multi ? (i == 0 ? -12 : 12) : 0));
+            var end = new Point(to.X, to.Y + (multi ? (i == 0 ? -8 : 8) : 0));
+            Trail(start, end, 170, 6, fiery ? Ember : core, 3.5, 22);
+            flights.Add(Fly(arrow, 44, 12, start, end, 170, 6));
+            if (multi) await Task.Delay(45);
+        }
+        await Task.WhenAll(flights);
+        if (fiery) FlameBurst(to, 8, Ember, Flame);
+        else { Ring(to, main, pierce ? 95 : 70); Spray(to, core, 10, 58, 2.6, 280, 12); }
     }
 
     private async Task ScytheCleave(Point at, Point from, double dir, Color main, Color core)
@@ -642,7 +671,7 @@ public partial class PetArenaView
         FadeInOut(lower, 40, 180, 180);
         await Task.Delay(150);
         Ring(at, main, 80);
-        if (venom) { for (int i = 0; i < 6; i++) Bubble(at.X < StageW / 2 ? left : right, Toxic, i * 35); }
+        if (venom) { for (int i = 0; i < 6; i++) Bubble(NearestStagePet(at), Toxic, i * 35); }
         if (icy) IceBurst(at, main);
         if (drain) { for (int i = 0; i < 3; i++) _ = Fly(Orb(6, core, Colors.White), 12, 12, at, from, 280 + i * 50, 35 + i * 12); }
     }
@@ -1232,7 +1261,7 @@ public partial class PetArenaView
             Effect = Glow(main, 14)
         }, at.X - 66, at.Y - 64);
         FadeInOut(dome, 90, 480, 260);
-        for (int i = 0; i < 6; i++) Bubble(at.X < StageW / 2 ? left : right, core, i * 45);
+        for (int i = 0; i < 6; i++) Bubble(NearestStagePet(at), core, i * 45);
     }
 
     private void VineBarrier(Point at, Color main, Color core)
@@ -1490,23 +1519,39 @@ public partial class PetArenaView
         FadeOut(arrow, 700);
     }
 
+    private StagePet NearestStagePet(Point at)
+    {
+        StagePet best = left;
+        double bestDist = double.MaxValue;
+        foreach (var p in ActiveStagePets())
+        {
+            var c = CenterOf(p);
+            double d = (c - at).LengthSquared;
+            if (d < bestDist) { bestDist = d; best = p; }
+        }
+        return best;
+    }
+
     /// <summary>Called every animation frame: keeps a light trickle of particles on pets with active statuses.</summary>
     private void StatusAuras()
     {
         if (cardSession is not { } s || BattlePanel.Visibility != Visibility.Visible || !CardBar.IsVisible) return;
         if (++auraTick % 9 != 0) return;
         bool even = auraTick % 18 == 0;
-        foreach (var (pet, side) in new[] { (left, s.Me), (right, s.Them) })
+        for (int u = 0; u < PetCards.SquadSize; u++)
         {
-            if (pet.Fainted) continue;
-            if (side.Burn > 0) Flicker(pet, Flame, Ember);
-            if (side.Poison > 0) Bubble(pet, Toxic, 0);
-            if (side.Sleep > 0 && even) Zee(pet, 0);
-            if (side.Fear > 0 && even) SweatDrop(pet);
-            if (side.Slow > 0 && even) Snowflake(pet, 0);
-            if (side.Regen > 0 && even) RisingPlus(pet, LeafGreen, 0);
-            if (side.Rage > 0) Flicker(pet, Flame, Fury);
-            if (side.Weak > 0 && even) FallingArrow(pet);
+            foreach (var (pet, unit) in new[] { (leftTeam[u], s.Me.Units[u]), (rightTeam[u], s.Them.Units[u]) })
+            {
+                if (pet.Fainted || !unit.Alive) continue;
+                if (unit.Burn > 0) Flicker(pet, Flame, Ember);
+                if (unit.Poison > 0) Bubble(pet, Toxic, 0);
+                if (unit.Sleep > 0 && even) Zee(pet, 0);
+                if (unit.Fear > 0 && even) SweatDrop(pet);
+                if (unit.Slow > 0 && even) Snowflake(pet, 0);
+                if (unit.Regen > 0 && even) RisingPlus(pet, LeafGreen, 0);
+                if (unit.Rage > 0) Flicker(pet, Flame, Fury);
+                if (unit.Weak > 0 && even) FallingArrow(pet);
+            }
         }
     }
 
@@ -1514,11 +1559,17 @@ public partial class PetArenaView
     private string StatusMood(StagePet pet, string mood)
     {
         if (mood.Length > 0 || pet.Fainted || cardSession is not { } s || BattlePanel.Visibility != Visibility.Visible) return mood;
-        var side = pet == left ? s.Me : s.Them;
-        return side.Sleep > 0 ? PetMood.Sleeping : side.Fear > 0 ? PetMood.Nervous : side.Rage > 0 ? PetMood.Angry : side.Poison > 0 ? PetMood.Sad : mood;
+        CardBattle.UnitState? unit = null;
+        for (int u = 0; u < PetCards.SquadSize; u++)
+        {
+            if (leftTeam[u] == pet) { unit = s.Me.Units[u]; break; }
+            if (rightTeam[u] == pet) { unit = s.Them.Units[u]; break; }
+        }
+        if (unit is null) return mood;
+        return unit.Sleep > 0 ? PetMood.Sleeping : unit.Fear > 0 ? PetMood.Nervous : unit.Rage > 0 ? PetMood.Angry : unit.Poison > 0 ? PetMood.Sad : mood;
     }
 
-    /// <summary>Status chips under the HP bar, each in its own colour.</summary>
+    /// <summary>Status chips under the team HP bar, each in its own colour.</summary>
     private static void StatusChips(TextBlock target, CardBattle.Side side)
     {
         target.Inlines.Clear();
@@ -1527,16 +1578,17 @@ public partial class PetArenaView
             if (target.Inlines.Count > 0) target.Inlines.Add(new System.Windows.Documents.Run("  "));
             target.Inlines.Add(new System.Windows.Documents.Run(text) { Foreground = new SolidColorBrush(color), FontWeight = FontWeights.SemiBold });
         }
-        if (side.Block > 0) Chip($"Block {side.Block}", Color.FromRgb(0x25, 0x63, 0xEB));
-        if (side.Thorns > 0) Chip($"Thorns {side.Thorns}", Color.FromRgb(0x16, 0xA3, 0x4A));
+        Chip($"{side.AliveCount}/{PetCards.SquadSize} alive", Color.FromRgb(0x64, 0x74, 0x8B));
         if (side.NextEnergy > 0) Chip($"Next +{side.NextEnergy}⚡", Color.FromRgb(0xD9, 0x77, 0x06));
-        if (side.Rage > 0) Chip($"Rage {side.Rage}", Fury);
-        if (side.Regen > 0) Chip($"Regen {side.Regen}", Color.FromRgb(0x16, 0xA3, 0x4A));
-        if (side.Burn > 0) Chip($"Burn {side.Burn}", Color.FromRgb(0xEA, 0x58, 0x0C));
-        if (side.Poison > 0) Chip($"Poison {side.Poison}", Color.FromRgb(0x4D, 0x7C, 0x0F));
-        if (side.Sleep > 0) Chip("Asleep", Color.FromRgb(0x63, 0x66, 0xF1));
-        if (side.Fear > 0) Chip($"Fear {side.Fear}", Color.FromRgb(0x93, 0x33, 0xEA));
-        if (side.Slow > 0) Chip("Slow", Color.FromRgb(0x02, 0x84, 0xC7));
-        if (side.Weak > 0) Chip("Weak", Color.FromRgb(0x7C, 0x3A, 0xED));
+        if (side.FrontAlive is { } front)
+        {
+            if (front.Block > 0) Chip($"Block {front.Block}", Color.FromRgb(0x25, 0x63, 0xEB));
+            if (front.Thorns > 0) Chip($"Thorns {front.Thorns}", Color.FromRgb(0x16, 0xA3, 0x4A));
+            if (front.Rage > 0) Chip($"Rage {front.Rage}", Fury);
+            if (front.Burn > 0) Chip($"Burn {front.Burn}", Color.FromRgb(0xEA, 0x58, 0x0C));
+            if (front.Poison > 0) Chip($"Poison {front.Poison}", Color.FromRgb(0x4D, 0x7C, 0x0F));
+            if (front.Sleep > 0) Chip("Asleep", Color.FromRgb(0x63, 0x66, 0xF1));
+            if (front.Slow > 0) Chip("Slow", Color.FromRgb(0x02, 0x84, 0xC7));
+        }
     }
 }

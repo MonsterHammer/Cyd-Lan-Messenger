@@ -35,6 +35,7 @@ public partial class MainWindow
     {
         if (petsView is not null) return;
         petsView = new PetArenaView(model);
+        petsView.CustomizePetSlotRequested += OpenCompanionSlot;
         PetsHost.Content = petsView;
     }
 

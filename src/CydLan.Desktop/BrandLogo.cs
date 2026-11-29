@@ -77,17 +77,30 @@ public static class LogoCatalog
         return image;
     }
 
-    /// <summary>The logo on the dark rounded tile used for the window, taskbar and tray icon.</summary>
-    public static DrawingImage BuildAppIcon(string? style, Color stroke, Color dot)
+    /// <summary>The logo on the dark rounded tile used for the window, taskbar and tray icon (rasterized to BitmapFrame so Win32 Window.Icon accepts it).</summary>
+    public static ImageSource BuildAppIcon(string? style, Color stroke, Color dot)
     {
         var tile = new SolidColorBrush(Color.FromRgb(0x20, 0x27, 0x29));
         tile.Freeze();
         var group = new DrawingGroup();
         group.Children.Add(new GeometryDrawing(tile, null, Geometry.Parse("M15,0 H49 Q64,0 64,15 V49 Q64,64 49,64 H15 Q0,64 0,49 V15 Q0,0 15,0 Z")));
         group.Children.Add(Build(style, stroke, dot).Drawing);
-        var image = new DrawingImage(group);
-        image.Freeze();
-        return image;
+        var drawing = new DrawingImage(group);
+        drawing.Freeze();
+
+        const int size = 128;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) dc.DrawImage(drawing, new Rect(0, 0, size, size));
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(visual);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using var png = new System.IO.MemoryStream();
+        encoder.Save(png);
+        png.Position = 0;
+        var frame = System.Windows.Media.Imaging.BitmapFrame.Create(png, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        frame.Freeze();
+        return frame;
     }
 
     public static IReadOnlyList<LogoOption> Options(Color stroke, Color dot) =>

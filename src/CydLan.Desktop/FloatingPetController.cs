@@ -2,32 +2,41 @@ using CydLan.Core;
 
 namespace CydLan.Desktop;
 
-/// <summary>Coordinates the tray-controlled floating LAN pet, its compact quick-chat popup, and reminder delivery.</summary>
+/// <summary>Coordinates up to 3 toggleable floating desktop pets (Pet 1–3), quick-chat popup, and reminder delivery.</summary>
 public sealed class FloatingPetController : IDisposable
 {
     private readonly MainViewModel model;
     private readonly Action openMainWindow;
     private readonly Action? customizePet;
+    private readonly Action<int>? customizePetSlot;
     private readonly Action<string?> openReminders;
-    private FloatingPetWindow? petWindow;
+    private readonly FloatingPetWindow?[] petWindows = new FloatingPetWindow?[PetCards.SquadSize];
     private FloatingQuickChatWindow? quickChatWindow;
     private ReminderToastWindow? reminderToast;
     private DateTime lastQuickChatDeactivatedUtc = DateTime.MinValue;
     private bool disposed;
 
-    public FloatingPetWindow? PetWindow => petWindow;
+    /// <summary>Primary visible floating pet window (or slot 0 if created), for reminders and backwards compatibility.</summary>
+    public FloatingPetWindow? PetWindow => PrimaryVisiblePet() ?? petWindows[0];
+    public IReadOnlyList<FloatingPetWindow?> PetWindows => petWindows;
     public FloatingQuickChatWindow? QuickChatWindow => quickChatWindow;
     internal ReminderToastWindow? ReminderToast => reminderToast;
 
-    public FloatingPetController(MainViewModel model, Action openMainWindow, Action? customizePet = null, Action<string?>? openReminders = null)
+    public FloatingPetController(
+        MainViewModel model,
+        Action openMainWindow,
+        Action? customizePet = null,
+        Action<string?>? openReminders = null,
+        Action<int>? customizePetSlot = null)
     {
         this.model = model;
         this.openMainWindow = openMainWindow;
         this.customizePet = customizePet;
+        this.customizePetSlot = customizePetSlot;
         this.openReminders = openReminders ?? (_ => openMainWindow());
         model.FloatingStateChanged += SyncVisibility;
         model.PetActivity += OnPetActivity;
-        model.PetHopRequested += OnPetHopRequested;
+        model.PetSlotHopRequested += OnPetSlotHopRequested;
         model.ReminderDue += OnReminderDue;
         model.ReminderResolved += OnReminderResolved;
         model.PeerCameOnline += OnPeerCameOnline;
@@ -38,6 +47,9 @@ public sealed class FloatingPetController : IDisposable
         model.Arena.CardBattleStarted += OnCardBattleStarted;
     }
 
+    private FloatingPetWindow? PrimaryVisiblePet() => petWindows.FirstOrDefault(w => w is { IsVisible: true });
+    private IEnumerable<FloatingPetWindow> VisiblePets() => petWindows.Where(w => w is { IsVisible: true })!;
+
     private void OpenArena()
     {
         openMainWindow();
@@ -46,22 +58,24 @@ public sealed class FloatingPetController : IDisposable
 
     private void OnArenaAction(string action, string? food)
     {
-        if (!disposed && model.FloatingLanEnabled && petWindow is { IsVisible: true }) petWindow.PlayAction(action, food);
+        if (disposed || !model.FloatingLanEnabled) return;
+        foreach (var w in VisiblePets()) w.PlayAction(action, food);
     }
 
     private void OnArenaLine(string line)
     {
-        if (!disposed && model.FloatingLanEnabled && petWindow is { IsVisible: true }) petWindow.ShowLine(line);
+        if (disposed || !model.FloatingLanEnabled) return;
+        PrimaryVisiblePet()?.ShowLine(line);
     }
 
     private void OnInvite(PetInvite invite)
     {
         if (disposed) return;
         if (model.PetsOpen) return;
-        if (model.FloatingLanEnabled && petWindow is { IsVisible: true })
+        if (model.FloatingLanEnabled && PrimaryVisiblePet() is { } primary)
         {
-            petWindow.PlayAction("surprise");
-            petWindow.ShowLine($"{invite.PeerName} wants to battle!");
+            primary.PlayAction("surprise");
+            primary.ShowLine($"{invite.PeerName} wants to battle!");
         }
         PetInviteToast.Show(model, invite);
     }
@@ -81,26 +95,39 @@ public sealed class FloatingPetController : IDisposable
     public void SyncVisibility()
     {
         if (disposed) return;
-        if (model.FloatingLanEnabled)
+        bool anyVisible = false;
+        for (int slot = 0; slot < PetCards.SquadSize; slot++)
         {
-            petWindow ??= new FloatingPetWindow(
-                model,
-                ToggleQuickChat,
-                openMainWindow,
-                () => quickChatWindow?.IsVisible == true,
-                customizePet ?? openMainWindow,
-                openReminders,
-                OpenArena);
-            if (!petWindow.IsVisible) petWindow.Show();
+            int s = slot;
+            if (model.GetPetOnScreen(s))
+            {
+                petWindows[s] ??= new FloatingPetWindow(
+                    model,
+                    () => ToggleQuickChat(s),
+                    openMainWindow,
+                    () => quickChatWindow?.IsVisible == true,
+                    customizePetSlot is not null ? () => customizePetSlot(s) : (customizePet ?? openMainWindow),
+                    openReminders,
+                    OpenArena,
+                    petSlot: s);
+                if (!petWindows[s]!.IsVisible) petWindows[s]!.Show();
+                anyVisible = true;
+            }
+            else
+            {
+                if (petWindows[s]?.IsVisible == true) petWindows[s]!.Hide();
+            }
         }
-        else
-        {
-            if (quickChatWindow?.IsVisible == true) quickChatWindow.Hide();
-            if (petWindow?.IsVisible == true) petWindow.Hide();
-        }
+        var primary = PrimaryVisiblePet();
+        foreach (var w in petWindows)
+            w?.SetPrimaryBadge(w == primary);
+        if (!anyVisible && quickChatWindow?.IsVisible == true)
+            quickChatWindow.Hide();
     }
 
-    public void ToggleQuickChat()
+    public void ToggleQuickChat() => ToggleQuickChat(PrimaryVisiblePet()?.PetSlot ?? 0);
+
+    public void ToggleQuickChat(int slot)
     {
         if (disposed) return;
         if (quickChatWindow?.IsVisible == true)
@@ -108,38 +135,41 @@ public sealed class FloatingPetController : IDisposable
             quickChatWindow.Hide();
             return;
         }
-        // Clicking the pet deactivates an open quick-chat popup right before MouseLeftButtonUp fires.
         if ((DateTime.UtcNow - lastQuickChatDeactivatedUtc).TotalMilliseconds < 250)
             return;
 
-        if (petWindow is null) SyncVisibility();
-        if (petWindow is null) return;
+        var anchor = petWindows[Math.Clamp(slot, 0, PetCards.SquadSize - 1)];
+        if (anchor is not { IsVisible: true })
+        {
+            SyncVisibility();
+            anchor = PrimaryVisiblePet();
+        }
+        if (anchor is null) return;
 
         quickChatWindow ??= new FloatingQuickChatWindow(
             model,
             openMainWindow,
             () => lastQuickChatDeactivatedUtc = DateTime.UtcNow);
-        quickChatWindow.ShowNear(petWindow.PetScreenRectDip());
+        quickChatWindow.ShowNear(anchor.PetScreenRectDip());
     }
 
     private void OnPetActivity(string sender, string preview, string? peerId)
     {
         if (disposed || !model.FloatingLanEnabled) return;
-        if (petWindow is { IsVisible: true })
-            petWindow.ReactToIncoming(sender, preview, peerId);
+        PrimaryVisiblePet()?.ReactToIncoming(sender, preview, peerId);
     }
 
-    private void OnPetHopRequested()
+    private void OnPetSlotHopRequested(int slot)
     {
         if (disposed || !model.FloatingLanEnabled) return;
-        if (petWindow is { IsVisible: true })
-            petWindow.TriggerHop();
+        int i = Math.Clamp(slot, 0, PetCards.SquadSize - 1);
+        if (petWindows[i] is { IsVisible: true } w) w.TriggerHop();
     }
 
     private void OnPeerCameOnline(string name)
     {
         if (disposed || !model.FloatingLanEnabled) return;
-        if (petWindow is { IsVisible: true }) petWindow.ReactToPeerOnline(name);
+        PrimaryVisiblePet()?.ReactToPeerOnline(name);
     }
 
     private void OnReminderDue(ReminderAlert alert)
@@ -150,9 +180,9 @@ public sealed class FloatingPetController : IDisposable
             if (alert.Reminder.Priority == "urgent" || alert.Nag >= 2) System.Media.SystemSounds.Exclamation.Play();
             else if (alert.Reminder.Priority != "gentle" || alert.Nag == 0) System.Media.SystemSounds.Asterisk.Play();
         }
-        if (model.FloatingLanEnabled && petWindow is { IsVisible: true })
+        if (model.FloatingLanEnabled && PrimaryVisiblePet() is { } primary)
         {
-            petWindow.ShowReminder(alert);
+            primary.ShowReminder(alert);
             return;
         }
         if (reminderToast is null)
@@ -169,7 +199,7 @@ public sealed class FloatingPetController : IDisposable
     private void OnReminderResolved(Reminder reminder, ReminderOutcome outcome)
     {
         if (disposed) return;
-        petWindow?.ResolveReminder(reminder, outcome);
+        foreach (var w in petWindows) w?.ResolveReminder(reminder, outcome);
         if (reminderToast?.Alert?.Reminder.Id == reminder.Id) reminderToast.Close();
     }
 
@@ -179,7 +209,7 @@ public sealed class FloatingPetController : IDisposable
         disposed = true;
         model.FloatingStateChanged -= SyncVisibility;
         model.PetActivity -= OnPetActivity;
-        model.PetHopRequested -= OnPetHopRequested;
+        model.PetSlotHopRequested -= OnPetSlotHopRequested;
         model.ReminderDue -= OnReminderDue;
         model.ReminderResolved -= OnReminderResolved;
         model.PeerCameOnline -= OnPeerCameOnline;
@@ -191,6 +221,6 @@ public sealed class FloatingPetController : IDisposable
         PetInviteToast.CloseAll();
         reminderToast?.Close();
         quickChatWindow?.Close();
-        petWindow?.Close();
+        foreach (var w in petWindows) w?.Close();
     }
 }

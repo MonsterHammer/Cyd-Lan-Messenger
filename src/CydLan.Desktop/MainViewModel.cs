@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     private readonly Dictionary<string, string> drafts = [];
     private readonly Dictionary<string, ObservableCollection<Attachment>> attachments = [];
     private readonly Dictionary<string, ChatMessage> transferMessages = [];
+    private readonly Dictionary<string, ChatMessage> cardGiftMessages = [];
     private readonly HashSet<string> receivedImages = [];
     public const int MaxAttachments = 10;
     /// <summary>Where sent and received images are kept so conversation history can show them later.</summary>
@@ -232,6 +233,7 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     }
     public bool HasAttachments => HasPeer && Attachments.Count > 0;
     public bool CanAttach => HasPeer && SelectedPeer?.Online == true;
+    public bool CanSendCard => HasPeer && SelectedPeer is { Online: true } p && LanService.SupportsPetBattles(p.Version);
     public string ChatTitle => PetsOpen ? "Pets" : RemindersOpen ? "Reminders" : MediaOpen ? (CurrentMedia?.Title ?? "Media") : TransfersOpen ? "Files" : Broadcasting ? "Broadcast" : GroupsOpen ? SelectedGroup?.Name ?? "Groups" : SelectedPeer?.Name ?? "Conversations";
     public string ChatSubtitle => PetsOpen ? "" : RemindersOpen ? ReminderSubtitle : MediaOpen ? (CurrentMedia?.MetaLabel ?? "") : TransfersOpen ? "" : Broadcasting ? $"{OnlineCount} online" : GroupsOpen ? (SelectedGroup is { } g ? GroupPeopleLabel(g) : "") : SelectedPeer is { } p ? p.Presence : "";
     private string GroupPeopleLabel(GroupChat g) => g.Left ? "You left this group" : string.Join(", ", g.Members.Select(NameOf).Append("you"));
@@ -253,20 +255,67 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public bool HasUnread => TotalUnread > 0;
     public bool FloatingLanEnabled => Settings.FloatingLanEnabled;
     public bool FloatingLanRoam => Settings.FloatingLanRoam;
-    private PetAppearance? previewPetAppearance;
-    public PetAppearance PetAppearance => previewPetAppearance ?? PetAppearance.From(Settings);
+    private readonly PetAppearance?[] previewPetAppearances = new PetAppearance?[PetCards.SquadSize];
+    public PetAppearance PetAppearance => GetPetAppearance(0);
+    public PetAppearance GetPetAppearance(int slot)
+    {
+        int i = Math.Clamp(slot, 0, PetCards.SquadSize - 1);
+        if (previewPetAppearances[i] is { } preview) return preview;
+        if (i == 0) return PetAppearance.From(Settings);
+        var member = PetCards.PetAt(Arena.Progress, i);
+        if (PetAppearance.FromWireCode(member.PetCode) is { } saved) return saved;
+        return DefaultCompanionAppearance(i);
+    }
+    public static PetAppearance DefaultCompanionAppearance(int slot) => slot switch
+    {
+        1 => FloatingPetStyle.Presets.FirstOrDefault(p => p.Name == "Sakura")?.Appearance ?? PetAppearance.Default,
+        2 => FloatingPetStyle.Presets.FirstOrDefault(p => p.Name == "Mecha Ace")?.Appearance ?? PetAppearance.Default,
+        _ => PetAppearance.Default
+    };
+    public bool GetPetOnScreen(int slot) => Settings.FloatingLanEnabled && PetCards.PetAt(Arena.Progress, slot).OnScreen;
+    public void SetPetOnScreen(int slot, bool enabled)
+    {
+        int i = Math.Clamp(slot, 0, PetCards.SquadSize - 1);
+        var member = PetCards.PetAt(Arena.Progress, i);
+        member.OnScreen = enabled;
+        if (enabled) Settings.FloatingLanEnabled = true;
+        else if (Arena.Progress.Squad.All(m => !m.OnScreen)) Settings.FloatingLanEnabled = false;
+        Changed(nameof(FloatingLanEnabled));
+        if (!Preview) store?.SaveSettings(Settings);
+        FloatingStateChanged?.Invoke();
+        Arena.NotifyChanged();
+    }
+    public (double? Left, double? Top) GetPetScreenPosition(int slot)
+    {
+        int i = Math.Clamp(slot, 0, PetCards.SquadSize - 1);
+        var m = PetCards.PetAt(Arena.Progress, i);
+        if (i == 0) return (m.ScreenLeft ?? Settings.FloatingLanLeft, m.ScreenTop ?? Settings.FloatingLanTop);
+        return (m.ScreenLeft, m.ScreenTop);
+    }
+    public void UpdatePetScreenPosition(int slot, double left, double top)
+    {
+        if (!double.IsFinite(left) || !double.IsFinite(top)) return;
+        int i = Math.Clamp(slot, 0, PetCards.SquadSize - 1);
+        double l = Math.Round(left, 1), t = Math.Round(top, 1);
+        var m = PetCards.PetAt(Arena.Progress, i);
+        m.ScreenLeft = l; m.ScreenTop = t;
+        if (i == 0) { Settings.FloatingLanLeft = l; Settings.FloatingLanTop = t; }
+        if (!Preview) store?.SaveSettings(Settings);
+    }
     private IReadOnlyList<SceneEffectItem>? previewSceneEffects;
     public IReadOnlyList<SceneEffectItem> SceneEffects => previewSceneEffects ?? Settings.SceneEffects;
     public event Action? PetHopRequested;
+    public event Action<int>? PetSlotHopRequested;
+    public event Action<int>? PetSlotAppearanceChanged;
     /// <summary>The companion mini-game: feeding, levelling and battles.</summary>
     public PetArena Arena { get; }
     // Header chips for the Pets section.
     public string PetLevelText => $"Level {Arena.Progress.Level}";
     public string PetCoinsText => $"{Arena.Progress.Coins:N0} coins";
-    public string PetDeckText => $"Deck {Arena.Progress.Deck.Count}/{PetCards.DeckSize}";
+    public string PetDeckText => $"Deck {PetCards.TotalInDeck(Arena.Progress)}/{PetCards.DeckSize}";
     public bool PetDeckReady => PetCards.DeckReady(Arena.Progress);
     internal void SavePetGame() { if (!Preview) store?.SaveSettings(Settings); }
-    internal void RequestPetHop() => PetHopRequested?.Invoke();
+    internal void RequestPetHop(int slot = 0) { PetHopRequested?.Invoke(); PetSlotHopRequested?.Invoke(Math.Clamp(slot, 0, PetCards.SquadSize - 1)); }
     public string ProfileName => Settings.DisplayName;
     public string ProfileInitial => Settings.DisplayName.Length > 0 ? Settings.DisplayName[..1].ToUpperInvariant() : "C";
     public string ProfileAvatar => Settings.AvatarPath;
@@ -303,9 +352,10 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
             foreach (var message in store.LoadHistory()) AddMessage(message);
             foreach (var item in store.LoadDrafts()) drafts[item.Key] = item.Value;
             foreach (var message in history.Where(m => m.Outgoing && m.Delivery == "Sending…" && !m.HasImage && !m.HasFile)) message.Delivery = "Unconfirmed";
-            // An image or file still pending when CydLan closed can no longer complete.
+            // An image, file or card gift still pending when CydLan closed can no longer complete.
             foreach (var message in history.Where(m => m.Outgoing && (m.HasImage || m.HasFile) && (m.Delivery is "Sending…" or "Waiting for them to accept" or "Accepted" || m.Delivery.StartsWith("Accepted ·", StringComparison.Ordinal)))) message.Delivery = "Interrupted";
             foreach (var message in history.Where(m => !m.Outgoing && m.HasFile && (m.Delivery is "Waiting" or "Accepted" || m.Delivery.StartsWith("Receiving", StringComparison.Ordinal)))) message.Delivery = "Interrupted";
+            foreach (var message in history.Where(m => m.HasCard && m.Delivery is "Waiting" or "Claiming…")) message.Delivery = "Interrupted";
             foreach (var peer in store.LoadPeers()) { peer.Online = false; peer.Unread = 0; Peers.Add(peer); }
             foreach (var group in store.LoadGroups()) { group.Unread = 0; Groups.Add(group); }
             foreach (var transfer in store.LoadTransfers())
@@ -371,6 +421,8 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         }
         Arena = new PetArena(this, lan);
         Arena.PropertyChanged += (_, _) => { foreach (var name in new[] { nameof(PetLevelText), nameof(PetCoinsText), nameof(PetDeckText), nameof(PetDeckReady) }) Changed(name); };
+        Arena.CardGiftReceived += OnCardGiftReceived;
+        Arena.CardGiftUpdated += OnCardGiftUpdated;
         TransfersView = new ListCollectionView(Transfers) { Filter = item => item is FileTransfer t && (TransferFilter == "all" || (TransferFilter == "received") != t.Outgoing) };
         ActiveConversationTransfers = new ListCollectionView(activeConversationTransfers);
         void IndexTransfers() => filesByChat = Transfers.ToLookup(t => (t.PeerId, t.Outgoing));
@@ -445,7 +497,7 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         }
         Changed(nameof(SelectedRecentChat));
     }
-    private void ComposeChanged() { Changed(nameof(CanCompose)); Changed(nameof(CanSend)); Changed(nameof(CanAttach)); }
+    private void ComposeChanged() { Changed(nameof(CanCompose)); Changed(nameof(CanSend)); Changed(nameof(CanAttach)); Changed(nameof(CanSendCard)); }
     private void MarkConversationRead()
     {
         if (!Replying) return;
@@ -828,6 +880,63 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         }
         message.CanCancel = false;
         if (TransferFor(message) is { } stale) message.Delivery = DeliveryFor(stale);
+        Save();
+    }
+    /// <summary>Offers one owned copy of a pet battle card to the currently selected contact in chat.</summary>
+    public async Task<bool> SendCardAsync(string cardId)
+    {
+        if (SelectedPeer is not { } peer) return false;
+        var (giftId, error) = await Arena.SendCardGiftAsync(peer, cardId);
+        if (error is not null || giftId is null)
+        {
+            if (error is not null) Toast = error;
+            return false;
+        }
+        var message = new ChatMessage { Id = giftId, PeerId = peer.Id, CardId = cardId, TransferId = giftId, Outgoing = true, Delivery = "Waiting", CanCancel = true };
+        activeSessionChatPeers.Add(peer.Id);
+        AddMessage(message);
+        cardGiftMessages[giftId] = message;
+        peer.Preview = PetCards.CardOf(cardId).Name;
+        RefreshRecentChats();
+        RefreshQuickChatPeers();
+        RefreshMessages(true);
+        Save();
+        return true;
+    }
+    public async Task AcceptMessageCardAsync(ChatMessage message)
+    {
+        var (missing, error) = await Arena.AcceptCardGiftAsync(message.TransferId);
+        if (missing)
+        {
+            message.Delivery = "Interrupted";
+            Save();
+            return;
+        }
+        if (error is not null) Toast = error;
+    }
+    public async Task DeclineMessageCardAsync(ChatMessage message) => await Arena.DeclineCardGiftAsync(message.TransferId);
+    public async Task CancelMessageCardAsync(ChatMessage message) => await Arena.CancelCardGiftAsync(message.TransferId);
+    private void OnCardGiftReceived(string peerId, string giftId, string cardId)
+    {
+        var peer = Peers.FirstOrDefault(p => p.Id == peerId);
+        if (peer is null || cardGiftMessages.ContainsKey(giftId)) return;
+        var card = PetCards.CardOf(cardId);
+        var message = new ChatMessage { Id = giftId, PeerId = peer.Id, CardId = cardId, TransferId = giftId, Delivery = "Waiting" };
+        activeSessionChatPeers.Add(peer.Id);
+        AddMessage(message);
+        cardGiftMessages[giftId] = message;
+        peer.Preview = card.Name; peer.Typing = "";
+        RefreshRecentChats();
+        if (SelectedPeer?.Id != peer.Id || !IsConversationSection || !Replying) peer.Unread++;
+        RefreshQuickChatPeers();
+        RefreshMessages(); Changed(nameof(PeopleSummary)); Changed(nameof(TotalUnread)); Changed(nameof(HasUnread)); Save();
+        NotifyIncoming(peer.Name, "Sent you " + card.Name, peer.Id);
+    }
+    private void OnCardGiftUpdated(string giftId, string delivery, bool canCancel)
+    {
+        if (!cardGiftMessages.TryGetValue(giftId, out var message)) return;
+        message.Delivery = delivery;
+        message.CanCancel = canCancel;
         Save();
     }
     // ---------------- Group chat (LAN Messenger "chat rooms") ----------------
@@ -1339,10 +1448,21 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public IReadOnlyList<string> PetTraitList => previewPetTraits ?? Settings.PetTraits;
     public void PreviewPetTraits(IReadOnlyList<string>? preview) { previewPetTraits = preview; Changed(nameof(PetTraitList)); }
 
-    public void PreviewPetAppearance(PetAppearance? preview)
+    public void PreviewPetAppearance(PetAppearance? preview) => PreviewPetAppearance(0, preview);
+
+    public void PreviewPetAppearance(int slot, PetAppearance? preview)
     {
-        previewPetAppearance = preview;
+        int i = Math.Clamp(slot, 0, PetCards.SquadSize - 1);
+        previewPetAppearances[i] = preview;
         Changed(nameof(PetAppearance));
+        PetSlotAppearanceChanged?.Invoke(i);
+    }
+
+    public void ClearPreviewPetAppearances()
+    {
+        for (int i = 0; i < previewPetAppearances.Length; i++) previewPetAppearances[i] = null;
+        Changed(nameof(PetAppearance));
+        for (int i = 0; i < PetCards.SquadSize; i++) PetSlotAppearanceChanged?.Invoke(i);
     }
 
     public void PreviewSceneEffects(IReadOnlyList<SceneEffectItem>? preview)
@@ -1514,9 +1634,10 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         previewBackgroundGrayscale = null;
         previewOnlineRing = null;
         previewAvatarShape = null;
-        previewPetAppearance = null;
+        for (int i = 0; i < previewPetAppearances.Length; i++) previewPetAppearances[i] = null;
         previewSceneEffects = null;
         Changed(nameof(PetAppearance));
+        for (int i = 0; i < PetCards.SquadSize; i++) PetSlotAppearanceChanged?.Invoke(i);
         Changed(nameof(SceneEffects));
         Changed(nameof(ChromeTexture));
         Changed(nameof(ChromeTextureEnabled));
@@ -1662,15 +1783,29 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public bool PetFreeRoam => Settings.PetFreeRoam;
     public void UpdateFloatingState(bool? enabled = null, bool? roam = null, double? left = null, double? top = null, bool? freeRoam = null)
     {
-        if (enabled is { } e) Settings.FloatingLanEnabled = e;
+        if (enabled is { } e)
+        {
+            Settings.FloatingLanEnabled = e;
+            if (e && Arena.Progress.Squad.Count > 0 && Arena.Progress.Squad.All(m => !m.OnScreen))
+                Arena.Progress.Squad[0].OnScreen = true;
+        }
         if (roam is { } r) Settings.FloatingLanRoam = r;
         if (freeRoam is { } fr) { Settings.PetFreeRoam = fr; Changed(nameof(PetFreeRoam)); }
-        if (left is { } l && double.IsFinite(l)) Settings.FloatingLanLeft = Math.Round(l, 1);
-        if (top is { } t && double.IsFinite(t)) Settings.FloatingLanTop = Math.Round(t, 1);
+        if (left is { } l && double.IsFinite(l))
+        {
+            Settings.FloatingLanLeft = Math.Round(l, 1);
+            PetCards.PetAt(Arena.Progress, 0).ScreenLeft = Settings.FloatingLanLeft;
+        }
+        if (top is { } t && double.IsFinite(t))
+        {
+            Settings.FloatingLanTop = Math.Round(t, 1);
+            PetCards.PetAt(Arena.Progress, 0).ScreenTop = Settings.FloatingLanTop;
+        }
         Changed(nameof(FloatingLanEnabled));
         Changed(nameof(FloatingLanRoam));
         if (!Preview) store?.SaveSettings(Settings);
         FloatingStateChanged?.Invoke();
+        Arena.NotifyChanged();
     }
     public void ClearMessageHistory() => DeleteMessages(_ => true);
     /// <summary>Deletes the open chat's messages (one person or one group) from this computer.</summary>
@@ -1750,7 +1885,8 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
             : IsConversationSection && SelectedPeer is { } peer ? ChatHistory(false, peer.Id) : [];
         if (MessageSearch.Length > 0)
             source = source.Where(m => m.Text.Contains(MessageSearch, StringComparison.OrdinalIgnoreCase)
-                || m.FileName.Contains(MessageSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+                || m.FileName.Contains(MessageSearch, StringComparison.OrdinalIgnoreCase)
+                || (m.HasCard && CydLan.Core.PetCards.CardOf(m.CardId).Name.Contains(MessageSearch, StringComparison.OrdinalIgnoreCase))).ToArray();
         messageResultCount = source.Count;
         if (messagePageEnd >= messageResultCount) messagePageEnd = null;
         int end = messagePageEnd ?? messageResultCount;

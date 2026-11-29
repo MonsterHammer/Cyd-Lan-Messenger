@@ -166,7 +166,7 @@ internal static partial class Program
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(Application.Current.Resources["BrandMark"] is DrawingImage { IsFrozen: false } dotMark && !ReferenceEquals(colorMark, dotMark), "Dot color and effect redraw the mark with a live dot.");
         Check(((ListBox)prefs.FindName("LogoDotEffectBox")).Items.Count >= 8, "Dot effects are offered.");
-        Check(ThemeManager.CustomAppIcon is { } appIcon && ReferenceEquals(window.Icon, appIcon), "Window icon follows the logo.");
+        Check(ThemeManager.CustomAppIcon is System.Windows.Media.Imaging.BitmapFrame appIcon && ReferenceEquals(window.Icon, appIcon), "Window icon follows the logo as a Win32-compatible BitmapFrame.");
         using (var stock = new System.Drawing.Icon(Application.GetResourceStream(new Uri("pack://application:,,,/CydLan;component/Assets/cydlan.ico")).Stream, 32, 32))
         using (var drawn = App.MakeIcon(32))
         using (var a = stock.ToBitmap())

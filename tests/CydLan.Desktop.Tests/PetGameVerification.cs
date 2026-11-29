@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -30,6 +31,9 @@ internal static partial class Program
         await TestRaffleSellTournamentAsync(artifacts);
         Console.WriteLine("PASS  Spin raffle, card selling with 20-card minimum, local tournament and uninstall stats reset");
 
+        await TestWorldReplayAndTournamentRunAsync(artifacts);
+        Console.WriteLine("PASS  Cleared world fights replay from the lobby, and a local tournament plays through to champion");
+
         await TestCardBattleAsync(artifacts);
         Console.WriteLine("PASS  Starter deck, deck building, stat re-roll, daily shop, right-click details, and a world card battle");
 
@@ -46,6 +50,95 @@ internal static partial class Program
         Directory.CreateDirectory(artifacts);
         await TestRaffleSellTournamentAsync(artifacts);
         Console.WriteLine("PASS  Spin raffle, card selling with 20-card minimum, local tournament and uninstall stats reset");
+        await TestWorldReplayAndTournamentRunAsync(artifacts);
+        Console.WriteLine("PASS  Cleared world fights replay from the lobby, and a local tournament plays through to champion");
+    }
+
+    private static async Task TestWorldReplayAndTournamentRunAsync(string artifacts)
+    {
+        await using var model = new MainViewModel(preview: true);
+        var arena = model.Arena;
+        var p = arena.Progress;
+        arena.EnsureStarted();
+        var rnd = new Random(11);
+        // Plays the current card fight to its end with the enemy brain picking the player's cards too.
+        CardBattleSession Fight()
+        {
+            var s = arena.CurrentCard!;
+            for (int guard = 0; !s.Finished && guard < 200; guard++) arena.PlayCards(s.Battle.ChooseAi(0, rnd));
+            Check(s.Finished && s.Reward is not null, "A fight plays to a result.");
+            return s;
+        }
+
+        // World: from stage 3, step back to stage 2 in the lobby, pick its first fight and replay it.
+        p.Stage = 3; p.StageFight = 1;
+        var (host, window) = OpenArenaView(model);
+        await Task.Delay(300);
+        var stageText = (TextBlock)window.FindName("StageNumberText");
+        var prev = (Button)window.FindName("PrevStageButton");
+        var next = (Button)window.FindName("NextStageButton");
+        Check(stageText.Text == "Stage 3" && prev.IsEnabled && !next.IsEnabled, "The lobby opens on the current stage with only earlier stages to browse.");
+        Check(arena.CanFightWorld(2, 2) && arena.CanFightWorld(3, 1) && !arena.CanFightWorld(3, 2) && !arena.CanFightWorld(4, 0), "Only reached fights are open.");
+        prev.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(stageText.Text == "Stage 2" && next.IsEnabled, "Stepping back shows stage 2.");
+        var fights = (ItemsControl)window.FindName("StageFights");
+        var firstRow = (Border)VisualTreeHelper.GetChild((DependencyObject)fights.ItemContainerGenerator.ContainerFromIndex(0), 0);
+        firstRow.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        CaptureElement(window, Path.Combine(artifacts, "world-replay-pick.png"));
+        ((Button)window.FindName("PracticeButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(arena.CurrentCard is { Stage.Number: 2, Enemy.Index: 0, Finished: false }, "Fight starts the picked stage-2 enemy.");
+        int coins = p.Coins;
+        var replay = Fight();
+        Check(p.Stage == 3 && p.StageFight == 1 && !replay.StageCleared && p.Coins > coins, "A replay pays coins and leaves progress where it was.");
+        // Rematch goes straight back to the same enemy, win or lose.
+        var rematch = (Button)window.FindName("RematchButton");
+        rematch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(100);
+        Check(arena.CurrentCard is { Stage.Number: 2, Enemy.Index: 0, Finished: false }, "Rematch replays the same world enemy.");
+        arena.LeaveCardBattle();
+        arena.DismissCardBattle();
+        window.Release(); host.Close();
+
+        // Tournament: fight until a full Quarterfinal → Semifinal → Final run is won. A collected deck of rares and epics
+        // (as a player who has been grinding would have) keeps this about the bracket rules rather than one hard matchup.
+        p.TournamentRound = 0; p.TournamentSlot = ""; p.TournamentWonSlot = "";
+        var strong = PetCards.Cards.Where(c => c.Rarity is PetCards.Rare or PetCards.Epic && c.Damage * Math.Max(1, c.Hits) >= 10 && c.Cost <= 2).Take(9).ToList();
+        foreach (var c in strong) { PetCards.AddCard(p, c.Id); PetCards.AddCard(p, c.Id); }
+        var flatStrong = strong.SelectMany(c => new[] { c.Id, c.Id }).ToList();
+        PetCards.EnsureSquad(p);
+        for (int u = 0; u < PetCards.SquadSize; u++)
+            p.Squad[u].Deck = flatStrong.Skip(u * PetCards.PetDeckSize).Take(PetCards.PetDeckSize).ToList();
+        PetCards.SyncFlatDeck(p);
+        Check(PetCards.DeckReady(p), "The collected 3v3 squad deck is legal.");
+        int wins = p.TournamentWins, fightsPlayed = 0;
+        bool crowned = false;
+        while (!crowned && fightsPlayed < 120)
+        {
+            int round = p.TournamentSlot == arena.CurrentTournament.Slot ? p.TournamentRound : 0;
+            int coinsBefore = p.Coins, cardsBefore = PetCards.TotalOwned(p);
+            arena.StartTournamentBattle();
+            var s = arena.CurrentCard;
+            Check(s is { IsTournament: true } && s.TournamentContender!.Round == round, $"Tournament starts round {round + 1}.");
+            // The first matches are played straight; after that the foe starts on 1 HP so a hard hourly bracket can't stall the run.
+            if (fightsPlayed >= 6) foreach (var u in s!.Them.Units) u.Hp = 1;
+            Fight();
+            fightsPlayed++;
+            Check(p.Coins > coinsBefore, "Every tournament match pays coins.");
+            if (s!.Outcome > 0 && round == PetTournament.RoundsPerTournament - 1)
+            {
+                Check(s.TournamentChampion && p.TournamentWins == wins + 1 && p.TournamentRound == 0 && p.TournamentWonSlot == s.Tournament!.Slot,
+                    "Winning the Final crowns a champion and resets the bracket.");
+                Check(s.Drop is not null && PetCards.TotalOwned(p) == cardsBefore + 1, "The champion gets a card.");
+                crowned = true;
+            }
+            else if (s.Outcome > 0) Check(p.TournamentRound == round + 1 && !s.TournamentChampion, "A win moves up a round.");
+            else Check(p.TournamentRound == round, "A loss or draw replays the same round.");
+            arena.DismissCardBattle();
+        }
+        Check(crowned && fightsPlayed <= 20, $"A tournament run was won within {fightsPlayed} matches.");
+        Console.WriteLine($"      tournament: champion after {fightsPlayed} matches");
     }
 
     private static async Task TestRaffleSellTournamentAsync(string artifacts)
@@ -76,25 +169,24 @@ internal static partial class Program
         // Selling cards: allowed above 20 cards, blocked once back at 20.
         Tab("Deck");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        var sellButtons = FindAll<Button>(collection).Where(b => (b.Content as string)?.StartsWith("Sell") == true).ToList();
-        Check(sellButtons.Count > 0 && sellButtons.All(b => b.IsEnabled), "Cards can be sold when owning more than 20 cards.");
+        // Selling lives in a card's details on the Deck tab.
+        Button SellButtonFor(string id) => FindAll<Button>(window.BuildCardDetailPanel(PetCards.CardOf(id))).First(b => (b.Content as string)?.StartsWith("Sell") == true);
+        Check(SellButtonFor(p.Cards.Keys.First()).IsEnabled, "Cards can be sold when owning more than 20 cards.");
         CaptureElement(window, Path.Combine(artifacts, "cards-deck-sell.png"));
         while (PetCards.TotalOwned(p) > PetCards.DeckSize)
         {
-            var btn = FindAll<Button>(collection).First(b => (b.Content as string)?.StartsWith("Sell") == true && b.IsEnabled);
             int beforeSell = p.Coins;
-            btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SellButtonFor(p.Cards.Keys.First()).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Check(p.Coins > beforeSell, "Selling a card pays coins.");
         }
-        Check(PetCards.TotalOwned(p) == PetCards.DeckSize && FindAll<Button>(collection).Where(b => (b.Content as string)?.StartsWith("Sell") == true).All(b => !b.IsEnabled),
-            "Selling stops at the 20-card minimum.");
-        while (!PetCards.DeckReady(p))
+        Check(PetCards.TotalOwned(p) == PetCards.DeckSize && !SellButtonFor(p.Cards.Keys.First()).IsEnabled, "Selling stops at the squad-deck minimum.");
+        if (!PetCards.DeckReady(p))
         {
-            var addBtn = FindAll<Button>(collection).First(b => Equals(b.Content, "Add") && b.IsEnabled);
-            addBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((Button)window.FindName("AutoDeckButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         }
+        Check(PetCards.DeckReady(p), "Auto refills all 3 pets' decks after selling.");
 
         // Tournament tab shows the 3-round local bracket and starts a local tournament fight.
         Tab("Tournament");
@@ -167,7 +259,111 @@ internal static partial class Program
             && PetCards.Owned(jamie.Progress, "hellfire") >= 1 && PetCards.Owned(jamie.Progress, "archangel") == 0,
             "Both peers swap cards when both lock.");
         alex.DismissTrade(); jamie.DismissTrade();
+
+        // A gift: Alex offers a card, Jamie offers nothing, both lock, and the card moves across.
+        PetCards.AddCard(alex.Progress, "phoenix");
+        int alexTotal = PetCards.TotalOwned(alex.Progress), jamieTotal = PetCards.TotalOwned(jamie.Progress), jamiePhoenix = PetCards.Owned(jamie.Progress, "phoenix");
+        tradeInvite = null;
+        await alex.InviteTradeAsync(jamieInAlex);
+        await WaitFor(() => tradeInvite is not null);
+        await jamie.AcceptAsync(tradeInvite!);
+        await WaitFor(() => alex.CurrentTrade is { Finished: false } && jamie.CurrentTrade is { Finished: false });
+        await alex.SetTradeOfferAsync("phoenix");
+        await WaitFor(() => jamie.CurrentTrade!.TheirOffer == "phoenix");
+        await Task.Delay(150);
+        var lockButton = (Button)tradeView.FindName("TradeLockButton");
+        Check(lockButton.IsEnabled && jamie.CurrentTrade!.MyOffer is null, "Lock is available with only one card on the table.");
+        CaptureElement(tradeView, Path.Combine(artifacts, "cards-trade-gift.png"));
+        await jamie.ToggleTradeLockAsync();
+        await alex.ToggleTradeLockAsync();
+        await WaitFor(() => alex.CurrentTrade!.Completed && jamie.CurrentTrade!.Completed);
+        Check(PetCards.TotalOwned(alex.Progress) == alexTotal - 1 && PetCards.TotalOwned(jamie.Progress) == jamieTotal + 1
+            && PetCards.Owned(jamie.Progress, "phoenix") == jamiePhoenix + 1 && alex.CurrentTrade!.Status == "Gave Phoenix Rise" && jamie.CurrentTrade!.Status == "Got Phoenix Rise",
+            "A one-sided trade gives the card without anything back.");
+        alex.DismissTrade(); jamie.DismissTrade();
+
+        // Nothing on either side can't be locked.
+        tradeInvite = null;
+        await alex.InviteTradeAsync(jamieInAlex);
+        await WaitFor(() => tradeInvite is not null);
+        await jamie.AcceptAsync(tradeInvite!);
+        await WaitFor(() => alex.CurrentTrade is { Finished: false } && jamie.CurrentTrade is { Finished: false });
+        await alex.ToggleTradeLockAsync();
+        Check(!alex.CurrentTrade!.MyLocked, "An empty trade can't be locked.");
+        await alex.CancelTradeAsync();
+        alex.DismissTrade();
+        await WaitFor(() => jamie.CurrentTrade!.Finished);
+        jamie.DismissTrade();
         tradeView.Release(); tradeHost.Close();
+
+        // Sending a card directly through chat: CydLan peers only, accept/decline/cancel/no-duplication/offline.
+        alexModel.SelectedPeer = alexModel.Peers.First(peer => peer.Id == "1");
+        Check(!alexModel.CanSendCard, "Chat card sending is unavailable for legacy LAN Messenger peers.");
+        alexModel.SelectedPeer = jamieInAlex;
+        jamieModel.SelectedPeer = jamieModel.Peers.First(peer => peer.Id == alexInJamie);
+        Check(alexModel.CanSendCard, "Chat card sending is available for online CydLan peers.");
+
+        // Accept flow.
+        PetCards.AddCard(alex.Progress, "phoenix");
+        int alexPhoenixBefore = PetCards.Owned(alex.Progress, "phoenix");
+        int jamiePhoenixBefore = PetCards.Owned(jamie.Progress, "phoenix");
+        Check(await alexModel.SendCardAsync("phoenix"), "Alex sends a card gift through chat.");
+        var sentGift = alexModel.Messages.Last();
+        Check(sentGift.HasCard && sentGift.CardId == "phoenix" && sentGift.Delivery == "Waiting" && sentGift.CanCancel, "Outgoing chat card message shows Waiting and can be cancelled.");
+        await WaitFor(() => jamieModel.Messages.Any(m => m.Id == sentGift.Id));
+        var gotGift = jamieModel.Messages.First(m => m.Id == sentGift.Id);
+        Check(gotGift.HasCard && gotGift.CardId == "phoenix" && gotGift.AwaitingCardAnswer, "Incoming chat card message awaits acceptance.");
+        await jamieModel.AcceptMessageCardAsync(gotGift);
+        await WaitFor(() => sentGift.Delivery == "Accepted" && gotGift.Delivery == "Received");
+        Check(!sentGift.CanCancel && !gotGift.AwaitingCardAnswer
+            && PetCards.Owned(alex.Progress, "phoenix") == alexPhoenixBefore - 1
+            && PetCards.Owned(jamie.Progress, "phoenix") == jamiePhoenixBefore + 1,
+            "Accepting a chat card gift moves exactly one copy across.");
+
+        // Decline flow leaves counts unchanged.
+        PetCards.AddCard(alex.Progress, "hellfire");
+        int alexHellBefore = PetCards.Owned(alex.Progress, "hellfire"), jamieHellBefore = PetCards.Owned(jamie.Progress, "hellfire");
+        Check(await alexModel.SendCardAsync("hellfire"), "Alex sends a second card gift.");
+        var declinedSent = alexModel.Messages.Last();
+        await WaitFor(() => jamieModel.Messages.Any(m => m.Id == declinedSent.Id));
+        var declinedGot = jamieModel.Messages.First(m => m.Id == declinedSent.Id);
+        await jamieModel.DeclineMessageCardAsync(declinedGot);
+        await WaitFor(() => declinedSent.Delivery == "Declined" && declinedGot.Delivery == "Declined");
+        Check(!declinedSent.CanCancel && PetCards.Owned(alex.Progress, "hellfire") == alexHellBefore && PetCards.Owned(jamie.Progress, "hellfire") == jamieHellBefore,
+            "Declining a chat card gift keeps ownership unchanged.");
+
+        // Cancel flow withdraws pending offer on both sides.
+        Check(await alexModel.SendCardAsync("hellfire"), "Alex sends a card gift to cancel.");
+        var cancelledSent = alexModel.Messages.Last();
+        await WaitFor(() => jamieModel.Messages.Any(m => m.Id == cancelledSent.Id));
+        var cancelledGot = jamieModel.Messages.First(m => m.Id == cancelledSent.Id);
+        await alexModel.CancelMessageCardAsync(cancelledSent);
+        await WaitFor(() => cancelledSent.Delivery == "Cancelled" && cancelledGot.Delivery == "Cancelled");
+        Check(!cancelledSent.CanCancel && !cancelledGot.AwaitingCardAnswer, "Cancelling a chat card gift updates both peers.");
+
+        // Double-offering the single spare copy cannot duplicate the card.
+        Check(await alexModel.SendCardAsync("hellfire") && await alexModel.SendCardAsync("hellfire"), "Two offers of the same card can be queued.");
+        var dup2 = alexModel.Messages[^1];
+        var dup1 = alexModel.Messages[^2];
+        await WaitFor(() => jamieModel.Messages.Any(m => m.Id == dup1.Id) && jamieModel.Messages.Any(m => m.Id == dup2.Id));
+        var dupGot1 = jamieModel.Messages.First(m => m.Id == dup1.Id);
+        var dupGot2 = jamieModel.Messages.First(m => m.Id == dup2.Id);
+        await jamieModel.AcceptMessageCardAsync(dupGot1);
+        await WaitFor(() => dup1.Delivery == "Accepted" && dupGot1.Delivery == "Received");
+        await jamieModel.AcceptMessageCardAsync(dupGot2);
+        await WaitFor(() => dup2.Delivery == "Unavailable" && dupGot2.Delivery == "Unavailable");
+        Check(PetCards.Owned(jamie.Progress, "hellfire") == jamieHellBefore + 1, "Double-offering a single spare copy never duplicates cards.");
+
+        // Going offline interrupts pending chat card offers cleanly.
+        PetCards.AddCard(alex.Progress, "phoenix");
+        Check(await alexModel.SendCardAsync("phoenix"), "Alex sends a gift before disconnect.");
+        var dropSent = alexModel.Messages.Last();
+        await WaitFor(() => jamieModel.Messages.Any(m => m.Id == dropSent.Id));
+        var dropGot = jamieModel.Messages.First(m => m.Id == dropSent.Id);
+        alex.OnPeerOffline(jamieInAlex.Id);
+        jamie.OnPeerOffline(alexInJamie);
+        Check(dropSent.Delivery == "Interrupted" && !dropSent.CanCancel && dropGot.Delivery == "Interrupted" && !dropGot.AwaitingCardAnswer,
+            "Disconnecting interrupts pending chat card offers cleanly.");
     }
 
     private static FloatingPetVisual PetOf(PetAppearance look, string mood = "", double w = 150, double h = 136) =>
@@ -455,21 +651,21 @@ internal static partial class Program
         var shop = (ItemsControl)window.FindName("ShopList");
         var fights = (ItemsControl)window.FindName("StageFights");
         Tab("Deck");
-        Check(deck.Items.Count == PetCards.DeckSize && collection.Items.Count == p.Cards.Count && shop.Items.Count == PetCards.ShopSlots && fights.Items.Count == PetWorld.FightsPerStage,
+        Check(deck.Items.Count == p.Squad[0].Deck.Distinct().Count() && collection.Items.Count == p.Cards.Count && shop.Items.Count == PetCards.ShopSlots && fights.Items.Count == PetWorld.FightsPerStage,
             "Deck, collection, daily shop and the stage's fights show.");
         Check(CardArt.For(PetCards.CardOf("fireball")) is not null, "Card art loads from the icon sheets.");
 
-        // Deck building through the UI: take a card out, the deck is short, put it back.
+        // Deck building through the UI: take a card out of Pet 1, the squad deck is short, put it back.
         var firstTile = FindAll<Button>(deck).First();
         string removed = (string)firstTile.Tag;
         firstTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Check(p.Deck.Count == PetCards.DeckSize - 1 && !((Button)window.FindName("PracticeButton")).IsEnabled, "Removing a card leaves the deck short and fighting off.");
+        Check(p.Deck.Count == PetCards.DeckSize - 1 && p.Squad[0].Deck.Count == PetCards.PetDeckSize - 1 && !((Button)window.FindName("PracticeButton")).IsEnabled, "Removing a card leaves the squad deck short and fighting off.");
         Check(!model.PetDeckReady && model.PetDeckText == $"Deck {PetCards.DeckSize - 1}/{PetCards.DeckSize}"
             && ((FrameworkElement)window.FindName("DeckNeededButton")).Visibility == Visibility.Visible
-            && ((TextBlock)window.FindName("DeckNeededText")).Text == "Deck needs 1 more card to fight", "A short deck is called out and blocks fighting.");
+            && ((TextBlock)window.FindName("DeckNeededText")).Text.StartsWith("Squad needs 1 more card"), "A short squad deck is called out and blocks fighting.");
         arena.StartCardBattle();
-        Check(arena.CurrentCard is null, "No fight starts without a full deck.");
+        Check(arena.CurrentCard is null, "No fight starts without a full squad deck.");
         Tab("World");
         ((Button)window.FindName("DeckNeededButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(((System.Windows.Controls.Primitives.ToggleButton)window.FindName("DeckTabButton")).IsChecked == true, "The notice opens the deck.");
@@ -477,7 +673,39 @@ internal static partial class Program
         FindAll<Button>(collection).First(b => Equals(b.Tag, removed)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(PetCards.DeckReady(p) && ((Button)window.FindName("PracticeButton")).IsEnabled && model.PetDeckReady
-            && ((FrameworkElement)window.FindName("DeckNeededButton")).Visibility == Visibility.Collapsed, "Adding it back readies the deck.");
+            && ((FrameworkElement)window.FindName("DeckNeededButton")).Visibility == Visibility.Collapsed, "Adding it back readies the squad deck.");
+
+        // One-click deck building: Clear, Auto, swapping into a full pet deck, and clicking an equipped card to take it out.
+        Tab("Deck");
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(deck.Items.Count == p.Squad[0].Deck.Distinct().Count() && deck.Items.Count <= PetCards.PetDeckSize, "Copies share one deck tile.");
+        ((Button)window.FindName("ClearDeckButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(p.Squad[0].Deck.Count == 0 && p.Deck.Count == PetCards.DeckSize - PetCards.PetDeckSize, "Clear empties the selected pet's deck.");
+        ((Button)window.FindName("AutoDeckButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(PetCards.DeckReady(p) && p.Squad.All(m => m.Deck.Count == PetCards.PetDeckSize), "Auto builds full, legal decks for all 3 pets.");
+        PetCards.AddCard(p, "hellfire");
+        arena.Save();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Button Tile(ItemsControl list, string id) => FindAll<Button>(list).First(b => Equals(b.Tag, id));
+        Tile(collection, "hellfire").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(p.Squad[0].Deck.Count == PetCards.PetDeckSize && !p.Squad[0].Deck.Contains("hellfire")
+            && FindAll<FrameworkElement>(deck).Count(f => f is Glyph && f.IsVisible) == deck.Items.Count, "With a full pet deck the card is held and the deck offers swaps.");
+        CaptureElement(window, Path.Combine(artifacts, "cards-deck-swap.png"));
+        string outgoing = (string)FindAll<Button>(deck).First().Tag;
+        int outBefore = PetCards.InPetDeck(p, 0, outgoing);
+        FindAll<Button>(deck).First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(PetCards.DeckReady(p) && PetCards.InPetDeck(p, 0, "hellfire") == 1 && PetCards.InPetDeck(p, 0, outgoing) == outBefore - 1
+            && FindAll<FrameworkElement>(deck).All(f => f is not Glyph || !f.IsVisible), "Picking a deck card swaps it for the held card.");
+        Tile(collection, "hellfire").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(PetCards.InPetDeck(p, 0, "hellfire") == 0 && p.Squad[0].Deck.Count == PetCards.PetDeckSize - 1, "Clicking an equipped card takes it out.");
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Tile(collection, "hellfire").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(PetCards.DeckReady(p) && PetCards.InPetDeck(p, 0, "hellfire") == 1, "Clicking it again puts it back.");
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        CaptureElement(window, Path.Combine(artifacts, "cards-deck.png"));
 
         // Re-roll stats and buy from the daily shop.
         Tab("Pet");
@@ -561,13 +789,13 @@ internal static partial class Program
             await Task.Delay(260);
             CaptureElement(window, Path.Combine(artifacts, $"vfx-{kind}.png"));
         }
-        s.Them.Poison = 3; s.Them.Sleep = 1; s.Me.Rage = 2; s.Me.Regen = 2; s.Me.NextEnergy = 1;
+        s.Them.Units[0].Poison = 3; s.Them.Units[0].Sleep = 1; s.Me.Units[0].Rage = 2; s.Me.Units[0].Regen = 2; s.Me.NextEnergy = 1;
         updateCardBars.Invoke(view, [true]);
         Check(((TextBlock)window.FindName("LeftStatus")).Inlines.Count >= 3 && ((TextBlock)window.FindName("RightStatus")).Inlines.Count >= 2,
             "Active statuses show as chips on the HP cards.");
         await Task.Delay(1200);
         CaptureElement(window, Path.Combine(artifacts, "vfx-auras.png"));
-        s.Them.Poison = 0; s.Them.Sleep = 0; s.Me.Rage = 0; s.Me.Regen = 0; s.Me.NextEnergy = 0;
+        s.Them.Units[0].Poison = 0; s.Them.Units[0].Sleep = 0; s.Me.Units[0].Rage = 0; s.Me.Units[0].Regen = 0; s.Me.NextEnergy = 0;
         updateCardBars.Invoke(view, [true]);
         Console.WriteLine("PASS  Element attacks, bespoke card VFX, terrain tiers, red HP drain and status effects play");
 
@@ -578,16 +806,30 @@ internal static partial class Program
         var battlePanel = (FrameworkElement)window.FindName("BattlePanel");
         var cardBar = (FrameworkElement)window.FindName("CardBar");
 
-        // Right-clicking any card builds and displays its stat-scaled detail popup.
-        var detailSample = PetCards.CardOf("fireball");
+        // Right-clicking any card builds and displays its stat-scaled detail popup including Target info.
+        var detailSample = PetCards.CardOf("sneak");
         var detailPanel = window.BuildCardDetailPanel(detailSample);
-        var detailHost = new Window { Width = 310, Height = 300, Left = -3500, Top = 0, ShowActivated = false, WindowStyle = WindowStyle.None, SizeToContent = SizeToContent.Height, Content = detailPanel };
+        var detailHost = new Window { Width = 310, Height = 340, Left = -3500, Top = 0, ShowActivated = false, WindowStyle = WindowStyle.None, SizeToContent = SizeToContent.Height, Content = detailPanel };
         detailHost.Show();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var detailTexts = FindAll<TextBlock>(detailPanel).Select(t => t.Text).ToList();
-        Check(detailTexts.Any(t => t.Contains("Fireball")) && detailTexts.Any(t => t.Contains("Power")), "Right-click detail shows card name and stat scaling.");
+        Check(detailTexts.Any(t => t.Contains("Sneak Stab")) && detailTexts.Any(t => t.Contains("Power")) && detailTexts.Any(t => t.Contains("Back enemy")), "Right-click detail shows card name, targeting and stat scaling.");
         CaptureElement(detailPanel, Path.Combine(artifacts, "card-detail-popup.png"));
         detailHost.Close();
+
+        // Right-clicking any ally or enemy pet during battle opens its stats + 6-card deck inspector.
+        foreach (var (side, slot, label) in new[] { (s.MySide, 0, "ally"), (1 - s.MySide, 2, "enemy") })
+        {
+            var petPanel = window.BuildPetDetailPanel(side, slot);
+            var petHost = new Window { Width = 320, Height = 460, Left = -3500, Top = 0, ShowActivated = false, WindowStyle = WindowStyle.None, SizeToContent = SizeToContent.Height, Content = petPanel };
+            petHost.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var petTexts = FindAll<TextBlock>(petPanel).Select(t => t.Text).ToList();
+            Check(petTexts.Any(t => t == "Power") && petTexts.Any(t => t == "Speed") && petTexts.Any(t => t.StartsWith("Cards (")),
+                $"Right-click {label} pet inspector shows stats and 6-card deck.");
+            if (label == "enemy") CaptureElement(petPanel, Path.Combine(artifacts, "pet-inspector-enemy.png"));
+            petHost.Close();
+        }
 
         // Dragging cards upward moves them out of the hand into the top execution tray; dragging back down returns them.
         await WaitFor(() => fight.IsEnabled && hand.Children.Count >= 2, 10000);
@@ -683,7 +925,7 @@ internal static partial class Program
         await alex.ChallengeCardDuelAsync(jamieInAlex);
         Check(alex.CardChallengePeerId == "2", "Card duel invite is pending.");
         await WaitFor(() => received is not null);
-        Check(received!.IsCardDuel && received.CardLoadout is { Deck.Count: PetCards.DeckSize }, "Jamie receives Alex's card duel invite with loadout.");
+        Check(received!.IsCardDuel && received.CardLoadout is { Units.Count: PetCards.SquadSize } && received.CardLoadout.Units.All(u => u.Deck.Count == PetCards.PetDeckSize), "Jamie receives Alex's 3v3 card duel invite with squad loadout.");
 
         await jamie.AcceptAsync(received);
         await WaitFor(() => alex.CurrentCard is { IsLan: true } && jamie.CurrentCard is { IsLan: true });

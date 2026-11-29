@@ -72,6 +72,8 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     private readonly DispatcherTimer anim = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer slow = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly StagePet left, right;
+    private readonly StagePet[] leftTeam, rightTeam;
+    private int selectedPetIndex;
     private double breath, blink, blinkClock, nextBlink = 2.8;
     private bool blinkDown;
     private double lobbyHop;
@@ -79,6 +81,9 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     private readonly Queue<IReadOnlyList<BattleEvent>> pending = new();
     private bool playing;
     private string? lastOpponentPeer;
+
+    /// <summary>Raised when the user clicks Customize for a specific squad slot (0..2).</summary>
+    public event Action<int>? CustomizePetSlotRequested;
 
     public PetArenaView(MainViewModel model)
     {
@@ -88,8 +93,40 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         DataContext = model;
         arena.EnsureStarted();
 
-        left = new StagePet { Visual = LeftPet, Move = LeftMove, Facing = 1 };
-        right = new StagePet { Visual = RightPet, Move = RightMove, Facing = -1 };
+        leftTeam =
+        [
+            new StagePet { Visual = LeftPet, Move = LeftMove, Facing = 1 },
+            new StagePet { Visual = LeftPet1, Move = LeftMove1, Facing = 1 },
+            new StagePet { Visual = LeftPet2, Move = LeftMove2, Facing = 1 }
+        ];
+        rightTeam =
+        [
+            new StagePet { Visual = RightPet, Move = RightMove, Facing = -1 },
+            new StagePet { Visual = RightPet1, Move = RightMove1, Facing = -1 },
+            new StagePet { Visual = RightPet2, Move = RightMove2, Facing = -1 }
+        ];
+        left = leftTeam[0];
+        right = rightTeam[0];
+        for (int i = 0; i < PetCards.SquadSize; i++)
+        {
+            int slot = i;
+            leftTeam[i].Visual.IsHitTestVisible = true;
+            rightTeam[i].Visual.IsHitTestVisible = true;
+            leftTeam[i].Visual.Cursor = System.Windows.Input.Cursors.Hand;
+            rightTeam[i].Visual.Cursor = System.Windows.Input.Cursors.Hand;
+            leftTeam[i].Visual.MouseRightButtonUp += (_, e) =>
+            {
+                if (cardSession is not { } s) return;
+                e.Handled = true;
+                ShowPetDetail(s.MySide, slot, leftTeam[slot].Visual);
+            };
+            rightTeam[i].Visual.MouseRightButtonUp += (_, e) =>
+            {
+                if (cardSession is not { } s) return;
+                e.Handled = true;
+                ShowPetDetail(1 - s.MySide, slot, rightTeam[slot].Visual);
+            };
+        }
         CollectionFilter.ItemsSource = CollectionFilters.Select(f => f.Name).ToList();
         CollectionFilter.SelectedIndex = 0;
         InviteList.ItemsSource = arena.Invites;
@@ -99,6 +136,8 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         arena.CardBattleStarted += ShowCardBattle;
         arena.TradeStarted += ShowTrade;
         arena.Invites.CollectionChanged += InvitesChanged;
+        model.PetSlotAppearanceChanged += OnPetAppearanceUpdated;
+        model.FloatingStateChanged += OnFloatingStateUpdated;
         anim.Tick += (_, _) => Animate();
         slow.Tick += (_, _) =>
         {
@@ -124,6 +163,11 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         };
     }
 
+    private IEnumerable<StagePet> ActiveStagePets() => cardSession is not null ? leftTeam.Concat(rightTeam) : [left, right];
+
+    private void OnPetAppearanceUpdated(int slot) { if (LobbyPanel.Visibility == Visibility.Visible) RefreshLobby(); }
+    private void OnFloatingStateUpdated() { if (LobbyPanel.Visibility == Visibility.Visible) RefreshLobby(); }
+
     /// <summary>Stops listening to the arena when the view is thrown away.</summary>
     public void Release()
     {
@@ -133,6 +177,8 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         arena.CardBattleStarted -= ShowCardBattle;
         arena.TradeStarted -= ShowTrade;
         arena.Invites.CollectionChanged -= InvitesChanged;
+        model.PetSlotAppearanceChanged -= OnPetAppearanceUpdated;
+        model.FloatingStateChanged -= OnFloatingStateUpdated;
         Detach();
         DetachCard();
         DetachTrade();
@@ -156,11 +202,26 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     private void RefreshLobby()
     {
         var p = arena.Progress;
+        PetCards.EnsureSquad(p);
+        selectedPetIndex = Math.Clamp(selectedPetIndex, 0, PetCards.SquadSize - 1);
+        var m = PetCards.PetAt(p, selectedPetIndex);
+
         MyNameText.Text = model.Settings.DisplayName;
-        var element = PetGame.ElementOf(p.Element);
+        SquadThumb0.PetStyle = model.GetPetAppearance(0);
+        SquadThumb1.PetStyle = model.GetPetAppearance(1);
+        SquadThumb2.PetStyle = model.GetPetAppearance(2);
+        SquadName0.Text = p.Squad[0].Name;
+        SquadName1.Text = p.Squad[1].Name;
+        SquadName2.Text = p.Squad[2].Name;
+
+        MyPetVisual.PetStyle = model.GetPetAppearance(selectedPetIndex);
+        if (!PetNameBox.IsKeyboardFocusWithin) PetNameBox.Text = m.Name;
+        PetOnScreenBox.IsChecked = model.GetPetOnScreen(selectedPetIndex);
+
+        var element = PetGame.ElementOf(m.Element);
         ElementBadgeText.Text = element.Name;
         ElementBadge.Background = BrushOf(element.Color);
-        MatchupText.Text = $"Strong vs {Names(PetGame.BeatenBy(p.Element))} · Weak to {Names(PetGame.WeakTo(p.Element))}";
+        MatchupText.Text = $"Strong vs {Names(PetGame.BeatenBy(m.Element))} · Weak to {Names(PetGame.WeakTo(m.Element))}";
         int need = PetGame.XpToNext(p.Level);
         XpText.Text = p.Level >= PetGame.MaxLevel ? "Max" : $"{p.Xp} / {need} XP";
         SetBar(XpFill, XpTrack, p.Level >= PetGame.MaxLevel ? 1 : p.Xp / (double)need);
@@ -170,21 +231,20 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         BoostText.Text = p.Boost switch { "power" => "Power boost ready", "guard" => "Guard boost ready", "speed" => "Speed boost ready", _ => "" };
         BoostText.Visibility = p.Boost.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-
-        int free = PetGame.FreePoints(p);
+        int free = PetGame.FreePoints(p, selectedPetIndex);
         bool busy = arena.CurrentCard is { Finished: false };
-        PointsTitle.Text = free > 0 ? $"Stats · {free} to place" : $"Stats · {PetGame.SpentPoints(p)}/{PetGame.MaxBonusPoints} bonus";
-        ResetPointsButton.IsEnabled = PetGame.SpentPoints(p) > 0 && !busy;
+        PointsTitle.Text = free > 0 ? $"Stats · {free} to place" : $"Stats · {PetGame.SpentPoints(m)}/{PetGame.MaxBonusPoints} bonus";
+        ResetPointsButton.IsEnabled = PetGame.SpentPoints(m) > 0 && !busy;
         RerollButton.Content = $"Re-roll · {PetGame.RerollPrice}";
         RerollButton.IsEnabled = p.Coins >= PetGame.RerollPrice && !busy;
         StatRows.ItemsSource = new[]
         {
-            new StatRow("power", "Power", PetCards.TotalPower(p), p.Power, free > 0),
-            new StatRow("guard", "Guard", PetCards.TotalGuard(p), p.Guard, free > 0),
-            new StatRow("speed", "Speed", PetCards.TotalSpeed(p), p.Speed, free > 0),
-            new StatRow("vitality", "Vitality", PetCards.TotalVitality(p), p.Vitality, free > 0)
+            new StatRow("power", "Power", PetCards.TotalPower(m), m.Power, free > 0),
+            new StatRow("guard", "Guard", PetCards.TotalGuard(m), m.Guard, free > 0),
+            new StatRow("speed", "Speed", PetCards.TotalSpeed(m), m.Speed, free > 0),
+            new StatRow("vitality", "Vitality", PetCards.TotalVitality(m), m.Vitality, free > 0)
         };
-        StatsLine.Text = $"{PetCards.MaxHpFor(PetCards.TotalVitality(p))} HP";
+        StatsLine.Text = $"{PetCards.MaxHpFor(PetCards.TotalVitality(m))} HP · {PetGame.RoleLabel(selectedPetIndex)}";
 
         DailyButton.IsEnabled = p.LastDailyDay != DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -287,8 +347,31 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         return b;
     }
 
-    private void AddPoint_Click(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { Tag: string key }) arena.AddPoint(key); }
-    private void ResetPoints_Click(object sender, RoutedEventArgs e) => arena.ResetPoints();
+    private void SquadPet_Checked(object sender, RoutedEventArgs e)
+    {
+        if (MyPetVisual is null || sender is not FrameworkElement { Tag: string raw } || !int.TryParse(raw, out int idx)) return;
+        selectedPetIndex = Math.Clamp(idx, 0, PetCards.SquadSize - 1);
+        RefreshLobby();
+    }
+
+    private void PetOnScreen_Click(object sender, RoutedEventArgs e)
+    {
+        model.SetPetOnScreen(selectedPetIndex, PetOnScreenBox.IsChecked == true);
+    }
+
+    private void CustomizeSlot_Click(object sender, RoutedEventArgs e) => CustomizePetSlotRequested?.Invoke(selectedPetIndex);
+
+    private void PetNameBox_LostFocus(object sender, RoutedEventArgs e) => arena.SetPetName(selectedPetIndex, PetNameBox.Text);
+    private void PetNameBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        arena.SetPetName(selectedPetIndex, PetNameBox.Text);
+        Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+
+    private void AddPoint_Click(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { Tag: string key }) arena.AddPoint(selectedPetIndex, key); }
+    private void ResetPoints_Click(object sender, RoutedEventArgs e) => arena.ResetPoints(selectedPetIndex);
     private void Daily_Click(object sender, RoutedEventArgs e) { if (arena.ClaimDaily()) lobbyHop = .02; }
     private void Buy_Click(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { Tag: string id }) arena.Buy(id); }
 
@@ -459,9 +542,11 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         {
             string? duelPeerId = cardSession.PeerId;
             bool wasTournament = cardSession.IsTournament;
+            var (worldStage, worldEnemy) = (cardSession.Stage, cardSession.Enemy);
             arena.DismissCardBattle();
             ShowLobby();
             if (wasTournament) arena.StartTournamentBattle();
+            else if (worldStage is not null && worldEnemy is not null) arena.StartCardBattle(worldStage.Number, worldEnemy.Index);
             else if (duelPeerId is null) arena.StartCardBattle();
             else if (model.Peers.FirstOrDefault(p => p.Id == duelPeerId) is { } peer) await arena.ChallengeCardDuelAsync(peer);
             return;
@@ -494,8 +579,12 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     private void CenterResult()
     {
         ResultCard.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(ResultCard, Math.Max(0, (Stage.ActualWidth - ResultCard.DesiredSize.Width) / 2));
-        Canvas.SetTop(ResultCard, Math.Max(4, (Stage.ActualHeight - ResultCard.DesiredSize.Height) / 2));
+        double rw = ResultCard.ActualWidth > 0 ? ResultCard.ActualWidth : ResultCard.DesiredSize.Width;
+        double rh = ResultCard.ActualHeight > 0 ? ResultCard.ActualHeight : ResultCard.DesiredSize.Height;
+        double left = Math.Clamp((Stage.ActualWidth - rw) / 2, 2, Math.Max(2, Stage.ActualWidth - rw - 2));
+        double top = Math.Clamp((Stage.ActualHeight - rh) / 2, 2, Math.Max(2, Stage.ActualHeight - rh - 2));
+        Canvas.SetLeft(ResultCard, left);
+        Canvas.SetTop(ResultCard, top);
     }
 
     // The stage is drawn at a reference size and scaled to fit, so the fight reads the same at any window size.
@@ -505,6 +594,7 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     private double StageH => Stage.ActualHeight / StageScale;
 
     private void Stage_SizeChanged(object sender, SizeChangedEventArgs e) { LayoutStage(); if (ResultCard.Visibility == Visibility.Visible) CenterResult(); }
+    private void ResultCard_SizeChanged(object sender, SizeChangedEventArgs e) { if (ResultCard.Visibility == Visibility.Visible) CenterResult(); }
 
     private void LayoutStage()
     {
@@ -513,10 +603,40 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         WorldScale.ScaleX = WorldScale.ScaleY = scale;
         double w = StageW, h = StageH;
         double ground = h * .68 + 44;
-        Canvas.SetLeft(LeftPet, w * .25 - LeftPet.Width / 2);
-        Canvas.SetTop(LeftPet, ground - LeftPet.Height);
-        Canvas.SetLeft(RightPet, w * .75 - RightPet.Width / 2);
-        Canvas.SetTop(RightPet, ground - RightPet.Height);
+        if (cardSession is not null)
+        {
+            // 3v3 Axie-style staggered formation: Front (0) closest to center, Mid (1) slightly up, Back (2) rear.
+            const double petW = 136, petH = 124;
+            double[] lx = [w * .34, w * .21, w * .10];
+            double[] rx = [w * .66, w * .79, w * .90];
+            double[] dy = [6, -24, 14];
+            for (int u = 0; u < PetCards.SquadSize; u++)
+            {
+                leftTeam[u].Visual.Width = petW; leftTeam[u].Visual.Height = petH;
+                leftTeam[u].Visual.Visibility = Visibility.Visible;
+                Canvas.SetLeft(leftTeam[u].Visual, lx[u] - petW / 2);
+                Canvas.SetTop(leftTeam[u].Visual, ground + dy[u] - petH);
+                System.Windows.Controls.Panel.SetZIndex(leftTeam[u].Visual, u == 1 ? 1 : u == 0 ? 2 : 3);
+
+                rightTeam[u].Visual.Width = petW; rightTeam[u].Visual.Height = petH;
+                rightTeam[u].Visual.Visibility = Visibility.Visible;
+                Canvas.SetLeft(rightTeam[u].Visual, rx[u] - petW / 2);
+                Canvas.SetTop(rightTeam[u].Visual, ground + dy[u] - petH);
+                System.Windows.Controls.Panel.SetZIndex(rightTeam[u].Visual, u == 1 ? 1 : u == 0 ? 2 : 3);
+            }
+            LayoutUnitHuds();
+        }
+        else
+        {
+            LeftPet.Width = RightPet.Width = 250;
+            LeftPet.Height = RightPet.Height = 224;
+            LeftPet1.Visibility = LeftPet2.Visibility = RightPet1.Visibility = RightPet2.Visibility = Visibility.Collapsed;
+            UnitHudLayer.Children.Clear();
+            Canvas.SetLeft(LeftPet, w * .25 - LeftPet.Width / 2);
+            Canvas.SetTop(LeftPet, ground - LeftPet.Height);
+            Canvas.SetLeft(RightPet, w * .75 - RightPet.Width / 2);
+            Canvas.SetTop(RightPet, ground - RightPet.Height);
+        }
         RedrawTerrain();
     }
 
@@ -922,7 +1042,7 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
             return;
         }
 
-        foreach (var pet in new[] { left, right })
+        foreach (var pet in ActiveStagePets())
         {
             if (pet.Hop > 0) { pet.Hop += dt * 2.2; if (pet.Hop >= 1) pet.Hop = 0; }
             string mood = pet.Fainted ? PetMood.Fainted

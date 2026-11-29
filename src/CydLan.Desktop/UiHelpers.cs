@@ -173,6 +173,40 @@ public sealed class MediaFileVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>Compact pet battle card preview shown in a chat bubble.</summary>
+public sealed record SharedCardInfo(
+    string Id,
+    string Name,
+    int Cost,
+    string Meta,
+    string Text,
+    ImageSource? Art,
+    System.Windows.Media.Brush KindBrush,
+    System.Windows.Media.Brush RarityBrush);
+
+/// <summary>Resolves a chat message's pet card ID into its visual metadata.</summary>
+public sealed class CardMessageConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not string { Length: > 0 } id || !CydLan.Core.PetCards.IsCard(id)) return null;
+        var card = CydLan.Core.PetCards.CardOf(id);
+        string rarity = char.ToUpperInvariant(card.Rarity[0]) + card.Rarity[1..];
+        string element = card.Element.Length == 0 ? "Neutral" : CydLan.Core.PetGame.ElementOf(card.Element).Name;
+        return new SharedCardInfo(
+            card.Id,
+            card.Name,
+            card.Cost,
+            $"{rarity} · {element}",
+            card.Text,
+            CardArt.For(card),
+            PetArenaView.KindBrush(card.Kind),
+            PetArenaView.RarityBrush(card.Rarity));
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>Looks up an application resource (for example an icon geometry) by the key the binding supplies.</summary>
 public sealed class ResourceKeyConverter : IValueConverter
 {
