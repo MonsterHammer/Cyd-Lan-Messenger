@@ -80,7 +80,7 @@ public partial class MainWindow : Window
     private void Maximize_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
     private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
-    private static IntPtr RespectMonitorWorkArea(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private IntPtr RespectMonitorWorkArea(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int getMinMaxInfo = 0x0024;
         if (message != getMinMaxInfo) return IntPtr.Zero;
@@ -93,6 +93,9 @@ public partial class MainWindow : Window
         var limits = Marshal.PtrToStructure<MinMaxInfo>(lParam);
         limits.MaxPosition = new() { X = workArea.Left - bounds.Left, Y = workArea.Top - bounds.Top };
         limits.MaxSize = new() { X = workArea.Width, Y = workArea.Height };
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+        limits.MinTrackSize.X = Math.Max(limits.MinTrackSize.X, (int)Math.Ceiling(MinWidth * dpi.DpiScaleX));
+        limits.MinTrackSize.Y = Math.Max(limits.MinTrackSize.Y, (int)Math.Ceiling(MinHeight * dpi.DpiScaleY));
         Marshal.StructureToPtr(limits, lParam, false);
         handled = true;
         return IntPtr.Zero;
