@@ -32,6 +32,7 @@ internal static partial class Program
                 else if (args.Contains("--customization-only")) await RunCustomizationVerificationAsync();
                 else if (args.Contains("--reminders-only")) await RunReminderVerificationAsync();
                 else if (args.Contains("--accounts-only")) await RunAccountVerificationAsync();
+                else if (args.Contains("--logo-only")) await RunLogoVerificationAsync();
                 else if (args.Contains("--custom-only")) await RunLookAndBrandVerificationAsync();
                 else if (args.Contains("--effects-pack-only")) await RunEffectsPackVerificationAsync();
                 else if (args.Contains("--pet-game-only")) await RunPetGameVerificationAsync();

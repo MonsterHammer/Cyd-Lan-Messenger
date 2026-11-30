@@ -1,6 +1,8 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -143,6 +145,9 @@ internal static partial class Program
         prefs.ShowPage("AppearancePage");
         prefs.ShowAppearanceTab("Customize");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        TestNativeMinimumSize(window);
+        var stockWindowIcons = ReadNativeWindowIcons(window);
+        string stockTaskbarIcon = ReadTaskbarIconResource(window);
 
         var gallery = (ListBox)prefs.FindName("AppFontGallery");
         Check(gallery.IsVisible && gallery.Items.Count >= 6, "App font gallery shows installed faces.");
@@ -153,6 +158,14 @@ internal static partial class Program
         Check(window.FontFamily.Source.StartsWith(georgia.Value), "Main window uses the app font.");
 
         var oldMark = Application.Current.Resources["BrandMark"];
+        ((ListBox)prefs.FindName("LogoStyleBox")).SelectedValue = "cat";
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var styledWindowIcons = ReadNativeWindowIcons(window);
+        Check(!stockWindowIcons.Small.SequenceEqual(styledWindowIcons.Small) &&
+            !stockWindowIcons.Large.SequenceEqual(styledWindowIcons.Large), "Changing the logo shape updates both native window icons.");
+        string styledTaskbarIcon = ReadTaskbarIconResource(window);
+        Check(styledTaskbarIcon != stockTaskbarIcon && styledTaskbarIcon.EndsWith(".ico,0", StringComparison.Ordinal),
+            "Changing the logo shape supplies a custom icon to the Windows taskbar group.");
         ((ListBox)prefs.FindName("LogoColorBox")).SelectedValue = "#EC4899";
         ((ListBox)prefs.FindName("IconColorBox")).SelectedValue = "#F59E0B";
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -167,25 +180,110 @@ internal static partial class Program
         Check(Application.Current.Resources["BrandMark"] is DrawingImage { IsFrozen: false } dotMark && !ReferenceEquals(colorMark, dotMark), "Dot color and effect redraw the mark with a live dot.");
         Check(((ListBox)prefs.FindName("LogoDotEffectBox")).Items.Count >= 8, "Dot effects are offered.");
         Check(ThemeManager.CustomAppIcon is System.Windows.Media.Imaging.BitmapFrame appIcon && ReferenceEquals(window.Icon, appIcon), "Window icon follows the logo as a Win32-compatible BitmapFrame.");
+        var tintedWindowIcons = ReadNativeWindowIcons(window);
+        Check(!styledWindowIcons.Small.SequenceEqual(tintedWindowIcons.Small) &&
+            !styledWindowIcons.Large.SequenceEqual(tintedWindowIcons.Large), "Changing the logo colors updates both native window icons.");
+        string tintedTaskbarIcon = ReadTaskbarIconResource(window);
+        Check(tintedTaskbarIcon != styledTaskbarIcon && tintedTaskbarIcon.EndsWith(".ico,0", StringComparison.Ordinal),
+            "Changing the logo colors updates the Windows taskbar resource path.");
+        using (var taskbarIcon = new System.Drawing.Icon(tintedTaskbarIcon[..^2]))
+            Check(taskbarIcon.Width > 0, "Explorer can open the custom icon resource.");
         using (var stock = new System.Drawing.Icon(Application.GetResourceStream(new Uri("pack://application:,,,/CydLan;component/Assets/cydlan.ico")).Stream, 32, 32))
         using (var drawn = App.MakeIcon(32))
         using (var a = stock.ToBitmap())
         using (var b = drawn.ToBitmap())
-            Check(Enumerable.Range(0, 32 * 32).Any(i => a.GetPixel(i % 32, i / 32) != b.GetPixel(i % 32, i / 32)), "Taskbar and tray icon follow the logo.");
+            Check(Enumerable.Range(0, 32 * 32).Any(i => a.GetPixel(i % 32, i / 32) != b.GetPixel(i % 32, i / 32)), "The icon rendered for the tray follows the logo.");
         Capture(prefs, Path.Combine(artifacts, "fonts-logo-icons.png"));
         Capture(window, Path.Combine(artifacts, "app-tinted.png"));
         ClickNamed(prefs, "Save");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Check(model.Settings.UiFont == georgia.Value && model.Settings.LogoColor == "#EC4899" && model.Settings.IconColor == "#F59E0B", "Font, logo and icon colors save.");
+        Check(model.Settings.UiFont == georgia.Value && model.Settings.LogoStyle == "cat" && model.Settings.LogoColor == "#EC4899" && model.Settings.IconColor == "#F59E0B", "Font, logo shape, and logo and icon colors save.");
         Check(model.Settings.LogoDotColor == "#EF4444" && model.Settings.LogoDotEffect == "pulse", "Dot color and effect save.");
         if (prefs.IsVisible) prefs.Close();
 
         model.Settings.UiFont = ""; model.Settings.LogoColor = ""; model.Settings.IconColor = ""; model.Settings.LogoDotColor = ""; model.Settings.LogoDotEffect = "none";
+        model.Settings.LogoStyle = LogoCatalog.Classic;
         model.ApplySettings();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(Application.Current.Resources["IconTint"] is SolidColorBrush { Color.A: 0 }, "Clearing the icon color restores the theme.");
         Check(ThemeManager.CustomAppIcon is null && window.Icon is DrawingImage, "Clearing the logo restores the stock app icon.");
+        var restoredWindowIcons = ReadNativeWindowIcons(window);
+        Check(stockWindowIcons.Small.SequenceEqual(restoredWindowIcons.Small) &&
+            stockWindowIcons.Large.SequenceEqual(restoredWindowIcons.Large), "Resetting the logo restores both native window icons.");
+        Check(ReadTaskbarIconResource(window) == stockTaskbarIcon, "Resetting the logo restores the stock Windows taskbar icon resource.");
         window.Close();
     }
+
+    private static async Task RunLogoVerificationAsync()
+    {
+        string artifacts = Path.GetFullPath("artifacts");
+        Directory.CreateDirectory(artifacts);
+        await TestBrandAndFontAsync(artifacts);
+        Console.WriteLine("PASS  Native resize minimum, window icons and Windows taskbar icon resource");
+    }
+
+    private static void TestNativeMinimumSize(Window window)
+    {
+        const int getMinMaxInfo = 0x0024;
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var dpi = VisualTreeHelper.GetDpi(window);
+        var limits = new NativeTrackLimits();
+        GetWindowTrackLimits(hwnd, getMinMaxInfo, IntPtr.Zero, ref limits);
+        Check(limits.MinimumTrackSize.X == (int)Math.Ceiling(800 * dpi.DpiScaleX) &&
+            limits.MinimumTrackSize.Y == (int)Math.Ceiling(560 * dpi.DpiScaleY),
+            $"Windows resize limit is 800×560 at the current DPI (actual {limits.MinimumTrackSize}).");
+    }
+
+    private static string ReadTaskbarIconResource(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var store = TaskbarWindowProperties.Open(hwnd) ?? throw new Exception("Windows property store is unavailable.");
+        try
+        {
+            var key = TaskbarWindowProperties.RelaunchIcon;
+            Marshal.ThrowExceptionForHR(store.GetValue(in key, out var value));
+            try
+            {
+                return value.Type == (ushort)VarEnum.VT_LPWSTR && Marshal.PtrToStringUni(value.Pointer) is { } resource
+                    ? resource : throw new Exception("The taskbar icon resource is missing.");
+            }
+            finally { PropVariantClear(ref value); }
+        }
+        finally { Marshal.ReleaseComObject(store); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeTrackLimits
+    {
+        public System.Drawing.Point Reserved, MaximumSize, MaximumPosition, MinimumTrackSize, MaximumTrackSize;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr GetWindowTrackLimits(IntPtr window, int message, IntPtr wParam, ref NativeTrackLimits limits);
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref TaskbarWindowProperties.PropertyValue value);
+
+    private static (byte[] Small, byte[] Large) ReadNativeWindowIcons(Window window)
+    {
+        IntPtr hwnd = new WindowInteropHelper(window).Handle;
+        return (ReadIcon(0), ReadIcon(1));
+
+        byte[] ReadIcon(int size)
+        {
+            const int getIcon = 0x007F;
+            IntPtr handle = SendWindowMessage(hwnd, getIcon, size, 0);
+            Check(handle != IntPtr.Zero, $"Native window icon {size} is set.");
+            using var icon = System.Drawing.Icon.FromHandle(handle);
+            using var bitmap = icon.ToBitmap();
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            return stream.ToArray();
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
     private static async Task TestAppearanceSetsAsync(string artifacts)
     {

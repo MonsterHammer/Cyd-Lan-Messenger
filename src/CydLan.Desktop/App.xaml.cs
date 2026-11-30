@@ -32,6 +32,7 @@ public partial class App : System.Windows.Application
     private bool quitting;
     internal bool IsQuitting => quitting;
     internal bool AllowMainWindowClose => quitting || switchingAccount || (model?.Preview == true);
+    internal System.Net.IPAddress? LabAddress => labAddress;
     public static bool ResetPetStats(string dataDirectory)
     {
         string path = Path.Combine(dataDirectory, "settings.json");
@@ -451,8 +452,6 @@ public partial class App : System.Windows.Application
             tray.Icon = MakeIcon();
             old?.Dispose();
         }
-        foreach (Window w in Windows)
-            if (w is MainWindow main) main.RefreshTaskbarIcon();
     }
 
     // Draws the popup over the main window at its real offset, so the screenshot shows the backdrop too.

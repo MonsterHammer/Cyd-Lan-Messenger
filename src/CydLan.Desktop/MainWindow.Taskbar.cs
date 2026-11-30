@@ -1,5 +1,7 @@
 using System.Drawing;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Interop;
 
@@ -26,6 +28,8 @@ public partial class MainWindow
     private Icon? ownedBigIcon;
     private Icon? ownedSmallIcon;
     private Action? appIconChangedHandler;
+    private TaskbarWindowProperties.IPropertyStore? taskbarProperties;
+    private string? shellIconResource;
 
     internal void RequestTaskbarAttention()
     {
@@ -63,7 +67,7 @@ public partial class MainWindow
         FlashTaskbarButton(new WindowInteropHelper(this).Handle);
     }
 
-    private static void RegisterTaskbarButton(IntPtr handle)
+    private static void RegisterTaskbarButton(IntPtr handle, bool refresh = false)
     {
         // Explorer can miss the button when WPF brings a tray-only window back already minimized.
         object? shell = null;
@@ -71,7 +75,11 @@ public partial class MainWindow
         {
             var type = Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11D0-958A-006097C9A090"));
             shell = type is null ? null : Activator.CreateInstance(type);
-            if (shell is ITaskbarList taskbar && taskbar.HrInit() >= 0) taskbar.AddTab(handle);
+            if (shell is ITaskbarList taskbar && taskbar.HrInit() >= 0)
+            {
+                if (refresh) taskbar.DeleteTab(handle);
+                taskbar.AddTab(handle);
+            }
         }
         catch (COMException) { } // The native window remains eligible if Explorer is restarting.
         finally { if (shell is not null) Marshal.ReleaseComObject(shell); }
@@ -86,8 +94,19 @@ public partial class MainWindow
         DwmSetWindowAttribute(source.Handle, ForceIconicRepresentation, ref enabled, sizeof(int));
         DwmSetWindowAttribute(source.Handle, HasIconicBitmap, ref enabled, sizeof(int));
         ApplyWindowIcons(source.Handle);
+        ApplyShellTaskbarIcon(source.Handle);
         appIconChangedHandler = () => Dispatcher.BeginInvoke(RefreshTaskbarIcon);
         ThemeManager.AppIconChanged += appIconChangedHandler;
+        Closing += (_, args) =>
+        {
+            if (args.Cancel || taskbarProperties is not { } properties) return;
+            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.Id, null);
+            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchIcon, null);
+            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchCommand, null);
+            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchDisplayName, null);
+            Marshal.ReleaseComObject(properties);
+            taskbarProperties = null;
+        };
         Closed += (_, _) =>
         {
             if (appIconChangedHandler is not null)
@@ -99,6 +118,59 @@ public partial class MainWindow
             ownedSmallIcon?.Dispose(); ownedSmallIcon = null;
         };
         Activated += (_, _) => taskbarAttentionRequested = false;
+    }
+
+    private void ApplyShellTaskbarIcon(IntPtr hwnd)
+    {
+        if (Environment.ProcessPath is not { } executable) return;
+        try
+        {
+            string resource = executable + ",0";
+            if (ThemeManager.CustomAppIcon is not null)
+            {
+                using var icon = App.MakeIcon(128);
+                using var data = new MemoryStream();
+                icon.Save(data);
+                byte[] bytes = data.ToArray();
+                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CydLan", "taskbar-icons");
+                Directory.CreateDirectory(folder);
+                string iconPath = Path.Combine(folder, Convert.ToHexString(SHA256.HashData(bytes)) + ".ico");
+                if (!File.Exists(iconPath))
+                {
+                    string draft = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
+                    try
+                    {
+                        File.WriteAllBytes(draft, bytes);
+                        File.Move(draft, iconPath, overwrite: true);
+                    }
+                    finally { File.Delete(draft); }
+                }
+                resource = iconPath + ",0";
+            }
+
+            if (shellIconResource == resource) return;
+            taskbarProperties ??= TaskbarWindowProperties.Open(hwnd);
+            if (taskbarProperties is not { } properties) return;
+            if (!TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchIcon, resource)) return;
+            if (shellIconResource is null)
+            {
+                var lab = (System.Windows.Application.Current as App)?.LabAddress;
+                string suffix = model.Preview ? ".Preview" : lab is null ? "" : ".Lab";
+                string arguments = model.Preview ? " --preview" : lab is null ? "" : $" --lab {lab}";
+                TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchCommand, $"\"{executable}\"{arguments}");
+                TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchDisplayName, "CydLan");
+                // Explorer reads the relaunch properties when the window joins its taskbar group.
+                if (!TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.Id, "CydLan.Desktop" + suffix)) return;
+            }
+            else if (IsVisible && ShowInTaskbar)
+            {
+                RegisterTaskbarButton(hwnd, refresh: true);
+            }
+            shellIconResource = resource;
+        }
+        catch (IOException) { } // The window and tray icons still work if the shell icon cannot be cached.
+        catch (UnauthorizedAccessException) { }
+        catch (COMException) { }
     }
 
     private void ApplyWindowIcons(IntPtr hwnd)
@@ -143,11 +215,12 @@ public partial class MainWindow
     }
 
     /// <summary>Updates the Win32 taskbar/window icons and requests a fresh DWM thumbnail after the logo changes.</summary>
-    internal void RefreshTaskbarIcon()
+    private void RefreshTaskbarIcon()
     {
         if (PresentationSource.FromVisual(this) is HwndSource source)
         {
             ApplyWindowIcons(source.Handle);
+            ApplyShellTaskbarIcon(source.Handle);
             DwmInvalidateIconicBitmaps(source.Handle);
         }
     }
@@ -188,5 +261,6 @@ public partial class MainWindow
     {
         [PreserveSig] int HrInit();
         [PreserveSig] int AddTab(IntPtr window);
+        [PreserveSig] int DeleteTab(IntPtr window);
     }
 }
