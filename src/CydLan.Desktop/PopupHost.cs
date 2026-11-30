@@ -31,6 +31,7 @@ public static class PopupHost
     public static void Attach(Window owner, Window popup)
     {
         popup.Owner = owner;
+        popup.ShowInTaskbar = false; // the owner's taskbar button already represents the popup
         popup.WindowStartupLocation = WindowStartupLocation.Manual;
         popup.SourceInitialized += (_, _) => RoundCorners(popup);
         popup.Loaded += (_, _) => FitAndCenter(popup);

@@ -80,12 +80,7 @@ public static class LogoCatalog
     /// <summary>The logo on the dark rounded tile used for the window, taskbar and tray icon (rasterized to BitmapFrame so Win32 Window.Icon accepts it).</summary>
     public static ImageSource BuildAppIcon(string? style, Color stroke, Color dot)
     {
-        var tile = new SolidColorBrush(Color.FromRgb(0x20, 0x27, 0x29));
-        tile.Freeze();
-        var group = new DrawingGroup();
-        group.Children.Add(new GeometryDrawing(tile, null, Geometry.Parse("M15,0 H49 Q64,0 64,15 V49 Q64,64 49,64 H15 Q0,64 0,49 V15 Q0,0 15,0 Z")));
-        group.Children.Add(Build(style, stroke, dot).Drawing);
-        var drawing = new DrawingImage(group);
+        var drawing = new DrawingImage(Build(style, stroke, dot).Drawing);
         drawing.Freeze();
 
         const int size = 128;

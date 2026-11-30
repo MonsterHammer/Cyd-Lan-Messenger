@@ -24,10 +24,5 @@
   </DrawingGroup>
   <DrawingImage x:Key="BrandMarkOnDark" Drawing="{StaticResource BrandSymbol}"/>
   <DrawingImage x:Key="BrandMarkOnLight" Drawing="{StaticResource BrandSymbolLight}"/>
-  <DrawingImage x:Key="BrandAppIcon">
-    <DrawingImage.Drawing><DrawingGroup>
-      <GeometryDrawing Brush="#202729" Geometry="M15,0 H49 Q64,0 64,15 V49 Q64,64 49,64 H15 Q0,64 0,49 V15 Q0,0 15,0 Z"/>
-      <StaticResource ResourceKey="BrandSymbol"/>
-    </DrawingGroup></DrawingImage.Drawing>
-  </DrawingImage>
+  <DrawingImage x:Key="BrandAppIcon" Drawing="{StaticResource BrandSymbol}"/>
 </ResourceDictionary>

@@ -140,7 +140,7 @@ public partial class App : System.Windows.Application
             }
             else
             {
-                ThemeManager.Apply(ThemeManager.Light);
+                ApplySignedOutTheme();
                 ShowAccountsWindow();
             }
         }
@@ -268,6 +268,31 @@ public partial class App : System.Windows.Application
         floatingPet.SyncVisibility();
     }
 
+    /// <summary>Uses the light theme with the most recently used account's logo while no account is signed in.</summary>
+    private void ApplySignedOutTheme()
+    {
+        var overrides = AppearanceOverrides.Default;
+        try
+        {
+            if (accountStore?.Load().Accounts.OrderByDescending(a => a.LastUsedAt).FirstOrDefault() is { } recent)
+            {
+                var logo = AppearanceOverrides.From(new LocalStore(accountStore.AccountDirectory(recent.Id)).LoadSettings());
+                overrides = overrides with
+                {
+                    LogoColor = logo.LogoColor,
+                    LogoStyle = logo.LogoStyle,
+                    LogoEffect = logo.LogoEffect,
+                    LogoDotColor = logo.LogoDotColor,
+                    LogoDotEffect = logo.LogoDotEffect
+                };
+            }
+        }
+        catch (IOException) { } // The stock logo applies when the account's settings cannot be read.
+        catch (UnauthorizedAccessException) { }
+        catch (System.Text.Json.JsonException) { }
+        ThemeManager.Apply(ThemeManager.Light, overrides);
+    }
+
     private void ShowAccountsWindow()
     {
         if (quitting || accountStore is null) return;
@@ -355,7 +380,7 @@ public partial class App : System.Windows.Application
             accountStore.SignOut();
             currentAccount = null;
             log = null;
-            ThemeManager.Apply(ThemeManager.Light);
+            ApplySignedOutTheme();
         }
         finally
         {

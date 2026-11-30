@@ -1,4 +1,8 @@
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Interop;
 
 namespace CydLan.Desktop;
 
@@ -14,6 +18,77 @@ internal static class TaskbarWindowProperties
     {
         Guid interfaceId = typeof(IPropertyStore).GUID;
         return SHGetPropertyStoreForWindow(window, in interfaceId, out var store) >= 0 ? store : null;
+    }
+
+    /// <summary>The shell icon resource for the current logo, cached as an .ico when a custom logo is in use.</summary>
+    internal static string CurrentIconResource(string executable)
+    {
+        if (ThemeManager.CustomAppIcon is null) return executable + ",0";
+        using var icon = App.MakeIcon(128);
+        using var data = new MemoryStream();
+        icon.Save(data);
+        byte[] bytes = data.ToArray();
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CydLan", "taskbar-icons");
+        Directory.CreateDirectory(folder);
+        string iconPath = Path.Combine(folder, Convert.ToHexString(SHA256.HashData(bytes)) + ".ico");
+        if (!File.Exists(iconPath))
+        {
+            string draft = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.WriteAllBytes(draft, bytes);
+                File.Move(draft, iconPath, overwrite: true);
+            }
+            finally { File.Delete(draft); }
+        }
+        return iconPath + ",0";
+    }
+
+    /// <summary>Sets the relaunch command, name and app id so the window joins the CydLan taskbar group.</summary>
+    internal static bool SetIdentity(IPropertyStore store, string executable, bool preview)
+    {
+        var lab = (System.Windows.Application.Current as App)?.LabAddress;
+        string suffix = preview ? ".Preview" : lab is null ? "" : ".Lab";
+        string arguments = preview ? " --preview" : lab is null ? "" : $" --lab {lab}";
+        Set(store, RelaunchCommand, $"\"{executable}\"{arguments}");
+        Set(store, RelaunchDisplayName, "CydLan");
+        // Explorer reads the relaunch properties when the window joins its taskbar group.
+        return Set(store, Id, "CydLan.Desktop" + suffix);
+    }
+
+    internal static void Clear(IPropertyStore store)
+    {
+        Set(store, Id, null);
+        Set(store, RelaunchIcon, null);
+        Set(store, RelaunchCommand, null);
+        Set(store, RelaunchDisplayName, null);
+        Marshal.ReleaseComObject(store);
+    }
+
+    /// <summary>Gives a top-level window the current logo on its taskbar button until it closes.</summary>
+    internal static void Brand(Window window)
+    {
+        IPropertyStore? store = null;
+        window.SourceInitialized += (_, _) =>
+        {
+            if (Environment.ProcessPath is not { } executable) return;
+            try
+            {
+                store = Open(new WindowInteropHelper(window).Handle);
+                if (store is null) return;
+                Set(store, RelaunchIcon, CurrentIconResource(executable));
+                SetIdentity(store, executable, preview: false);
+            }
+            catch (IOException) { } // The window still shows its own icon if the shell icon cannot be cached.
+            catch (UnauthorizedAccessException) { }
+            catch (COMException) { }
+        };
+        window.Closing += (_, args) =>
+        {
+            if (args.Cancel || store is null) return;
+            Clear(store);
+            store = null;
+        };
     }
 
     internal static bool Set(IPropertyStore store, PropertyKey key, string? value)

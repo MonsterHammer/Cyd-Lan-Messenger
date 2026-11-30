@@ -831,7 +831,7 @@ public static class ThemeManager
             app.Resources["BrandMark"] = LogoCatalog.Build(style, customColor ? logo : LogoStroke(isDark), customDot ? dot : LogoDot(isDark), dotEffect);
         app.Resources["LogoEffect"] = LogoEffects.Normalize(overrides.LogoEffect);
 
-        // The window, taskbar and tray icon sit on a dark tile, so they use the on-dark defaults.
+        // The window, taskbar and tray icon use the on-dark defaults, matching the Windows taskbar.
         bool customIcon = customColor || customDot || style != LogoCatalog.Classic;
         var iconStroke = customColor ? logo : LogoStroke(true);
         var iconDot = customDot ? dot : LogoDot(true);

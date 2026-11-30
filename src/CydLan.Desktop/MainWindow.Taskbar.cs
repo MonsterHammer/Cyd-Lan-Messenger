@@ -1,7 +1,6 @@
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Interop;
 
@@ -100,11 +99,7 @@ public partial class MainWindow
         Closing += (_, args) =>
         {
             if (args.Cancel || taskbarProperties is not { } properties) return;
-            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.Id, null);
-            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchIcon, null);
-            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchCommand, null);
-            TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchDisplayName, null);
-            Marshal.ReleaseComObject(properties);
+            TaskbarWindowProperties.Clear(properties);
             taskbarProperties = null;
         };
         Closed += (_, _) =>
@@ -125,42 +120,14 @@ public partial class MainWindow
         if (Environment.ProcessPath is not { } executable) return;
         try
         {
-            string resource = executable + ",0";
-            if (ThemeManager.CustomAppIcon is not null)
-            {
-                using var icon = App.MakeIcon(128);
-                using var data = new MemoryStream();
-                icon.Save(data);
-                byte[] bytes = data.ToArray();
-                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CydLan", "taskbar-icons");
-                Directory.CreateDirectory(folder);
-                string iconPath = Path.Combine(folder, Convert.ToHexString(SHA256.HashData(bytes)) + ".ico");
-                if (!File.Exists(iconPath))
-                {
-                    string draft = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
-                    try
-                    {
-                        File.WriteAllBytes(draft, bytes);
-                        File.Move(draft, iconPath, overwrite: true);
-                    }
-                    finally { File.Delete(draft); }
-                }
-                resource = iconPath + ",0";
-            }
-
+            string resource = TaskbarWindowProperties.CurrentIconResource(executable);
             if (shellIconResource == resource) return;
             taskbarProperties ??= TaskbarWindowProperties.Open(hwnd);
             if (taskbarProperties is not { } properties) return;
             if (!TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchIcon, resource)) return;
             if (shellIconResource is null)
             {
-                var lab = (System.Windows.Application.Current as App)?.LabAddress;
-                string suffix = model.Preview ? ".Preview" : lab is null ? "" : ".Lab";
-                string arguments = model.Preview ? " --preview" : lab is null ? "" : $" --lab {lab}";
-                TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchCommand, $"\"{executable}\"{arguments}");
-                TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchDisplayName, "CydLan");
-                // Explorer reads the relaunch properties when the window joins its taskbar group.
-                if (!TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.Id, "CydLan.Desktop" + suffix)) return;
+                if (!TaskbarWindowProperties.SetIdentity(properties, executable, model.Preview)) return;
             }
             else if (IsVisible && ShowInTaskbar)
             {

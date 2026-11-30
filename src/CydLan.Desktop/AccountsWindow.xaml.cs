@@ -22,6 +22,7 @@ public partial class AccountsWindow : Window
         this.onSignedIn = onSignedIn;
 
         SourceInitialized += (_, _) => PopupHost.RoundCorners(this);
+        TaskbarWindowProperties.Brand(this);
         PreviewKeyDown += Window_PreviewKeyDown;
         Loaded += (_, _) => RefreshAccounts();
     }
