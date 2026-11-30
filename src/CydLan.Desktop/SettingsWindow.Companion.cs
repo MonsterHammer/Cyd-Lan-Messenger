@@ -502,16 +502,6 @@ public partial class SettingsWindow
         CompanionOptionsScroller?.ScrollToTop();
     }
 
-    private void CompanionOptionsScroller_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (CompanionOptionsScroller is null) return;
-        double width = CompanionOptionsScroller.ViewportWidth;
-        if (width <= 0) width = CompanionOptionsScroller.ActualWidth - 18;
-        if (width <= 0) return;
-        int cols = Math.Clamp((int)Math.Floor((width + 5) / 80.0), 2, 6);
-        if (CompanionGridColumns != cols) CompanionGridColumns = cols;
-    }
-
     private void PetSlotRing_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized || closing || syncingSlotUi || sender is not FrameworkElement { Tag: string tag }) return;

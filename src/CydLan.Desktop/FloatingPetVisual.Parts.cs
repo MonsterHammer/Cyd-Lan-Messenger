@@ -14,6 +14,15 @@ public sealed partial class FloatingPetVisual
         DrawingContext dc, string pattern, double top, double bottom, double w, double h,
         Color surface, Color accent, Color accentSoft, Color detail, Color topFill, bool darkBody)
     {
+        if (PatternsArtwork.ContainsKey(pattern))
+        {
+            var fill = FrozenBrush(EffectPalette.Blend(surface, detail, .53));
+            var edge = FrozenPen(EffectPalette.Blend(surface, accent, .55), .85);
+            for (int row = 0; row < 4; row++)
+                for (int col = -2; col <= 2; col++)
+                    DrawPart(dc, PatternsArtwork, pattern, col * 12 + (row % 2) * 5, top + h * (row + .5) / 4, fill, edge);
+            return;
+        }
         if (DrawMorePattern(dc, pattern, top, bottom, w, h, surface, accent, detail, darkBody)) return;
         switch (pattern)
         {
@@ -92,6 +101,7 @@ public sealed partial class FloatingPetVisual
         Brush outer = FrozenBrush(EffectPalette.Blend(surface, accentSoft, .42));
         Brush inner = FrozenBrush(EffectPalette.Blend(detail, accent, .32));
         double perk = hovered || excited ? 1.8 : Math.Sin(breathPhase) * .7;
+        if (DrawPairedPart(dc, EarsArtwork, ears, 0, bodyTop + 2 - perk, bodyW * .29, outer, outline, FrozenPen(detail, 1.3))) return;
         if (DrawMoreEars(dc, ears, bodyTop, bodyW, surface, accent, accentSoft, detail, outline, breathPhase, hovered, excited)) return;
 
         switch (ears)
@@ -220,6 +230,11 @@ public sealed partial class FloatingPetVisual
         if (feet == FloatingPetStyle.None) return;
         double leftStep = isRoaming ? Math.Max(0, Math.Sin(stepPhase)) * 3.2 : 0;
         double rightStep = isRoaming ? Math.Max(0, -Math.Sin(stepPhase)) * 3.2 : 0;
+        if (DrawPart(dc, FeetArtwork, feet, -9, bodyBottom - leftStep, FrozenBrush(accent), outline, FrozenPen(detail, 1.1), -1))
+        {
+            DrawPart(dc, FeetArtwork, feet, 9, bodyBottom - rightStep, FrozenBrush(accent), outline, FrozenPen(detail, 1.1));
+            return;
+        }
 
         switch (feet)
         {
@@ -353,6 +368,7 @@ public sealed partial class FloatingPetVisual
         if (back == FloatingPetStyle.None) return;
         double flap = Math.Sin(breathPhase * (hopArc > 1 || isRoaming ? 4.4 : 2.1)) * (hopArc > 1 ? 15 : 8);
         double midY = bodyTop + bodyH * .54;
+        if (DrawPairedPart(dc, BacksArtwork, back, 0, midY, -bodyW * .34, FrozenBrush(accentSoft), outline, FrozenPen(detail, 1.2))) return;
         if (DrawMoreBack(dc, back, bodyBottom, bodyTop, bodyW, bodyH, accent, detail, outline, breathPhase, hopArc, isRoaming)) return;
 
         switch (back)
@@ -505,6 +521,7 @@ public sealed partial class FloatingPetVisual
     {
         if (DrawMoreOutfit(dc, outfit, bodyBottom, bodyW, bodyH, surface, accent, detail, ink, outline, facing)) return;
         double neckY = bodyBottom - bodyH * .23;
+        if (DrawPart(dc, OutfitsArtwork, outfit, 0, neckY - 1, FrozenBrush(accent), outline, FrozenPen(detail, 1.2), bodyW / 52, bodyH / 62)) return;
         switch (outfit)
         {
             case "bowtie":
@@ -582,6 +599,7 @@ public sealed partial class FloatingPetVisual
         Color c = EffectPalette.Blend(accent, Color.FromRgb(0xF4, 0x72, 0xB6), .55);
         Brush b = FrozenBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
         double lx = lookX - eyeSep - 3.6, rx = lookX + eyeSep + 3.6, cy = eyeY + 4.8;
+        if (DrawPairedPart(dc, CheeksArtwork, cheeks, lookX, cy, eyeSep + 3.6, b, FrozenPen(detail, .9))) return;
 
         switch (cheeks)
         {
@@ -700,6 +718,8 @@ public sealed partial class FloatingPetVisual
         }
 
         double openY = Math.Max(.2, 1.0 - blinkProgress);
+        if (DrawPairedPart(dc, EyesArtwork, eyes, lookX, eyeY, eyeSep, inkBrush, FrozenPen(featureInk, 1.0),
+            FrozenPen(EffectPalette.Blend(accent, Colors.White, .42), .95), openY)) return;
         Brush shine = FrozenBrush(Color.FromArgb(230, 255, 255, 255));
 
         foreach (int side in new[] { -1, 1 })
@@ -774,6 +794,7 @@ public sealed partial class FloatingPetVisual
 
     private static void DrawBrows(DrawingContext dc, string brows, double lookX, double browY, double eyeSep, Color featureInk)
     {
+        if (DrawPairedPart(dc, BrowsArtwork, brows, lookX, browY, eyeSep, FrozenBrush(featureInk), FrozenPen(featureInk, 1.15))) return;
         Pen p = FrozenPen(featureInk, brows == "thick" ? 2.5 : 1.5);
         double lx = lookX - eyeSep, rx = lookX + eyeSep;
         switch (brows)
@@ -853,6 +874,8 @@ public sealed partial class FloatingPetVisual
             return;
         }
         bool openHappy = hovered || excited;
+        if (DrawPart(dc, MouthsArtwork, mouth, cx, cy, FrozenBrush(detail), pen, FrozenPen(ink, .9),
+            scaleY: openHappy ? 1.25 : 1)) return;
 
         switch (mouth)
         {
@@ -943,6 +966,12 @@ public sealed partial class FloatingPetVisual
         Color accent, Color detail, Color featureInk, double facing)
     {
         double lx = lookX - eyeSep, rx = lookX + eyeSep;
+        var studioFrame = FrozenPen(accent, 1.45);
+        if (DrawPairedPart(dc, GlassesArtwork, glasses, lookX, eyeY, eyeSep, null, studioFrame, FrozenPen(detail, 1.2)))
+        {
+            dc.DrawLine(studioFrame, new Point(lx + 5, eyeY), new Point(rx - 5, eyeY));
+            return;
+        }
         switch (glasses)
         {
             case "round":
@@ -1102,6 +1131,7 @@ public sealed partial class FloatingPetVisual
     {
         if (hat == FloatingPetStyle.None) return;
         string effectiveHat = hat == FloatingPetStyle.Auto ? "antenna" : hat;
+        if (DrawPart(dc, HatsArtwork, effectiveHat, 0, bodyTop + 2, FrozenBrush(accent), outline, FrozenPen(detail, 1.25))) return;
         if (DrawMoreHeadwear(dc, effectiveHat, bodyTop, bodyW, accent, accentSoft, surface, detail, outline, breathPhase, facing)) return;
 
         switch (effectiveHat)
@@ -1247,6 +1277,18 @@ public sealed partial class FloatingPetVisual
 
     private static void DrawAura(DrawingContext dc, string aura, double cy, double bodyW, Color accent, Color detail, double breathPhase)
     {
+        if (AurasArtwork.ContainsKey(aura))
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                double angle = i * Math.Tau / 8 + breathPhase * .28;
+                double x = Math.Cos(angle) * (bodyW * .62 + 9);
+                double y = cy + Math.Sin(angle) * 33;
+                DrawPart(dc, AurasArtwork, aura, x, y, FrozenBrush(i % 2 == 0 ? accent : detail),
+                    FrozenPen(i % 2 == 0 ? detail : accent, .9));
+            }
+            return;
+        }
         if (DrawMoreAura(dc, aura, cy, bodyW, accent, detail, breathPhase)) return;
         switch (aura)
         {
@@ -1317,7 +1359,10 @@ public sealed partial class FloatingPetVisual
         bool isExcited, bool sleepy, bool isDancing = false)
     {
         double floatOrb = Math.Sin(breathPhase * 2.0) * 3.0;
-        switch (DrawMoreProp(dc, prop, bodyTop, bodyBottom, bodyW, accent, detail, ink, breathPhase, facing) ? "" : prop)
+        bool customProp = DrawPart(dc, PropsArtwork, prop, facing * (bodyW * .48 + 7), bodyBottom - 15 + floatOrb,
+            FrozenBrush(accent), FrozenPen(ink, 1.3), FrozenPen(detail, 1.1))
+            || DrawMoreProp(dc, prop, bodyTop, bodyBottom, bodyW, accent, detail, ink, breathPhase, facing);
+        switch (customProp ? "" : prop)
         {
             case "sparkles":
                 DrawStarShape(dc, -bodyW * .5 - 8, bodyTop + 8 + floatOrb, 3.4, FrozenBrush(detail), null);

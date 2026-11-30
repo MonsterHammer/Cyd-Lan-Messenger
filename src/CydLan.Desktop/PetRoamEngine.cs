@@ -37,6 +37,16 @@ internal static class PetRoamEngine
             "floaty" => .86,
             "calm" => .72,
             "sleepy" => .58,
+            "tiptoe" => .74,
+            "stroll" => .91,
+            "waggle" => 1.09,
+            "pogo" => 1.21,
+            "shuffle" => .83,
+            "sway" => .68,
+            "drift" => .79,
+            "jitter" => 1.57,
+            "march" => 1.15,
+            "glide" => 1.28,
             _ => 1.0
         };
         double paceFactor = roamSpeed switch

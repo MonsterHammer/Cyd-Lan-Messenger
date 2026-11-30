@@ -66,6 +66,7 @@ public sealed partial class FloatingPetVisual
 
         double gx = gSide * (bodyW * .5 + (gesture == "salute" ? 5.5 : 8.5));
         double gy = gesture == "salute" ? bodyTop + 12 + bob * .4 : bodyBottom - 13 + bob;
+        if (DrawPart(dc, GesturesArtwork, gesture, gx, gy, glove, outline, FrozenPen(accent, 1.2), gSide)) return;
 
         dc.PushTransform(new TranslateTransform(gx, gy));
         dc.PushTransform(new ScaleTransform(gSide, 1));

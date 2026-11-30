@@ -19,20 +19,10 @@ public partial class SettingsWindow : Window
         nameof(StudioPreviewStyle), typeof(PetAppearance), typeof(SettingsWindow),
         new FrameworkPropertyMetadata(PetAppearance.Default));
 
-    public static readonly DependencyProperty CompanionGridColumnsProperty = DependencyProperty.Register(
-        nameof(CompanionGridColumns), typeof(int), typeof(SettingsWindow),
-        new FrameworkPropertyMetadata(4));
-
     public PetAppearance StudioPreviewStyle
     {
         get => (PetAppearance?)GetValue(StudioPreviewStyleProperty) ?? PetAppearance.Default;
         set => SetValue(StudioPreviewStyleProperty, value ?? PetAppearance.Default);
-    }
-
-    public int CompanionGridColumns
-    {
-        get => Math.Max(2, (int)GetValue(CompanionGridColumnsProperty));
-        set => SetValue(CompanionGridColumnsProperty, Math.Max(2, value));
     }
 
     private sealed record ColorChannel(

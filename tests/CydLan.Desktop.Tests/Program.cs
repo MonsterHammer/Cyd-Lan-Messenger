@@ -36,6 +36,7 @@ internal static partial class Program
                 else if (args.Contains("--custom-only")) await RunLookAndBrandVerificationAsync();
                 else if (args.Contains("--effects-pack-only")) await RunEffectsPackVerificationAsync();
                 else if (args.Contains("--pet-game-only")) await RunPetGameVerificationAsync();
+                else if (args.Contains("--pet-content-only")) TestExpandedPetContent();
                 else if (args.Contains("--pet-parts-only")) await RunPetPartsVerificationAsync();
                 else if (args.Contains("--pet-features-only")) await RunPetFeaturesVerificationAsync();
                 else if (args.Contains("--battle-fit-only")) await RunBattleFitVerificationAsync();
@@ -2750,8 +2751,10 @@ internal static partial class Program
             $"Compact Companion ring must not clip on 815x500 (hatTop={hatTop:0.0}, vibeBottom={vibeBottom:0.0}/{ringGrid.ActualHeight:0.0}, backRight={backRight:0.0}/{ringGrid.ActualWidth:0.0}).");
         Check(Math.Abs(themesY - customizeY) <= 2.0,
             $"Appearance tabs must stay on a single row at 815px width (themesY={themesY:0.0}, customizeY={customizeY:0.0}).");
-        Check(optionsScroller.ActualHeight >= 220 && optionsScroller.ViewportWidth >= 240 && studioSettings.CompanionGridColumns >= 3,
-            $"Compact right options tray must show >=3 edge-to-edge columns in a scrollable box (cols={studioSettings.CompanionGridColumns}, viewport={optionsScroller.ViewportWidth:0}x{optionsScroller.ActualHeight:0}).");
+        var mouthOptions = (System.Windows.Controls.ListBox)studioSettings.FindName("PetMouthBox");
+        Check(optionsScroller.ActualHeight >= 220 && optionsScroller.ViewportWidth >= 240 &&
+            mouthOptions.ItemsPanel.LoadContent() is System.Windows.Controls.Primitives.UniformGrid { Columns: 3 },
+            $"Compact right options tray must show three columns in a scrollable box (viewport={optionsScroller.ViewportWidth:0}x{optionsScroller.ActualHeight:0}).");
         Capture(studioSettings, Path.Combine(artifacts, "companion-studio-compact.png"));
 
         ClickContentButton(studioSettings, "Cancel");

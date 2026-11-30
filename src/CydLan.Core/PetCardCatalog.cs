@@ -246,5 +246,53 @@ public static partial class PetCards
         new("holyspear", "Sky Lance", 1, "attack", "light", Damage: 6, Heal: 2, Rarity: Common, Art: "priest:20", Target: TargetFastest),
         new("lotusmend", "Lotus Mend", 2, "heal", "light", Heal: 8, Regen: 3, Cleanse: true, Rarity: Rare, Art: "monk:43", Target: TargetAllyLowest),
         new("seraphwing", "Seraph Hymn", 2, "heal", "light", Heal: 7, Block: 7, Rarity: Rare, Art: "monk:25", Target: TargetAllAllies),
+
+        new("mapcase", "Map Case", 0, "skill", Draw: 1, Block: 1, Rarity: Common, Art: "buff:10"),
+        new("sidestep", "Sidestep", 1, "counter", Parry: 5, Draw: 1, Rarity: Common, Art: "thief:3"),
+        new("fieldkit", "Field Kit", 1, "heal", Heal: 5, Cleanse: true, Target: TargetAllyLowest, Rarity: Rare, Art: "buff:28"),
+        new("turnabout", "Turnabout", 2, "attack", Damage: 7, Block: 6, Punish: 5, Rarity: Epic, Art: "sword:36"),
+        new("relaycall", "Relay Call", 3, "skill", Draw: 2, NextEnergy: 1, Block: 5, Target: TargetAllAllies, Rarity: Legendary, Art: "barbarian:41"),
+
+        new("ashtrail", "Ash Trail", 1, "attack", "blaze", Damage: 4, Burn: 2, Slow: 1, Target: TargetBack, Rarity: Common, Art: "fiend:40"),
+        new("coalguard", "Coal Guard", 1, "defend", "blaze", Block: 6, OnHit: "burn:2", Rarity: Common, Art: "fiend:34"),
+        new("kilnstoke", "Kiln Stoke", 2, "skill", "blaze", Burn: 5, Rage: 2, Rarity: Rare, Art: "fiend:20"),
+        new("bellows", "Bellows", 2, "counter", "blaze", Interrupt: true, Burn: 4, Draw: 1, Rarity: Epic, Art: "smith:40"),
+        new("crownofash", "Crown of Ash", 4, "attack", "blaze", Damage: 18, Burn: 7, Punish: 4, Target: TargetAll, Rarity: Legendary, Art: "demon:26"),
+
+        new("breakwater", "Breakwater", 1, "defend", "tide", Block: 7, Regen: 1, Rarity: Common, Art: "pirate:8"),
+        new("rainchime", "Rain Chime", 1, "heal", "tide", Heal: 3, Regen: 2, Target: TargetAllyLowest, Rarity: Common, Art: "wind:32"),
+        new("oarstrike", "Oar Strike", 2, "attack", "tide", Damage: 8, Weak: 2, Target: TargetFastest, Rarity: Rare, Art: "pirate:20"),
+        new("seaglass", "Sea Glass", 2, "counter", "tide", Parry: 10, Heal: 4, Cleanse: true, Rarity: Epic, Art: "pirate:35"),
+        new("moonpull", "Moon Pull", 3, "skill", "tide", Weak: 3, Slow: 2, Draw: 2, Target: TargetAll, Rarity: Legendary, Art: "wind:22"),
+
+        new("seedpod", "Seed Pod", 1, "heal", "leaf", Heal: 4, Regen: 2, Rarity: Common, Art: "druid:20"),
+        new("burrseed", "Burr Seed", 1, "attack", "leaf", Damage: 4, Poison: 2, Target: TargetFastest, Rarity: Common, Art: "druid:47"),
+        new("canopy", "Canopy", 2, "defend", "leaf", Block: 8, Regen: 2, Target: TargetAllAllies, Rarity: Rare, Art: "fairy:26"),
+        new("bramblecoil", "Bramble Coil", 2, "counter", "leaf", Parry: 9, Poison: 4, Rarity: Epic, Art: "druid:0"),
+        new("ancientgrove", "Ancient Grove", 4, "heal", "leaf", Heal: 12, Regen: 3, Block: 6, Target: TargetAllAllies, Rarity: Legendary, Art: "earth:37"),
+
+        new("sparkplug", "Spark Plug", 0, "skill", "volt", NextEnergy: 1, Block: 1, Rarity: Common, Art: "smith:25"),
+        new("staticstep", "Static Step", 1, "attack", "volt", Damage: 4, Combo: 3, Target: TargetFastest, Rarity: Common, Art: "wind:36"),
+        new("powercell", "Power Cell", 1, "skill", "volt", NextEnergy: 1, Draw: 2, Rarity: Rare, Art: "smith:13"),
+        new("chainpulse", "Chain Pulse", 3, "attack", "volt", Damage: 4, Hits: 3, Slow: 1, Target: TargetAll, Rarity: Epic, Art: "wind:16"),
+        new("thunderrelay", "Thunder Relay", 3, "attack", "volt", Damage: 6, Hits: 3, Draw: 1, StealEnergy: 1, Target: TargetBack, Rarity: Legendary, Art: "wind:7"),
+
+        new("snowdrift", "Snowdrift", 1, "defend", "frost", Block: 5, Slow: 1, Target: TargetFastest, Rarity: Common, Art: "debuff:32"),
+        new("rimechip", "Rime Chip", 1, "attack", "frost", Damage: 4, Block: 3, Pierce: true, Rarity: Common, Art: "spear:33"),
+        new("whiteout", "Whiteout", 2, "skill", "frost", Weak: 2, Slow: 1, Target: TargetAll, Rarity: Rare, Art: "debuff:25"),
+        new("icebridge", "Ice Bridge", 2, "defend", "frost", Block: 10, NextEnergy: 1, Target: TargetAllAllies, Rarity: Epic, Art: "earth:14"),
+        new("polarvortex", "Polar Vortex", 4, "attack", "frost", Damage: 15, Hits: 2, Slow: 2, Target: TargetAll, Rarity: Legendary, Art: "debuff:23"),
+
+        new("mothdust", "Moth Dust", 1, "skill", "shadow", Poison: 2, Weak: 1, Rarity: Common, Art: "necro:24"),
+        new("quietknife", "Quiet Knife", 1, "attack", "shadow", Damage: 4, Feint: true, Target: TargetBack, Rarity: Common, Art: "thief:21"),
+        new("hollowguard", "Hollow Guard", 2, "defend", "shadow", Block: 11, OnHit: "poison:3", Rarity: Rare, Art: "warlock:40"),
+        new("midnightbell", "Midnight Bell", 2, "counter", "shadow", Interrupt: true, Fear: 2, Target: TargetFastest, Rarity: Epic, Art: "undead:19"),
+        new("umbra", "Umbra", 4, "attack", "shadow", Damage: 20, Lifesteal: 50, Fear: 2, Target: TargetLowest, Rarity: Legendary, Art: "necro:7"),
+
+        new("daybreak", "Daybreak", 1, "attack", "light", Damage: 4, Heal: 3, Rarity: Common, Art: "priest:19"),
+        new("candleward", "Candle Ward", 1, "defend", "light", Block: 5, Cleanse: true, Rarity: Common, Art: "priest:37"),
+        new("prismguard", "Prism Guard", 2, "counter", "light", Parry: 8, Heal: 4, Rarity: Rare, Art: "paladin:34"),
+        new("beacon", "Beacon", 2, "heal", "light", Heal: 8, NextEnergy: 1, Target: TargetAllyLowest, Rarity: Epic, Art: "priest:40"),
+        new("solstice", "Solstice", 4, "heal", "light", Heal: 15, Regen: 3, Cleanse: true, Target: TargetAllAllies, Rarity: Legendary, Art: "monk:6"),
     ];
 }

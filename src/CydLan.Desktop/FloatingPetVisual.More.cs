@@ -1355,6 +1355,11 @@ public sealed partial class FloatingPetVisual
         double bx = side * (bodyW * .42), by = bodyBottom - bodyH * .24;
         double wag = Math.Sin(breathPhase * 2.4) * 5.0;
         dc.PushTransform(new RotateTransform(side * wag, bx, by));
+        if (DrawPart(dc, TailsArtwork, tail, bx, by, FrozenBrush(accent), outline, FrozenPen(detail, 1.1), side))
+        {
+            dc.Pop();
+            return;
+        }
         switch (tail)
         {
             case "cat":
@@ -1536,6 +1541,7 @@ public sealed partial class FloatingPetVisual
 
     private static void DrawForeheadMark(DrawingContext dc, string mark, double cx, double cy, Color accent, Color detail, Color ink, double breathPhase)
     {
+        if (DrawPart(dc, MarksArtwork, mark, cx, cy, FrozenBrush(accent), FrozenPen(detail, 1.0))) return;
         switch (mark)
         {
             case "gem":

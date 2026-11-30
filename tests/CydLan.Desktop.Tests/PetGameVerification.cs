@@ -10,6 +10,67 @@ using CydLan.Desktop;
 
 internal static partial class Program
 {
+    private static void TestExpandedPetContent()
+    {
+        (string Slot, IReadOnlyList<StyleOption> Options, Func<PetAppearance, string, PetAppearance> Change)[] parts =
+        [
+            ("body", FloatingPetStyle.Bodies, (p, v) => p with { Body = v }),
+            ("ears", FloatingPetStyle.Ears, (p, v) => p with { Ears = v }),
+            ("eyes", FloatingPetStyle.Eyes, (p, v) => p with { Eyes = v }),
+            ("brows", FloatingPetStyle.Brows, (p, v) => p with { Brows = v }),
+            ("mark", FloatingPetStyle.Marks, (p, v) => p with { Mark = v }),
+            ("mouth", FloatingPetStyle.Mouths, (p, v) => p with { Mouth = v }),
+            ("cheeks", FloatingPetStyle.Cheeks, (p, v) => p with { Cheeks = v }),
+            ("glasses", FloatingPetStyle.Glasses, (p, v) => p with { Glasses = v }),
+            ("hat", FloatingPetStyle.Hats, (p, v) => p with { Hat = v }),
+            ("outfit", FloatingPetStyle.Outfits, (p, v) => p with { Outfit = v }),
+            ("back", FloatingPetStyle.Backs, (p, v) => p with { Back = v }),
+            ("tail", FloatingPetStyle.Tails, (p, v) => p with { Tail = v }),
+            ("prop", FloatingPetStyle.Props, (p, v) => p with { Prop = v }),
+            ("gesture", FloatingPetStyle.Gestures, (p, v) => p with { Gesture = v }),
+            ("aura", FloatingPetStyle.Auras, (p, v) => p with { Aura = v }),
+            ("feet", FloatingPetStyle.Feet, (p, v) => p with { Feet = v }),
+            ("pattern", FloatingPetStyle.Patterns, (p, v) => p with { Pattern = v }),
+            ("outline", FloatingPetStyle.Outlines, (p, v) => p with { Outline = v }),
+            ("vibe", FloatingPetStyle.Vibes, (p, v) => p with { Vibe = v }),
+        ];
+
+        var baseline = PetAppearance.Default with { Ears = "none", Hat = "none", Outfit = "none" };
+        foreach (var (slot, options, change) in parts)
+        {
+            Check(options.Select(o => o.Value).Distinct().Count() == options.Count, $"Unique {slot} options.");
+            var original = RenderPart(baseline, slot);
+            var rendered = new HashSet<string> { original };
+            foreach (var option in options.Where(o => o.Value != "none").TakeLast(10))
+            {
+                var look = change(baseline, option.Value);
+                Check(PetAppearance.FromWireCode(look.ToWireCode()) == look, $"{slot} {option.Value} survives sharing.");
+                Check(rendered.Add(RenderPart(look, slot)), $"{slot} {option.Value} draws distinct artwork or motion.");
+            }
+            Check(rendered.Count == 11, $"Ten additional {slot} options render.");
+        }
+        foreach (var preset in FloatingPetStyle.Presets.TakeLast(10))
+            Check(PetAppearance.FromWireCode(preset.Appearance.ToWireCode()) == preset.Appearance, $"{preset.Name} preset survives sharing.");
+        foreach (var card in PetCards.Cards.TakeLast(40))
+            Check(CardArt.For(card) is BitmapSource, $"{card.Name} has loadable artwork.");
+
+        Console.WriteLine("PASS  New companion options render and round-trip, and all 40 new card icons load");
+
+        static string RenderPart(PetAppearance look, string slot)
+        {
+            const int size = 144;
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+                FloatingPetVisual.RenderThumbnail(dc, size, size, look, slot,
+                    Colors.CornflowerBlue, Colors.AliceBlue, Colors.Snow, Colors.SlateGray, Colors.Black);
+            var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var pixels = new byte[size * size * 4];
+            bitmap.CopyPixels(pixels, size * 4, 0);
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels));
+        }
+    }
+
     /// <summary>Pet designs, expressions and actions, free roaming, and the arena mini-game (see --pet-game-only).</summary>
     private static async Task RunPetGameVerificationAsync()
     {

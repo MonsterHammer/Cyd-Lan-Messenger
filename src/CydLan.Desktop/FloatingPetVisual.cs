@@ -254,6 +254,7 @@ public sealed partial class FloatingPetVisual : FrameworkElement
             : isOnline ? onlineCol
             : EffectPalette.Blend(line, themeInk, .25);
 
+        var studioMotion = GetStudioMotion(style.Vibe);
         double cadence = style.Vibe switch
         {
             "hyper" => 1.85,
@@ -261,7 +262,7 @@ public sealed partial class FloatingPetVisual : FrameworkElement
             "floaty" => .68,
             "calm" => .72,
             "sleepy" => .58,
-            _ => 1.0
+            _ => studioMotion.Cadence
         };
         double breath = sleepyMood
             ? Math.Sin(breathPhase * .6) * 1.8
@@ -275,7 +276,8 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         double idleBob = isRoaming || isDancing || hopArc > 0 || style.Feet == "hover" || style.Vibe == "floaty" || style.Body is "ghost" or "phantom" ? 0
             : sleepyMood ? (Math.Sin(breathPhase * .6) + 1) * .8
             : (Math.Sin(breathPhase * cadence * .5) + 1) * .9;
-        double totalLift = hopArc + Math.Max(walkHop, danceHop) + hoverBob + idleBob + poseLift;
+        double studioLift = (1 + Math.Sin(breathPhase * studioMotion.Cadence)) * studioMotion.Lift;
+        double totalLift = hopArc + Math.Max(walkHop, danceHop) + hoverBob + idleBob + poseLift + studioLift;
         double tiltDeg = isRoaming
             ? Math.Sin(stepPhase) * 4.5
             : isDancing ? Math.Sin(breathPhase * 3.1) * 4.8
@@ -284,7 +286,7 @@ public sealed partial class FloatingPetVisual : FrameworkElement
             : sleepyMood ? Math.Sin(breathPhase * .3) * 2.4
             : Math.Sin(breathPhase * .55 * cadence) * (style.Vibe is "zoomies" or "hyper" ? 3.4 : 2.2);
 
-        tiltDeg += moodTilt;
+        tiltDeg += moodTilt + Math.Sin(breathPhase * studioMotion.Cadence) * studioMotion.Tilt;
         bool showHappy = isExcited || moodHappy;
 
         double baseFit = Math.Min(w / 144.0, h / 130.0);
@@ -325,7 +327,7 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         double outlineWidth = style.Outline switch { "dark" or "sticker" => 2.1, "soft" => 1.1, "gold" or "pastel" => 1.85, "neon" or "rainbow" => 2.0, _ => 1.5 };
         Pen outlinePen = style.Outline == FloatingPetStyle.None
             ? FrozenPen(Colors.Transparent, 0)
-            : style.Outline == "rainbow" ? RainbowOutlinePen : FrozenPen(outlineColor, outlineWidth);
+            : style.Outline == "rainbow" ? RainbowOutlinePen : NewOutline(style.Outline) ?? FrozenPen(outlineColor, outlineWidth);
         Pen? bodyBorderPen = style.Outline == FloatingPetStyle.None ? null : outlinePen;
 
         dc.PushTransform(new RotateTransform(tiltDeg, 0, bodyBottom));
@@ -410,6 +412,7 @@ public sealed partial class FloatingPetVisual : FrameworkElement
     private static (Geometry Geo, double Width, double Height, double Top, double FaceY) BuildBodyMetrics(
         string body, double bodyBottom, double breath)
     {
+        if (BuildNewBody(body, bodyBottom, breath) is { } studioBody) return studioBody;
         if (MoreBody(body, bodyBottom, breath) is { } more) return more;
         switch (body)
         {

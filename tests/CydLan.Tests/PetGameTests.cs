@@ -138,15 +138,16 @@ internal static class PetGameTests
 
     private static void CardGame()
     {
-        // The catalog: unique ids, art for every card, 28 per element (220 total), all four rarities in each element.
+        // The catalog has unique IDs and icons, with all four rarities in each element.
         Check(PetCards.Cards.Select(c => c.Id).Distinct().Count() == PetCards.Cards.Count, "Card ids are unique.");
-        Check(PetCards.Cards.Count == 220, "Catalog has 220 cards.");
+        Check(PetCards.Cards.Count == 260 && PetCards.Cards.Count(c => c.Element.Length == 0) == 29,
+            "Catalog has 260 cards, including 29 neutral cards.");
         Check(PetCards.Cards.All(c => c.ArtCell.Index is >= 0 and < 48 && c.ArtCell.Sheet.Length > 0), "Every card has an icon.");
         Check(PetCards.Cards.Select(c => c.Art).Distinct().Count() == PetCards.Cards.Count, "No two cards share an icon.");
         foreach (var e in PetGame.Wheel)
         {
             var mine = PetCards.Cards.Where(c => c.Element == e).ToList();
-            Check(mine.Count == 28 && PetCards.CardRarities.All(r => mine.Any(c => c.Rarity == r)), $"{e} has 28 cards across every rarity.");
+            Check(mine.Count == 33 && PetCards.CardRarities.All(r => mine.Any(c => c.Rarity == r)), $"{e} has 33 cards across every rarity.");
             Check(mine.Any(c => c.Parry > 0) && mine.Any(c => c.Interrupt) && mine.Any(c => c.Stun || c.Feint || c.Punish > 0), $"{e} has parry, interrupt and counter-attack cards.");
         }
         Check(PetCards.CardOf("hoodup").Id == "strike" && PetCards.CardOf("thornhide").Text == "Block 10 · Thorns 8", "Unknown ids fall back; text is built from numbers.");
