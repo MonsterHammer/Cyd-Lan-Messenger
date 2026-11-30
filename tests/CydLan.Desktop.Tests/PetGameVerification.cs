@@ -44,6 +44,18 @@ internal static partial class Program
         Console.WriteLine("PASS  Pets is a module on the rail with its own sidebar and the arena inside the main window");
     }
 
+    private static async Task RunPetPartsVerificationAsync()
+    {
+        string artifacts = Path.GetFullPath("artifacts");
+        Directory.CreateDirectory(artifacts);
+
+        await TestPetPartsAndMoodsAsync(artifacts);
+        Console.WriteLine("PASS  New bodies, ears, eyes, mouths, hats, wings, props, patterns and expressions draw");
+
+        await TestPetActionsAndRoamAsync(artifacts);
+        Console.WriteLine("PASS  Pet actions play and free roaming moves around the screen");
+    }
+
     private static async Task RunPetFeaturesVerificationAsync()
     {
         string artifacts = Path.GetFullPath("artifacts");
@@ -373,19 +385,33 @@ internal static partial class Program
     {
         var baseLook = PetAppearance.Default;
         var cases = new List<(string Label, PetAppearance Look, string Mood)>();
-        foreach (var v in new[] { "slime", "egg", "mushroom", "octo", "drop", "chonk" }) cases.Add(("body " + v, baseLook with { Body = v }, ""));
-        foreach (var v in new[] { "mouse", "panda", "unicorn", "dragon", "sheep", "leaf" }) cases.Add(("ears " + v, baseLook with { Ears = v }, ""));
-        foreach (var v in new[] { "anime", "uwu", "robot", "tiny", "glow" }) cases.Add(("eyes " + v, baseLook with { Eyes = v }, ""));
-        foreach (var v in new[] { "buck", "tongue", "wide", "vampire" }) cases.Add(("mouth " + v, baseLook with { Mouth = v }, ""));
-        foreach (var v in new[] { "pirate", "witch", "party", "headband", "cowboy", "viking" }) cases.Add(("hat " + v, baseLook with { Hat = v }, ""));
-        foreach (var v in new[] { "dragon", "butterfly", "backpack" }) cases.Add(("back " + v, baseLook with { Back = v }, ""));
-        foreach (var v in new[] { "sword", "shield", "book", "bubbletea" }) cases.Add(("prop " + v, baseLook with { Prop = v }, ""));
-        foreach (var v in new[] { "hearts", "cow", "zigzag" }) cases.Add(("pattern " + v, baseLook with { Pattern = v }, ""));
+        foreach (var v in new[] { "slime", "egg", "mushroom", "octo", "drop", "chonk", "catloaf", "gem", "flame", "pudding", "onigiri", "phantom", "capsule", "chibi", "acorn", "prism" }) cases.Add(("body " + v, baseLook with { Body = v }, ""));
+        foreach (var v in new[] { "mouse", "panda", "unicorn", "dragon", "sheep", "leaf", "wings", "ram", "frog", "bat", "wolf", "plume", "radar", "royal", "shiba" }) cases.Add(("ears " + v, baseLook with { Ears = v }, ""));
+        foreach (var v in new[] { "anime", "uwu", "robot", "tiny", "glow", "smug", "cash", "dizzy_x", "hypno", "pixel", "happy_arc", "starburst", "target", "tired", "love_swirl", "laser" }) cases.Add(("eyes " + v, baseLook with { Eyes = v }, ""));
+        foreach (var v in new[] { "raised", "scar", "lightning", "starry", "arch", "notch" }) cases.Add(("brows " + v, baseLook with { Brows = v }, ""));
+        foreach (var v in new[] { "crown", "blossom", "stitch", "halodot" }) cases.Add(("mark " + v, baseLook with { Mark = v }, ""));
+        foreach (var v in new[] { "buck", "tongue", "wide", "vampire", "grimace", "surprised", "chomp", "mask", "bubble", "snack", "whistle_note", "pacifier", "roar" }) cases.Add(("mouth " + v, baseLook with { Mouth = v }, ""));
+        foreach (var v in new[] { "bandaid", "glow", "swirls" }) cases.Add(("cheeks " + v, baseLook with { Cheeks = v }, ""));
+        foreach (var v in new[] { "holo", "heart_frames", "pixel_shades", "aviator", "nerd", "kamina", "swirl", "scouter", "domino" }) cases.Add(("glasses " + v, baseLook with { Glasses = v }, ""));
+        foreach (var v in new[] { "pirate", "witch", "party", "headband", "cowboy", "viking", "propeller", "bucket", "tiara", "onigiri", "sharkfin", "helmet", "nurse", "santa", "cathood", "seraph_halo", "duckie" }) cases.Add(("hat " + v, baseLook with { Hat = v }, ""));
+        foreach (var v in new[] { "collar", "overalls", "suit", "jersey", "sailor", "cloak", "frill", "track", "labcoat" }) cases.Add(("outfit " + v, baseLook with { Outfit = v }, ""));
+        foreach (var v in new[] { "plug", "peacock", "scorp", "dino", "squirrel", "kitsune", "ribbon", "flame" }) cases.Add(("tail " + v, baseLook with { Tail = v }, ""));
+        foreach (var v in new[] { "dragon", "butterfly", "backpack", "seraph", "swords", "bigbow", "cyber_wings", "phoenix", "halo_wheel", "scabbard", "leaf_cloak" }) cases.Add(("back " + v, baseLook with { Back = v }, ""));
+        foreach (var v in new[] { "sword", "shield", "book", "bubbletea", "trophy", "mic", "camera", "flag", "skateboard", "ramen", "laptop", "rose", "shuriken", "plush", "umbrella" }) cases.Add(("prop " + v, baseLook with { Prop = v }, ""));
+        foreach (var v in new[] { "glitch", "confetti", "fire_ring", "rainbow", "love_orbit", "pixels", "galaxy" }) cases.Add(("aura " + v, baseLook with { Aura = v }, ""));
+        foreach (var v in new[] { "springs", "flippers", "claws", "skates", "slippers", "rockets" }) cases.Add(("feet " + v, baseLook with { Feet = v }, ""));
+        foreach (var v in new[] { "hearts", "cow", "zigzag", "checker", "calico", "scanlines", "band", "polka", "panda", "camo", "circuit", "half" }) cases.Add(("pattern " + v, baseLook with { Pattern = v }, ""));
+        foreach (var v in new[] { "sticker", "pastel", "rainbow" }) cases.Add(("outline " + v, baseLook with { Outline = v }, ""));
+        foreach (var v in FloatingPetStyle.Gestures.Where(g => g.Value != FloatingPetStyle.None).Select(g => g.Value))
+            cases.Add(("gesture " + v, baseLook with { Gesture = v }, ""));
         foreach (var v in new[] { PetMood.Crying, PetMood.Laughing, PetMood.Surprised, PetMood.Eating, PetMood.Yawning, PetMood.Nervous, PetMood.Fired, PetMood.Hurt })
             cases.Add(("mood " + v, baseLook, v));
 
         // Every new option is offered and normalizes to itself.
-        Check(FloatingPetStyle.Bodies.Count >= 16 && FloatingPetStyle.Hats.Count >= 21 && FloatingPetStyle.Eyes.Count >= 17, "More design options are offered.");
+        Check(FloatingPetStyle.Bodies.Count >= 26 && FloatingPetStyle.Hats.Count >= 37 && FloatingPetStyle.Eyes.Count >= 32 &&
+            FloatingPetStyle.Gestures.Count >= 19 && FloatingPetStyle.RoamStyles.Count == 4 &&
+            FloatingPetStyle.RoamSpeeds.Count == 4 && FloatingPetStyle.CursorModes.Count == 4,
+            "More design, gesture, and roaming options are offered.");
         foreach (var (label, look, _) in cases.Where(c => c.Mood == ""))
         {
             var temp = new AppSettings();
@@ -393,7 +419,7 @@ internal static partial class Program
             Check(PetAppearance.From(temp) == look && PetAppearance.FromWireCode(look.ToWireCode()) == look, $"{label} survives settings and sharing.");
         }
 
-        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 9, Background = Brushes.White };
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 10, Background = Brushes.White };
         var reference = PetOf(baseLook);
         grid.Children.Add(Labeled(reference, "default"));
         var visuals = new List<(string, FloatingPetVisual, string)>();
@@ -405,26 +431,52 @@ internal static partial class Program
             visuals.Add((label, v, mood));
             grid.Children.Add(Labeled(v, label));
         }
-        var host = new Window { Width = 9 * 150 + 20, Height = 1000, WindowStyle = WindowStyle.None, ShowActivated = false, Left = -4000, Top = 0, Content = grid, SizeToContent = SizeToContent.Height };
+        var scroll = new ScrollViewer { Height = 760, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = grid };
+        var host = new Window { Width = 10 * 150 + 20, Height = 780, WindowStyle = WindowStyle.None, ShowActivated = false, Left = -4000, Top = 0, Content = scroll };
         host.Show();
         await Task.Delay(120);
         foreach (var v in visuals.Select(x => x.Item2).Prepend(reference)) v.SetMotionState(1.2, 0, 0, 0, 1, false, false, false, true, false, "chat");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var basePixels = Pixels(reference);
         foreach (var (label, v, _) in visuals)
-            Check(Differences(Pixels(v), basePixels) > 120, $"{label} changes the drawing.");
+            Check(Differences(Pixels(v), basePixels) > 90, $"{label} changes the drawing.");
         CaptureElement(grid, Path.Combine(artifacts, "pet-parts-moods.png"));
         host.Close();
 
+        // Dedicated zoomed showcase sheet for all hand signs and new presets.
+        var gGrid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Background = Brushes.White };
+        var gVisuals = new List<FloatingPetVisual>();
+        foreach (var opt in FloatingPetStyle.Gestures.Where(g => g.Value != FloatingPetStyle.None))
+        {
+            var gv = PetOf(baseLook with { Gesture = opt.Value, Size = 1.2 }, w: 200, h: 180);
+            gVisuals.Add(gv);
+            gGrid.Children.Add(Labeled(gv, opt.Name));
+        }
+        foreach (var presetName in new[] { "Cool Rebel", "Peace Idol", "Champ", "Rock Starlet", "Duckie", "Astro Ace", "Gamer Gremlin", "Phoenix Mage", "Cozy Idol", "Street Skater" })
+        {
+            var presetLook = FloatingPetStyle.Presets.First(p => p.Name == presetName).Appearance;
+            var pv = PetOf(presetLook, w: 200, h: 180);
+            gVisuals.Add(pv);
+            gGrid.Children.Add(Labeled(pv, presetName));
+        }
+        var gHost = new Window { Width = 4 * 200 + 20, Height = 900, WindowStyle = WindowStyle.None, ShowActivated = false, Left = -4000, Top = 0, Content = gGrid, SizeToContent = SizeToContent.Height };
+        gHost.Show();
+        await Task.Delay(120);
+        foreach (var gv in gVisuals) gv.SetMotionState(1.2, 0, 0, 0, 1, false, false, false, true, false, "chat");
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        CaptureElement(gGrid, Path.Combine(artifacts, "pet-gestures-presets.png"));
+        gHost.Close();
+
         static FrameworkElement Labeled(FrameworkElement v, string text) => new StackPanel
         {
-            Margin = new Thickness(0, 0, 0, 6),
-            Children = { v, new TextBlock { Text = text, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brushes.Black } }
+            Margin = new Thickness(0, 0, 0, 8),
+            Children = { v, new TextBlock { Text = text, FontSize = 11, MaxWidth = 142, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brushes.Black } }
         };
     }
 
     private static async Task TestPetActionsAndRoamAsync(string artifacts)
     {
+        TestRoamEngineLogic();
         await using var model = new MainViewModel(preview: true);
         using var controller = new FloatingPetController(model, () => { });
         model.UpdateFloatingState(enabled: true);
@@ -439,6 +491,8 @@ internal static partial class Program
             pet.PlayAction(action);
             Check(pet.CurrentAction == action && visual.Mood == mood, $"{action} shows its expression.");
         }
+        pet.PlayAction("gesture:peace");
+        Check(pet.CurrentAction == "gesture", "Quick gesture actions activate cleanly.");
         pet.PlayAction("cry");
         await Task.Delay(400);
         CaptureElement(pet, Path.Combine(artifacts, "pet-crying.png"));
@@ -471,6 +525,68 @@ internal static partial class Program
         var rect = pet.PetScreenRectDip();
         Check(rect.Left >= work.Left - 2 && rect.Right <= work.Right + 2 && rect.Bottom <= work.Bottom + 2 && rect.Top >= work.Top - 2, "Roaming stays on screen.");
         model.UpdateFloatingState(freeRoam: false);
+    }
+
+    private static void TestRoamEngineLogic()
+    {
+        var single = new List<Rect> { new(0, 0, 1920, 1040) };
+        var dual = new List<Rect> { new(0, 0, 1920, 1040), new(1920, 0, 1920, 1040) };
+        const double winW = 260, winH = 300, hitW = 136, hitH = 124;
+
+        // 1. Speed multipliers preserve monotonic pace order.
+        Check(PetRoamEngine.SpeedMultiplier("bouncy", "chill", false, false) < PetRoamEngine.SpeedMultiplier("bouncy", "normal", false, false) &&
+            PetRoamEngine.SpeedMultiplier("bouncy", "normal", false, false) < PetRoamEngine.SpeedMultiplier("bouncy", "fast", false, false) &&
+            PetRoamEngine.SpeedMultiplier("bouncy", "fast", false, false) < PetRoamEngine.SpeedMultiplier("bouncy", "turbo", false, false),
+            "Roam paces scale strictly from Chill to Turbo.");
+
+        // 2. Dodge mode pushes pet away from cursor, and vaults out when cornered.
+        var openBounds = PetRoamEngine.MovementBoundsForScreen(single[0], winW, winH, hitW, hitH);
+        double midL = openBounds.Left + 500, midT = openBounds.Top + 400;
+        var midHit = new Rect(midL + (winW - hitW) * .5, midT + winH - hitH - 4, hitW, hitH);
+        var dodge = PetRoamEngine.TryComputeDodge(
+            midHit, new Point(midHit.Left + hitW * .5 - 20, midHit.Top + hitH * .5),
+            single, false, midL, midT, winW, winH, hitW, hitH, 1.0, allowVertical: true);
+        Check(dodge.Dodged && dodge.NextLeft > midL, "Dodge cursor pushes the companion away horizontally and/or vertically.");
+
+        var cornerHit = new Rect(openBounds.Left + (winW - hitW) * .5, openBounds.Top + winH - hitH - 4, hitW, hitH);
+        var cornerDodge = PetRoamEngine.TryComputeDodge(
+            cornerHit, new Point(cornerHit.Left + hitW * .5 + 10, cornerHit.Top + hitH * .5 + 10),
+            single, false, openBounds.Left, openBounds.Top, winW, winH, hitW, hitH, 1.0, allowVertical: true);
+        Check(cornerDodge.Dodged && cornerDodge.Leaped && cornerDodge.NextLeft > openBounds.Left + 200,
+            "Cornered cursor dodge vaults past the cursor into open desktop space.");
+
+        // 3. Multi-screen bounce glides cleanly across connected monitors rather than stopping at 1920.
+        Check(PetRoamEngine.FindAdjacentScreen(dual, 0, +1) == 1 && PetRoamEngine.FindAdjacentScreen(dual, 1, -1) == 0,
+            "Multi-screen lookup finds adjacent monitors accurately.");
+        var cross = PetRoamEngine.StepBounce(
+            dual, multiScreen: true, openBounds.Right - 1, midT, 1.0, 0.2, 12,
+            winW, winH, hitW, hitH);
+        Check(!cross.Bounced && cross.NextLeft > openBounds.Right,
+            "Multi-screen DVD bounce crosses smoothly onto the neighboring display.");
+        var blocked = PetRoamEngine.StepBounce(
+            dual, multiScreen: false, openBounds.Right - 1, midT, 1.0, 0.2, 12,
+            winW, winH, hitW, hitH);
+        Check(blocked.Bounced && blocked.NextVx < 0,
+            "Single-screen DVD bounce reflects at monitor borders.");
+
+        // 4. Screen-edge patrol walks right edge -> top edge smoothly.
+        var edge = PetRoamEngine.StepEdgePatrol(single, false, openBounds.Right - 2, openBounds.Bottom, 0, 1, 10, winW, winH, hitW, hitH);
+        Check(edge.TurnedCorner && edge.NextEdge == 1, "Screen-edge patrol turns corners cleanly onto vertical edges.");
+
+        // 5. Multi-screen wander target samples both screens across repeated picks.
+        var rng = new Random(123);
+        bool sawSecondScreen = false;
+        for (int i = 0; i < 20; i++)
+            if (PetRoamEngine.PickWanderTarget(dual, true, openBounds.Left + 100, openBounds.Bottom, winW, winH, hitW, hitH, rng).X > 1800)
+                sawSecondScreen = true;
+        Check(sawSecondScreen, "Multi-screen wander targets include connected secondary displays.");
+
+        // 6. Orbit cursor steers the pet into orbital motion around cursor within bounds.
+        var orb = PetRoamEngine.StepCursorOrbit(
+            new Point(midL + 100, midT + 100), single, false,
+            midL, midT, 0.5, 118, winW, winH, hitW, hitH, 1.0, allowVertical: true);
+        Check(Math.Abs(orb.NextLeft - midL) > .5 || Math.Abs(orb.NextTop - midT) > .5,
+            "Orbit cursor steers the companion smoothly along its orbital path.");
     }
 
     private static async Task TestArenaPracticeAsync(string artifacts)

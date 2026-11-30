@@ -43,12 +43,42 @@
             <MenuItem Header="Yawn" Tag="yawn" Click="PetAction_Click"/>
             <MenuItem Header="Fired up" Tag="fired" Click="PetAction_Click"/>
             <MenuItem Header="Nervous" Tag="nervous" Click="PetAction_Click"/>
+            <Separator/>
+            <MenuItem Header="Peace" Tag="gesture:peace" Click="PetAction_Click"/>
+            <MenuItem Header="Thumbs up" Tag="gesture:thumbsup" Click="PetAction_Click"/>
+            <MenuItem Header="Middle finger" Tag="gesture:middle" Click="PetAction_Click"/>
+            <MenuItem Header="Wave" Tag="gesture:wave" Click="PetAction_Click"/>
+            <MenuItem Header="Rock on" Tag="gesture:rock" Click="PetAction_Click"/>
+            <MenuItem Header="OK" Tag="gesture:ok" Click="PetAction_Click"/>
+            <MenuItem Header="Finger heart" Tag="gesture:heart" Click="PetAction_Click"/>
+            <MenuItem Header="Call me" Tag="gesture:callme" Click="PetAction_Click"/>
+            <MenuItem Header="Finger gun" Tag="gesture:snap" Click="PetAction_Click"/>
+            <MenuItem Header="Clap" Tag="gesture:clap" Click="PetAction_Click"/>
+            <MenuItem Header="Pray" Tag="gesture:pray" Click="PetAction_Click"/>
+            <MenuItem Header="Luck" Tag="gesture:crossed" Click="PetAction_Click"/>
+            <MenuItem Header="Vulcan" Tag="gesture:vulcan" Click="PetAction_Click"/>
+            <MenuItem Header="Shrug" Tag="gesture:shrug" Click="PetAction_Click"/>
           </MenuItem>
           <MenuItem x:Name="SleepMenuItem" Header="Tuck in" Click="PetSleep_Click"/>
           <MenuItem Header="Pet arena" Click="Arena_Click"/>
           <Separator/>
           <MenuItem x:Name="RoamMenuItem" Header="Roam" IsCheckable="True" Click="Roam_Click"/>
           <MenuItem x:Name="WanderMenuItem" Header="Wander anywhere" IsCheckable="True" Click="Wander_Click"/>
+          <MenuItem x:Name="RoamStyleMenuItem" Header="Roam style">
+            <MenuItem x:Name="RoamStyleFloorItem" Header="Bottom edge" Tag="floor" IsCheckable="True" Click="RoamStyle_Click"/>
+            <MenuItem x:Name="RoamStyleAnywhereItem" Header="Anywhere" Tag="anywhere" IsCheckable="True" Click="RoamStyle_Click"/>
+            <MenuItem x:Name="RoamStyleEdgesItem" Header="Screen edges" Tag="edges" IsCheckable="True" Click="RoamStyle_Click"/>
+            <MenuItem x:Name="RoamStyleBounceItem" Header="DVD bounce" Tag="bounce" IsCheckable="True" Click="RoamStyle_Click"/>
+          </MenuItem>
+          <MenuItem x:Name="RoamSpeedMenuItem" Header="Roam pace">
+            <MenuItem x:Name="RoamSpeedChillItem" Header="Chill" Tag="chill" IsCheckable="True" Click="RoamSpeed_Click"/>
+            <MenuItem x:Name="RoamSpeedNormalItem" Header="Normal" Tag="normal" IsCheckable="True" Click="RoamSpeed_Click"/>
+            <MenuItem x:Name="RoamSpeedFastItem" Header="Fast" Tag="fast" IsCheckable="True" Click="RoamSpeed_Click"/>
+            <MenuItem x:Name="RoamSpeedTurboItem" Header="Turbo" Tag="turbo" IsCheckable="True" Click="RoamSpeed_Click"/>
+          </MenuItem>
+          <MenuItem x:Name="DodgeMenuItem" Header="Dodge cursor" IsCheckable="True" Click="Dodge_Click"/>
+          <MenuItem x:Name="OrbitMenuItem" Header="Orbit cursor" IsCheckable="True" Click="Orbit_Click"/>
+          <MenuItem x:Name="MultiScreenMenuItem" Header="All screens" IsCheckable="True" Click="MultiScreen_Click"/>
           <MenuItem Header="Customize..." Click="Customize_Click"/>
           <MenuItem Header="Open CydLan" Click="OpenApp_Click"/>
           <Separator/>

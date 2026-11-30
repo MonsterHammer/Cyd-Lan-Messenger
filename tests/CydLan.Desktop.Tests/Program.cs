@@ -35,6 +35,7 @@ internal static partial class Program
                 else if (args.Contains("--custom-only")) await RunLookAndBrandVerificationAsync();
                 else if (args.Contains("--effects-pack-only")) await RunEffectsPackVerificationAsync();
                 else if (args.Contains("--pet-game-only")) await RunPetGameVerificationAsync();
+                else if (args.Contains("--pet-parts-only")) await RunPetPartsVerificationAsync();
                 else if (args.Contains("--pet-features-only")) await RunPetFeaturesVerificationAsync();
                 else if (args.Contains("--battle-fit-only")) await RunBattleFitVerificationAsync();
                 else if (args.Contains("--pets-probe")) await RunPetsProbeAsync(args[Array.IndexOf(args, "--pets-probe") + 1]);
@@ -2687,8 +2688,32 @@ internal static partial class Program
         Capture(studioSettings, Path.Combine(artifacts, "companion-studio-body.png"));
         Capture(petWindow, Path.Combine(artifacts, "companion-pet-wizard.png"));
 
+        var previewCtrl = (FrameworkElement)studioSettings.FindName("PetStudioPreview");
+        var optionsScroller = (System.Windows.Controls.ScrollViewer)studioSettings.FindName("CompanionOptionsScroller");
+        Check(previewCtrl.IsVisible && optionsScroller.ActualHeight >= 240,
+            $"Centered companion stage and full-height options tray must both remain spaciously visible (tray={optionsScroller.ActualHeight:0}px).");
+
+        ((System.Windows.Controls.RadioButton)studioSettings.FindName("SlotTail")).IsChecked = true;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(((FrameworkElement)studioSettings.FindName("PetTailBox")).IsVisible && optionsScroller.ScrollableHeight > 0 && optionsScroller.ActualHeight >= 240,
+            "Clicking Tail square must open Tail options in a spacious scrollable tray.");
+        Capture(studioSettings, Path.Combine(artifacts, "companion-studio-ring-tail.png"));
+
+        ((System.Windows.Controls.RadioButton)studioSettings.FindName("SlotGesture")).IsChecked = true;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(((FrameworkElement)studioSettings.FindName("PetGestureBox")).IsVisible && previewCtrl.IsVisible,
+            "Clicking Hand square around centered pet must show Hand sign grid while keeping pet centered.");
+        Capture(studioSettings, Path.Combine(artifacts, "companion-studio-ring-hand.png"));
+
+        ((System.Windows.Controls.RadioButton)studioSettings.FindName("SlotPresets")).IsChecked = true;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(((FrameworkElement)studioSettings.FindName("PetPresetGridBox")).IsVisible && previewCtrl.IsVisible,
+            "Clicking Presets square must show visual preset cards while keeping pet centered.");
+        Capture(studioSettings, Path.Combine(artifacts, "companion-studio-ring-presets.png"));
+
         ((System.Windows.Controls.RadioButton)studioSettings.FindName("PetCatFace")).IsChecked = true;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(previewCtrl.IsVisible, "Centered pet must stay pinned in view when switching category tabs.");
         Capture(studioSettings, Path.Combine(artifacts, "companion-studio-face.png"));
 
         ((System.Windows.Controls.RadioButton)studioSettings.FindName("PetCatGear")).IsChecked = true;
@@ -2702,6 +2727,31 @@ internal static partial class Program
         ((System.Windows.Controls.RadioButton)studioSettings.FindName("PetCatMotion")).IsChecked = true;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Capture(studioSettings, Path.Combine(artifacts, "companion-studio-vibe.png"));
+
+        // Verify clamped compact laptop dimensions (~815x500) do not clip the ring or leave empty right gaps.
+        ((System.Windows.Controls.RadioButton)studioSettings.FindName("SlotEyes")).IsChecked = true;
+        studioSettings.Width = 815;
+        studioSettings.Height = 500;
+        studioSettings.UpdateLayout();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var ringGrid = (FrameworkElement)studioSettings.FindName("PetRingGrid");
+        var slotHat = (FrameworkElement)studioSettings.FindName("SlotHat");
+        var slotVibe = (FrameworkElement)studioSettings.FindName("SlotVibe");
+        var slotBack = (FrameworkElement)studioSettings.FindName("SlotBack");
+        var themesTab = (FrameworkElement)studioSettings.FindName("AppearanceThemesTab");
+        var customizeTab = (FrameworkElement)studioSettings.FindName("AppearanceCustomizeTab");
+        var hatTop = slotHat.TranslatePoint(new System.Windows.Point(0, 0), ringGrid).Y;
+        var vibeBottom = slotVibe.TranslatePoint(new System.Windows.Point(0, slotVibe.ActualHeight), ringGrid).Y;
+        var backRight = slotBack.TranslatePoint(new System.Windows.Point(slotBack.ActualWidth, 0), ringGrid).X;
+        var themesY = themesTab.TranslatePoint(new System.Windows.Point(0, 0), studioSettings).Y;
+        var customizeY = customizeTab.TranslatePoint(new System.Windows.Point(0, 0), studioSettings).Y;
+        Check(hatTop >= -0.5 && vibeBottom <= ringGrid.ActualHeight + 0.5 && backRight <= ringGrid.ActualWidth + 0.5,
+            $"Compact Companion ring must not clip on 815x500 (hatTop={hatTop:0.0}, vibeBottom={vibeBottom:0.0}/{ringGrid.ActualHeight:0.0}, backRight={backRight:0.0}/{ringGrid.ActualWidth:0.0}).");
+        Check(Math.Abs(themesY - customizeY) <= 2.0,
+            $"Appearance tabs must stay on a single row at 815px width (themesY={themesY:0.0}, customizeY={customizeY:0.0}).");
+        Check(optionsScroller.ActualHeight >= 220 && optionsScroller.ViewportWidth >= 240 && studioSettings.CompanionGridColumns >= 3,
+            $"Compact right options tray must show >=3 edge-to-edge columns in a scrollable box (cols={studioSettings.CompanionGridColumns}, viewport={optionsScroller.ViewportWidth:0}x{optionsScroller.ActualHeight:0}).");
+        Capture(studioSettings, Path.Combine(artifacts, "companion-studio-compact.png"));
 
         ClickContentButton(studioSettings, "Cancel");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -2726,6 +2776,7 @@ internal static partial class Program
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetHatBox")).SelectedValue = "samurai";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetOutfitBox")).SelectedValue = "kimono";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetBackBox")).SelectedValue = "angel";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetGestureBox")).SelectedValue = "peace";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetPropBox")).SelectedValue = "katana";
         ((System.Windows.Controls.ListBox)saveSettings.FindName("PetVibeBox")).SelectedValue = "zoomies";
         ((System.Windows.Controls.Slider)saveSettings.FindName("PetSizeBox")).Value = 1.25;
@@ -2744,6 +2795,14 @@ internal static partial class Program
             return null;
         }
 
+        (FindTagRadio(saveSettings, "Gear") ?? throw new Exception("Missing Companion Gear tab.")).IsChecked = true;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var gestureBox = (System.Windows.Controls.ListBox)saveSettings.FindName("PetGestureBox");
+        Check(gestureBox.IsVisible, "Companion Gear tab must display Hand sign selector.");
+        gestureBox.BringIntoView();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Capture(saveSettings, Path.Combine(artifacts, "companion-studio-gear.png"));
+
         (FindTagRadio(saveSettings, "Face") ?? throw new Exception("Missing Companion Face tab.")).IsChecked = true;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var browsBox = (System.Windows.Controls.ListBox)saveSettings.FindName("PetBrowsBox");
@@ -2756,8 +2815,18 @@ internal static partial class Program
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var auraBox = (System.Windows.Controls.ListBox)saveSettings.FindName("PetAuraBox");
         auraBox.SelectedValue = "stars";
+        var roamStyleBox = (System.Windows.Controls.ListBox)saveSettings.FindName("PetRoamStyleBox");
+        roamStyleBox.SelectedValue = "bounce";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetRoamSpeedBox")).SelectedValue = "fast";
+        ((System.Windows.Controls.ListBox)saveSettings.FindName("PetCursorModeBox")).SelectedValue = "dodge";
+        var multiBox = (System.Windows.Controls.CheckBox)saveSettings.FindName("PetMultiScreenBox");
+        multiBox.IsChecked = true;
+        multiBox.BringIntoView();
+        roamStyleBox.BringIntoView();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Check(auraBox.IsVisible, "Companion Vibe tab must display Aura selector.");
+        Check(auraBox.IsVisible && model.PetRoamStyle == "bounce" && model.PetRoamSpeed == "fast" &&
+            model.PetCursorMode == "dodge" && model.PetMultiScreenRoam && model.FloatingLanRoam,
+            "Companion Vibe tab must display Aura and live roaming controls.");
         Capture(saveSettings, Path.Combine(artifacts, "companion-studio-vibe.png"));
 
         ClickNamed(saveSettings, "Save");
@@ -2767,13 +2836,30 @@ internal static partial class Program
             model.Settings.PetOutline == "gold" && model.Settings.PetEyeColor == "#06B6D4" &&
             model.Settings.PetBrows == "happy" && model.Settings.PetAura == "stars" &&
             model.Settings.PetHat == "samurai" && model.Settings.PetOutfit == "kimono" &&
-            model.Settings.PetBack == "angel" && model.Settings.PetProp == "katana" &&
+            model.Settings.PetBack == "angel" && model.Settings.PetGesture == "peace" &&
+            model.Settings.PetProp == "katana" &&
+            model.Settings.PetRoamStyle == "bounce" && model.Settings.PetRoamSpeed == "fast" &&
+            model.Settings.PetCursorMode == "dodge" && model.Settings.PetMultiScreenRoam &&
             model.Settings.PetFeet == "hover" && model.Settings.PetPattern == "gradient" &&
             model.Settings.PetBodyColor == "#FCE7F3" && Math.Abs(model.Settings.PetSize - 1.25) < .01,
             "Saving companion settings must commit every customized field into Settings.");
         Check(FloatingPetStyle.CombinationCount >= 10_000_000_000_000L &&
             PetAppearance.FromWireCode(model.PetAppearance.ToWireCode()) == model.PetAppearance,
             "Expanded companion catalog and wire roundtrip must work cleanly.");
+
+        menu.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.ContextMenu.OpenedEvent));
+        Check(((System.Windows.Controls.MenuItem)petWindow.FindName("RoamStyleBounceItem")).IsChecked &&
+            ((System.Windows.Controls.MenuItem)petWindow.FindName("RoamSpeedFastItem")).IsChecked &&
+            ((System.Windows.Controls.MenuItem)petWindow.FindName("DodgeMenuItem")).IsChecked &&
+            ((System.Windows.Controls.MenuItem)petWindow.FindName("MultiScreenMenuItem")).IsChecked,
+            "Pet context menu must stay synchronized with roaming style, speed, cursor dodge, and multi-screen settings.");
+
+        model.PreviewPetAppearance(FloatingPetStyle.Presets.First(p => p.Name == "Cool Rebel").Appearance);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Capture(petWindow, Path.Combine(artifacts, "companion-pet-rebel.png"));
+        model.PreviewPetAppearance(FloatingPetStyle.Presets.First(p => p.Name == "Peace Idol").Appearance);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Capture(petWindow, Path.Combine(artifacts, "companion-pet-peaceidol.png"));
 
         model.PreviewPetAppearance(FloatingPetStyle.Presets.First(p => p.Name == "Mecha Ace").Appearance);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);

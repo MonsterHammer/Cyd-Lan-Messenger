@@ -263,6 +263,78 @@ public sealed partial class FloatingPetVisual
                 }
                 break;
             }
+            case "springs":
+            {
+                Pen coil = FrozenPen(accent, 1.8);
+                foreach (double sx in new[] { -9.0, 9.0 })
+                {
+                    double lift = sx < 0 ? leftStep : rightStep;
+                    for (int k = 0; k < 3; k++)
+                        dc.DrawLine(coil, new Point(sx - 3.5, bodyBottom - 1 + k * 2.2 - lift), new Point(sx + 3.5, bodyBottom + k * 2.2 - lift));
+                    dc.DrawRoundedRectangle(FrozenBrush(detail), outline, new Rect(sx - 4.5, bodyBottom + 4.5 - lift, 9, 3), 1.5, 1.5);
+                }
+                break;
+            }
+            case "flippers":
+            {
+                Brush flip = FrozenBrush(detail);
+                dc.DrawEllipse(flip, outline, new Point(-11, bodyBottom + .5 - leftStep), 7.5, 3.2);
+                dc.DrawEllipse(flip, outline, new Point(11, bodyBottom + .5 - rightStep), 7.5, 3.2);
+                break;
+            }
+            case "claws":
+            {
+                Brush paw = FrozenBrush(EffectPalette.Blend(surface, accent, .28));
+                Brush claw = FrozenBrush(Colors.White);
+                foreach (double cx in new[] { -9.0, 9.0 })
+                {
+                    double lift = cx < 0 ? leftStep : rightStep;
+                    dc.DrawRoundedRectangle(paw, outline, new Rect(cx - 5, bodyBottom - 3 - lift, 10, 6.2), 3, 3);
+                    for (int k = -1; k <= 1; k++)
+                        dc.DrawPolygon(claw, outline, new Point(cx + k * 2.6 - 1, bodyBottom + 2.5 - lift), new Point(cx + k * 2.6, bodyBottom + 5.8 - lift), new Point(cx + k * 2.6 + 1, bodyBottom + 2.5 - lift));
+                }
+                break;
+            }
+            case "skates":
+            {
+                Brush boot = FrozenBrush(Colors.White);
+                Pen blade = FrozenPen(Color.FromRgb(0xCB, 0xD5, 0xE1), 1.8);
+                foreach (double sx in new[] { -9.5, 9.5 })
+                {
+                    double lift = sx < 0 ? leftStep : rightStep;
+                    dc.DrawRoundedRectangle(boot, outline, new Rect(sx - 4.5, bodyBottom - 3.5 - lift, 9, 5.5), 2.5, 2.5);
+                    dc.DrawLine(blade, new Point(sx - 5.5, bodyBottom + 3.2 - lift), new Point(sx + 5.5, bodyBottom + 3.2 - lift));
+                    dc.DrawLine(blade, new Point(sx - 2, bodyBottom + 1.5 - lift), new Point(sx - 2, bodyBottom + 3.2 - lift));
+                    dc.DrawLine(blade, new Point(sx + 2, bodyBottom + 1.5 - lift), new Point(sx + 2, bodyBottom + 3.2 - lift));
+                }
+                break;
+            }
+            case "slippers":
+            {
+                Brush slip = FrozenBrush(Color.FromRgb(0xFC, 0xE7, 0xF3));
+                foreach (double sx in new[] { -9.5, 9.5 })
+                {
+                    double lift = sx < 0 ? leftStep : rightStep;
+                    dc.DrawEllipse(slip, outline, new Point(sx - 2, bodyBottom - 3.2 - lift), 1.8, 3.6);
+                    dc.DrawEllipse(slip, outline, new Point(sx + 2, bodyBottom - 3.2 - lift), 1.8, 3.6);
+                    dc.DrawRoundedRectangle(slip, outline, new Rect(sx - 5, bodyBottom - 2 - lift, 10, 6), 3, 3);
+                    dc.DrawEllipse(FrozenBrush(Color.FromRgb(0xF4, 0x72, 0xB6)), null, new Point(sx, bodyBottom + 1 - lift), 1.3, 1.3);
+                }
+                break;
+            }
+            case "rockets":
+            {
+                Brush steel = FrozenBrush(Color.FromRgb(0x47, 0x55, 0x69));
+                foreach (double rx in new[] { -9.5, 9.5 })
+                {
+                    double lift = rx < 0 ? leftStep : rightStep;
+                    dc.DrawRoundedRectangle(steel, outline, new Rect(rx - 4.5, bodyBottom - 3.5 - lift, 9, 6), 2, 2);
+                    double fl = 4 + Math.Abs(Math.Sin(breathPhase * 7)) * 3.5;
+                    dc.DrawPolygon(FrozenBrush(Color.FromRgb(0xF9, 0x73, 0x16)), null,
+                        new Point(rx - 2.6, bodyBottom + 2.5 - lift), new Point(rx, bodyBottom + 2.5 + fl - lift), new Point(rx + 2.6, bodyBottom + 2.5 - lift));
+                }
+                break;
+            }
             default: // "paws"
             {
                 Brush footBrush = FrozenBrush(EffectPalette.Blend(surface, accent, .28));
@@ -551,6 +623,34 @@ public sealed partial class FloatingPetVisual
                 DrawStarShape(dc, lx, cy, 2.9, FrozenBrush(detail), null);
                 DrawStarShape(dc, rx, cy, 2.9, FrozenBrush(detail), null);
                 break;
+            case "bandaid":
+            {
+                Brush tape = FrozenBrush(Color.FromRgb(0xFE, 0xD7, 0xAA));
+                Pen tapePen = FrozenPen(Color.FromRgb(0x9A, 0x34, 0x12), .8);
+                dc.PushTransform(new RotateTransform(-16, rx, cy));
+                dc.DrawRoundedRectangle(tape, tapePen, new Rect(rx - 4.2, cy - 1.7, 8.4, 3.4), 1.5, 1.5);
+                dc.DrawRectangle(FrozenBrush(Color.FromRgb(0xFF, 0xF7, 0xED)), null, new Rect(rx - 1.5, cy - 1.2, 3, 2.4));
+                dc.Pop();
+                break;
+            }
+            case "glow":
+            {
+                var radL = new RadialGradientBrush(Color.FromArgb(165, detail.R, detail.G, detail.B), Color.FromArgb(0, detail.R, detail.G, detail.B));
+                radL.Freeze();
+                dc.DrawEllipse(radL, null, new Point(lx, cy), 5.6, 3.4);
+                dc.DrawEllipse(radL, null, new Point(rx, cy), 5.6, 3.4);
+                break;
+            }
+            case "swirls":
+            {
+                Pen sp = FrozenPen(Color.FromArgb(175, c.R, c.G, c.B), 1.15);
+                foreach (double sx in new[] { lx, rx })
+                {
+                    dc.DrawEllipse(null, sp, new Point(sx, cy), 3.0, 2.6);
+                    dc.DrawEllipse(null, sp, new Point(sx + .3, cy), 1.3, 1.1);
+                }
+                break;
+            }
             default: // "blush"
                 dc.DrawEllipse(b, null, new Point(lx, cy), 3.8, 2.2);
                 dc.DrawEllipse(b, null, new Point(rx, cy), 3.8, 2.2);
@@ -702,6 +802,41 @@ public sealed partial class FloatingPetVisual
                 dc.DrawLine(p, new Point(lx - 3.6, browY), new Point(lx + 3.6, browY));
                 dc.DrawLine(p, new Point(rx - 3.6, browY), new Point(rx + 3.6, browY));
                 break;
+            case "raised":
+                dc.DrawLine(p, new Point(lx - 3.4, browY + .4), new Point(lx + 3.4, browY + .4));
+                DrawHappyEye(dc, rx, browY - 1.2, p);
+                break;
+            case "scar":
+                dc.DrawLine(p, new Point(lx - 3.4, browY), new Point(lx + 3.4, browY));
+                dc.DrawLine(p, new Point(rx - 3.4, browY), new Point(rx + 3.4, browY));
+                dc.DrawLine(FrozenPen(Color.FromRgb(0xEF, 0x44, 0x44), 1.4), new Point(rx + .8, browY - 2.6), new Point(rx - 1.0, browY + 2.6));
+                break;
+            case "lightning":
+                foreach (double bx in new[] { lx, rx })
+                {
+                    dc.DrawLine(p, new Point(bx - 3.4, browY + .6), new Point(bx, browY - 1.6));
+                    dc.DrawLine(p, new Point(bx, browY - 1.6), new Point(bx + 3.4, browY + .6));
+                }
+                break;
+            case "starry":
+                DrawStarShape(dc, lx, browY - .4, 2.5, FrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15)), null);
+                DrawStarShape(dc, rx, browY - .4, 2.5, FrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15)), null);
+                break;
+            case "arch":
+            {
+                Pen thick = FrozenPen(featureInk, 2.2);
+                DrawHappyEye(dc, lx, browY + .4, thick);
+                dc.DrawLine(thick, new Point(rx - 3.6, browY + 1.2), new Point(rx + 3.6, browY - 1.6));
+                break;
+            }
+            case "notch":
+            {
+                Pen thick = FrozenPen(featureInk, 2.3);
+                dc.DrawLine(thick, new Point(lx - 3.6, browY), new Point(lx + 3.6, browY));
+                dc.DrawLine(thick, new Point(rx - 3.6, browY), new Point(rx - .4, browY));
+                dc.DrawLine(thick, new Point(rx + 1.0, browY), new Point(rx + 3.8, browY));
+                break;
+            }
         }
     }
 
@@ -861,6 +996,100 @@ public sealed partial class FloatingPetVisual
                 double px = facing >= 0 ? lx : rx;
                 dc.DrawLine(FrozenPen(featureInk, 1.5), new Point(-17, eyeY - 5), new Point(17, eyeY + 1));
                 dc.DrawEllipse(FrozenBrush(Color.FromRgb(0x18, 0x18, 0x1B)), FrozenPen(accent, 1.1), new Point(px, eyeY), 5.4, 5.0);
+                break;
+            }
+            case "holo":
+            {
+                Brush holo = FrozenBrush(Color.FromArgb(145, accent.R, accent.G, accent.B));
+                Pen rim = FrozenPen(detail, 1.3);
+                dc.DrawRoundedRectangle(holo, rim, new Rect(lookX - 15.5, eyeY - 4.2, 31, 8.2), 3.6, 3.6);
+                dc.DrawLine(FrozenPen(Color.FromArgb(170, 255, 255, 255), 1.2), new Point(lookX - 10, eyeY - 2), new Point(lookX - 3, eyeY + 2));
+                break;
+            }
+            case "heart_frames":
+            {
+                Pen rim = FrozenPen(featureInk, 1.0);
+                Brush tint = FrozenBrush(Color.FromArgb(150, detail.R, detail.G, detail.B));
+                DrawHeartShape(dc, lx, eyeY + 1, 5.8, tint, rim);
+                DrawHeartShape(dc, rx, eyeY + 1, 5.8, tint, rim);
+                dc.DrawLine(rim, new Point(lx + 4.4, eyeY - 1), new Point(rx - 4.4, eyeY - 1));
+                break;
+            }
+            case "pixel_shades":
+            {
+                Brush blk = FrozenBrush(Color.FromRgb(0x11, 0x18, 0x27));
+                Brush glint = FrozenBrush(Colors.White);
+                dc.DrawRectangle(blk, null, new Rect(lx - 6.5, eyeY - 3.6, 13, 3.4));
+                dc.DrawRectangle(blk, null, new Rect(lx - 5.2, eyeY - .2, 10.4, 3.0));
+                dc.DrawRectangle(blk, null, new Rect(rx - 6.5, eyeY - 3.6, 13, 3.4));
+                dc.DrawRectangle(blk, null, new Rect(rx - 5.2, eyeY - .2, 10.4, 3.0));
+                dc.DrawRectangle(blk, null, new Rect(lx + 6.5, eyeY - 2.6, rx - lx - 13, 2.2));
+                dc.DrawRectangle(glint, null, new Rect(lx - 4, eyeY - 2.4, 2, 2));
+                dc.DrawRectangle(glint, null, new Rect(rx - 4, eyeY - 2.4, 2, 2));
+                break;
+            }
+            case "aviator":
+            {
+                Pen frame = FrozenPen(Color.FromRgb(0xF5, 0x9E, 0x0B), 1.3);
+                Brush lens = FrozenBrush(Color.FromArgb(190, 0x33, 0x41, 0x55));
+                dc.DrawRoundedRectangle(lens, frame, new Rect(lx - 6.2, eyeY - 3.4, 12.4, 8.6), 4, 5);
+                dc.DrawRoundedRectangle(lens, frame, new Rect(rx - 6.2, eyeY - 3.4, 12.4, 8.6), 4, 5);
+                dc.DrawLine(frame, new Point(lx + 5.6, eyeY - 2.6), new Point(rx - 5.6, eyeY - 2.6));
+                break;
+            }
+            case "nerd":
+            {
+                Pen thick = FrozenPen(Color.FromRgb(0x18, 0x18, 0x1B), 2.3);
+                Brush glass = FrozenBrush(Color.FromArgb(40, 255, 255, 255));
+                dc.DrawRoundedRectangle(glass, thick, new Rect(lx - 6.2, eyeY - 4.4, 12.4, 8.8), 2, 2);
+                dc.DrawRoundedRectangle(glass, thick, new Rect(rx - 6.2, eyeY - 4.4, 12.4, 8.8), 2, 2);
+                dc.DrawRectangle(FrozenBrush(Colors.White), FrozenPen(Color.FromRgb(0x18, 0x18, 0x1B), .7), new Rect(lookX - 2.2, eyeY - 2.2, 4.4, 2.8));
+                break;
+            }
+            case "kamina":
+            {
+                Brush orange = FrozenBrush(Color.FromArgb(225, 0xEF, 0x44, 0x44));
+                Pen rim = FrozenPen(Color.FromRgb(0x11, 0x18, 0x27), 1.1);
+                dc.DrawPolygon(orange, rim, new Point(lookX, eyeY + 3.2), new Point(lx - 9.5, eyeY - 5.5), new Point(lx - 1.5, eyeY - .6));
+                dc.DrawPolygon(orange, rim, new Point(lookX, eyeY + 3.2), new Point(rx + 1.5, eyeY - .6), new Point(rx + 9.5, eyeY - 5.5));
+                break;
+            }
+            case "swirl":
+            {
+                Pen rim = FrozenPen(featureInk, 1.5);
+                Brush bg = FrozenBrush(Color.FromArgb(215, 255, 255, 255));
+                foreach (double sx in new[] { lx, rx })
+                {
+                    dc.DrawEllipse(bg, rim, new Point(sx, eyeY), 5.8, 5.8);
+                    dc.DrawEllipse(null, FrozenPen(featureInk, 1.1), new Point(sx, eyeY), 3.6, 3.6);
+                    dc.DrawEllipse(null, FrozenPen(featureInk, 1.0), new Point(sx, eyeY), 1.5, 1.5);
+                }
+                dc.DrawLine(rim, new Point(lx + 5.6, eyeY - .4), new Point(rx - 5.6, eyeY - .4));
+                break;
+            }
+            case "scouter":
+            {
+                double sx = facing >= 0 ? rx : lx;
+                dc.DrawRoundedRectangle(FrozenBrush(Color.FromRgb(0x33, 0x41, 0x55)), FrozenPen(featureInk, .9), new Rect(sx + (facing >= 0 ? 5.2 : -9.2), eyeY - 3, 4.0, 6.0), 1, 1);
+                dc.DrawRoundedRectangle(FrozenBrush(Color.FromArgb(145, 0x22, 0xC5, 0x5E)), FrozenPen(Color.FromRgb(0x4A, 0xDE, 0x80), 1.2), new Rect(sx - 6.8, eyeY - 4.0, 13.6, 8.0), 2, 2);
+                dc.DrawLine(FrozenPen(Color.FromRgb(0xBB, 0xF7, 0xD0), 1.0), new Point(sx - 3, eyeY), new Point(sx + 3, eyeY));
+                break;
+            }
+            case "domino":
+            {
+                var g = new StreamGeometry();
+                using (var c = g.Open())
+                {
+                    c.BeginFigure(new Point(lookX - 15.5, eyeY - 4), true, true);
+                    c.QuadraticBezierTo(new Point(lookX - 8, eyeY - 6.5), new Point(lookX, eyeY - 2), true, false);
+                    c.QuadraticBezierTo(new Point(lookX + 8, eyeY - 6.5), new Point(lookX + 15.5, eyeY - 4), true, false);
+                    c.QuadraticBezierTo(new Point(lookX + 14, eyeY + 5), new Point(lookX, eyeY + 2.5), true, false);
+                    c.QuadraticBezierTo(new Point(lookX - 14, eyeY + 5), new Point(lookX - 15.5, eyeY - 4), true, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(FrozenBrush(accent), FrozenPen(featureInk, 1.1), g);
+                dc.DrawEllipse(FrozenBrush(Colors.White), null, new Point(lx, eyeY), 3.4, 2.2);
+                dc.DrawEllipse(FrozenBrush(Colors.White), null, new Point(rx, eyeY), 3.4, 2.2);
                 break;
             }
         }

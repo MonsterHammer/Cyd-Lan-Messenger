@@ -15,6 +15,26 @@ public partial class SettingsWindow : Window
     internal const string GitHubRepoUrl = "https://github.com/MonsterHammer/Cyd-Lan-Messenger";
     internal const string GitHubReleasesUrl = "https://github.com/MonsterHammer/Cyd-Lan-Messenger/releases/latest";
 
+    public static readonly DependencyProperty StudioPreviewStyleProperty = DependencyProperty.Register(
+        nameof(StudioPreviewStyle), typeof(PetAppearance), typeof(SettingsWindow),
+        new FrameworkPropertyMetadata(PetAppearance.Default));
+
+    public static readonly DependencyProperty CompanionGridColumnsProperty = DependencyProperty.Register(
+        nameof(CompanionGridColumns), typeof(int), typeof(SettingsWindow),
+        new FrameworkPropertyMetadata(4));
+
+    public PetAppearance StudioPreviewStyle
+    {
+        get => (PetAppearance?)GetValue(StudioPreviewStyleProperty) ?? PetAppearance.Default;
+        set => SetValue(StudioPreviewStyleProperty, value ?? PetAppearance.Default);
+    }
+
+    public int CompanionGridColumns
+    {
+        get => Math.Max(2, (int)GetValue(CompanionGridColumnsProperty));
+        set => SetValue(CompanionGridColumnsProperty, Math.Max(2, value));
+    }
+
     private sealed record ColorChannel(
         System.Windows.Controls.ListBox Swatches,
         System.Windows.Controls.TextBox HexBox,
@@ -37,6 +57,15 @@ public partial class SettingsWindow : Window
     private bool restoringNavigation;
     private bool closing;
     private bool saved;
+    private string currentAppearanceTab = "Themes";
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var work = SystemParameters.WorkArea;
+        if (Width > work.Width - 16) Width = Math.Max(680, work.Width - 16);
+        if (Height > work.Height - 16) Height = Math.Max(500, work.Height - 16);
+    }
 
     public static string NormalizePage(string? name) => name switch
     {
@@ -1315,6 +1344,7 @@ public partial class SettingsWindow : Window
     private void SelectAppearanceTab(string name)
     {
         string normalized = NormalizeAppearanceTab(name);
+        currentAppearanceTab = normalized;
         AppearanceThemesSection.Visibility = normalized == "Themes" ? Visibility.Visible : Visibility.Collapsed;
         AppearanceColorsSection.Visibility = normalized == "Colors" ? Visibility.Visible : Visibility.Collapsed;
         AppearanceBubblesSection.Visibility = normalized == "Bubbles" ? Visibility.Visible : Visibility.Collapsed;
@@ -1323,9 +1353,9 @@ public partial class SettingsWindow : Window
         AppearanceHeadersSection.Visibility = normalized == "Headers" ? Visibility.Visible : Visibility.Collapsed;
         AppearancePanelsSection.Visibility = normalized == "Panels" ? Visibility.Visible : Visibility.Collapsed;
         AppearanceAuraSection.Visibility = normalized == "Aura" ? Visibility.Visible : Visibility.Collapsed;
-        AppearanceCompanionSection.Visibility = normalized == "Companion" ? Visibility.Visible : Visibility.Collapsed;
         AppearanceSceneSection.Visibility = normalized == "Scene" ? Visibility.Visible : Visibility.Collapsed;
         AppearanceCustomizeSection.Visibility = normalized == "Customize" ? Visibility.Visible : Visibility.Collapsed;
+        SyncAppearanceCompanionVisibility();
         if (!restoringNavigation && !closing) model.LastAppearanceTab = normalized;
         UpdateCompanionTimerState();
         PreferencesScroller.ScrollToTop();
@@ -1348,9 +1378,16 @@ public partial class SettingsWindow : Window
         foreach (var page in new[] { GeneralPage, AccountPage, MessagesPage, HistoryPage, AlertsPage, NetworkPage, FilesPage, AppearancePage, AboutPage })
             page.Visibility = page.Name == normalized ? Visibility.Visible : Visibility.Collapsed;
         AppearanceHeader.Visibility = AppearancePage.Visibility;
+        SyncAppearanceCompanionVisibility();
         if (!restoringNavigation && !closing) model.LastSettingsPage = normalized;
         UpdateCompanionTimerState();
         PreferencesScroller.ScrollToTop();
+    }
+    private void SyncAppearanceCompanionVisibility()
+    {
+        bool showCompanion = AppearancePage.Visibility == Visibility.Visible && currentAppearanceTab == "Companion";
+        AppearanceCompanionSection.Visibility = showCompanion ? Visibility.Visible : Visibility.Collapsed;
+        PreferencesScroller.Visibility = showCompanion ? Visibility.Collapsed : Visibility.Visible;
     }
     private void Font_Changed(object sender, SelectionChangedEventArgs e)
     {

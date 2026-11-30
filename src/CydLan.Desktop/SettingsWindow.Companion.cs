@@ -15,7 +15,7 @@ public partial class SettingsWindow
     private int companionSlot;
     private string petBodyHex = "", petAccentHex = "", petDetailHex = "", petEyeHex = "";
     private double studioBreath, studioBlink, studioBlinkElapsed, studioNextBlink = 2.6, studioHop;
-    private bool studioBlinkDown, studioHovered, studioExcited;
+    private bool studioBlinkDown, studioHovered, studioExcited, syncingSlotUi;
     private DateTime studioExcitedUntil = DateTime.MinValue;
 
     private void InitCompanionControls(AppSettings s)
@@ -29,6 +29,7 @@ public partial class SettingsWindow
         ];
         savedCompanions = (s.SavedCompanions ?? []).Select(p => new SavedCompanion { Id = p.Id, Name = p.Name, Code = p.Code }).ToList();
         PetPresetBox.ItemsSource = FloatingPetStyle.Presets;
+        PetPresetGridBox.ItemsSource = FloatingPetStyle.Presets;
         PetBodyBox.ItemsSource = FloatingPetStyle.Bodies;
         PetPatternBox.ItemsSource = FloatingPetStyle.Patterns;
         PetEarsBox.ItemsSource = FloatingPetStyle.Ears;
@@ -43,8 +44,12 @@ public partial class SettingsWindow
         PetHatBox.ItemsSource = FloatingPetStyle.Hats;
         PetOutfitBox.ItemsSource = FloatingPetStyle.Outfits;
         PetBackBox.ItemsSource = FloatingPetStyle.Backs;
+        PetGestureBox.ItemsSource = FloatingPetStyle.Gestures;
         PetPropBox.ItemsSource = FloatingPetStyle.Props;
         PetVibeBox.ItemsSource = FloatingPetStyle.Vibes;
+        PetRoamStyleBox.ItemsSource = FloatingPetStyle.RoamStyles;
+        PetRoamSpeedBox.ItemsSource = FloatingPetStyle.RoamSpeeds;
+        PetCursorModeBox.ItemsSource = FloatingPetStyle.CursorModes;
         PetAuraBox.ItemsSource = FloatingPetStyle.Auras;
         PetOutlineBox.ItemsSource = FloatingPetStyle.Outlines;
         PetBodyColorBox.ItemsSource = FloatingPetStyle.BodySwatches;
@@ -56,6 +61,10 @@ public partial class SettingsWindow
         Pet2FloatingBox.IsChecked = model.GetPetOnScreen(1);
         Pet3FloatingBox.IsChecked = model.GetPetOnScreen(2);
         PetRoamBox.IsChecked = model.FloatingLanRoam;
+        PetRoamStyleBox.SelectedValue = model.PetRoamStyle;
+        PetRoamSpeedBox.SelectedValue = model.PetRoamSpeed;
+        PetCursorModeBox.SelectedValue = model.PetCursorMode;
+        PetMultiScreenBox.IsChecked = model.PetMultiScreenRoam;
         RefreshSavedCompanions();
 
         petStudioTimer.Tick += (_, _) => StepCompanionStage();
@@ -97,6 +106,7 @@ public partial class SettingsWindow
         petStudioTimer.Stop();
         SavedPetBox.ItemsSource = null;
         PetPresetBox.ItemsSource = null;
+        PetPresetGridBox.ItemsSource = null;
         PetBodyBox.ItemsSource = null;
         PetPatternBox.ItemsSource = null;
         PetEarsBox.ItemsSource = null;
@@ -111,8 +121,12 @@ public partial class SettingsWindow
         PetHatBox.ItemsSource = null;
         PetOutfitBox.ItemsSource = null;
         PetBackBox.ItemsSource = null;
+        PetGestureBox.ItemsSource = null;
         PetPropBox.ItemsSource = null;
         PetVibeBox.ItemsSource = null;
+        PetRoamStyleBox.ItemsSource = null;
+        PetRoamSpeedBox.ItemsSource = null;
+        PetCursorModeBox.ItemsSource = null;
         PetAuraBox.ItemsSource = null;
         PetOutlineBox.ItemsSource = null;
         PetBodyColorBox.ItemsSource = null;
@@ -127,10 +141,14 @@ public partial class SettingsWindow
         for (int i = 1; i < PetCards.SquadSize; i++) editedPetLooks[i] = model.GetPetAppearance(i);
         companionSlot = 0;
         LoadCompanionAppearance(editedPetLooks[0]);
+        SelectSlotButton("body");
+        OpenCompanionSlot("body");
     }
 
     private void LoadCompanionAppearance(PetAppearance p)
     {
+        StudioPreviewStyle = p;
+        PetStudioPreview.PetStyle = p;
         PetBodyBox.SelectedValue = p.Body;
         PetPatternBox.SelectedValue = p.Pattern;
         PetEarsBox.SelectedValue = p.Ears;
@@ -145,6 +163,7 @@ public partial class SettingsWindow
         PetHatBox.SelectedValue = p.Hat;
         PetOutfitBox.SelectedValue = p.Outfit;
         PetBackBox.SelectedValue = p.Back;
+        PetGestureBox.SelectedValue = p.Gesture;
         PetPropBox.SelectedValue = p.Prop;
         PetVibeBox.SelectedValue = p.Vibe;
         PetAuraBox.SelectedValue = p.Aura;
@@ -181,13 +200,20 @@ public partial class SettingsWindow
         FloatingPetStyle.NormalizeTail(PetTailBox.SelectedValue as string),
         FloatingPetStyle.NormalizeMark(PetMarkBox.SelectedValue as string),
         FloatingPetStyle.NormalizeOutline(PetOutlineBox.SelectedValue as string),
-        petEyeHex);
+        petEyeHex,
+        FloatingPetStyle.NormalizeGesture(PetGestureBox.SelectedValue as string));
 
     private void WriteCompanionTo(AppSettings s)
     {
         editedPetLooks[companionSlot] = BuildCurrentPetAppearance();
         var look0 = editedPetLooks[0] ?? PetAppearance.From(s);
         FloatingPetStyle.Apply(look0, s);
+        s.FloatingLanRoam = PetRoamBox.IsChecked == true;
+        s.PetRoamStyle = FloatingPetStyle.NormalizeRoamStyle(PetRoamStyleBox.SelectedValue as string);
+        s.PetFreeRoam = s.PetRoamStyle == "anywhere";
+        s.PetRoamSpeed = FloatingPetStyle.NormalizeRoamSpeed(PetRoamSpeedBox.SelectedValue as string);
+        s.PetCursorMode = FloatingPetStyle.NormalizeCursorMode(PetCursorModeBox.SelectedValue as string);
+        s.PetMultiScreenRoam = PetMultiScreenBox.IsChecked == true;
         PetCards.EnsureSquad(s.PetGame);
         s.PetGame.Squad[0].PetCode = look0.ToWireCode();
         for (int i = 1; i < PetCards.SquadSize; i++)
@@ -199,14 +225,23 @@ public partial class SettingsWindow
     {
         var hit = FloatingPetStyle.Presets.FirstOrDefault(x => x.Appearance == current);
         PetPresetBox.SelectedValue = hit?.Name;
+        PetPresetGridBox.SelectedValue = hit?.Name;
     }
 
     private void UpdateCompanionSummary(PetAppearance current)
     {
         if (PetComboSummary is null) return;
-        string countLabel = FloatingPetStyle.CombinationCount >= 1_000_000_000
-            ? $"{FloatingPetStyle.CombinationCount / 1_000_000_000}B+ styles"
-            : $"{FloatingPetStyle.CombinationCount:N0}+ styles";
+        double count = FloatingPetStyle.CombinationCount;
+        string countLabel = count switch
+        {
+            >= 1e24 => $"{count / 1e24:0.#}Sp+ styles",
+            >= 1e21 => $"{count / 1e21:0.#}Sx+ styles",
+            >= 1e18 => $"{count / 1e18:0.#}Qi+ styles",
+            >= 1e15 => $"{count / 1e15:0.#}Qa+ styles",
+            >= 1e12 => $"{count / 1e12:0.#}T+ styles",
+            >= 1e9 => $"{count / 1e9:0.#}B+ styles",
+            _ => $"{count:N0}+ styles"
+        };
         PetComboSummary.Text = $"{countLabel} · {Math.Round(current.Size * 100):0}%";
     }
 
@@ -215,6 +250,7 @@ public partial class SettingsWindow
         if (!IsInitialized || closing) return;
         var current = BuildCurrentPetAppearance();
         editedPetLooks[companionSlot] = current;
+        StudioPreviewStyle = current;
         PetStudioPreview.PetStyle = current;
         model.PreviewPetAppearance(companionSlot, current);
         SyncMatchedPreset(current);
@@ -247,6 +283,18 @@ public partial class SettingsWindow
     {
         if (!IsInitialized || closing || applyingAppearance) return;
         if (PetPresetBox.SelectedItem is not PetPreset preset) return;
+        ApplySelectedPreset(preset);
+    }
+
+    private void PetPresetGrid_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || closing || applyingAppearance) return;
+        if (PetPresetGridBox.SelectedItem is not PetPreset preset) return;
+        ApplySelectedPreset(preset);
+    }
+
+    private void ApplySelectedPreset(PetPreset preset)
+    {
         applyingAppearance = true;
         LoadCompanionAppearance(preset.Appearance);
         applyingAppearance = false;
@@ -369,16 +417,137 @@ public partial class SettingsWindow
     {
         if (!IsInitialized || closing || applyingAppearance) return;
         model.UpdateFloatingState(roam: PetRoamBox.IsChecked == true);
+        SyncRoamControls();
+    }
+
+    private void PetRoamList_Changed(object sender, SelectionChangedEventArgs e) => ApplyRoamOptionChange(sender);
+
+    private void PetRoamToggle_Changed(object sender, RoutedEventArgs e) => ApplyRoamOptionChange(sender);
+
+    private void ApplyRoamOptionChange(object sender)
+    {
+        if (!IsInitialized || closing || applyingAppearance) return;
+        model.UpdateFloatingState(
+            roamStyle: sender == PetRoamStyleBox ? PetRoamStyleBox.SelectedValue as string : null,
+            roamSpeed: sender == PetRoamSpeedBox ? PetRoamSpeedBox.SelectedValue as string : null,
+            cursorMode: sender == PetCursorModeBox ? PetCursorModeBox.SelectedValue as string : null,
+            multiScreenRoam: sender == PetMultiScreenBox ? PetMultiScreenBox.IsChecked == true : null);
+        SyncRoamControls();
+    }
+
+    private void SyncRoamControls()
+    {
+        applyingAppearance = true;
+        PetRoamBox.IsChecked = model.FloatingLanRoam;
+        PetRoamStyleBox.SelectedValue = model.PetRoamStyle;
+        PetRoamSpeedBox.SelectedValue = model.PetRoamSpeed;
+        PetCursorModeBox.SelectedValue = model.PetCursorMode;
+        PetMultiScreenBox.IsChecked = model.PetMultiScreenRoam;
+        applyingAppearance = false;
+    }
+
+    private IEnumerable<(string Tag, System.Windows.Controls.RadioButton Button, FrameworkElement Panel, FrameworkElement? Section, System.Windows.Controls.RadioButton? CategoryButton, string Title)> CompanionSlots() =>
+    [
+        ("body", SlotBody, PetBodyPanel, SlotSectionBody, PetCatBody, "Body shape"),
+        ("pattern", SlotPattern, PetBodyPanel, SlotSectionPattern, PetCatBody, "Pattern"),
+        ("ears", SlotEars, PetBodyPanel, SlotSectionEars, PetCatBody, "Ears & horns"),
+        ("tail", SlotTail, PetBodyPanel, SlotSectionTail, PetCatBody, "Tail"),
+        ("feet", SlotFeet, PetBodyPanel, SlotSectionFeet, PetCatBody, "Feet"),
+        ("eyes", SlotEyes, PetFacePanel, SlotSectionEyes, PetCatFace, "Eyes"),
+        ("brows", SlotBrows, PetFacePanel, SlotSectionBrows, PetCatFace, "Eyebrows"),
+        ("mark", SlotMark, PetFacePanel, SlotSectionMark, PetCatFace, "Forehead mark"),
+        ("mouth", SlotMouth, PetFacePanel, SlotSectionMouth, PetCatFace, "Mouth"),
+        ("cheeks", SlotCheeks, PetFacePanel, SlotSectionCheeks, PetCatFace, "Cheeks"),
+        ("glasses", SlotGlasses, PetFacePanel, SlotSectionGlasses, PetCatFace, "Glasses"),
+        ("hat", SlotHat, PetGearPanel, SlotSectionHat, PetCatGear, "Headwear"),
+        ("outfit", SlotOutfit, PetGearPanel, SlotSectionOutfit, PetCatGear, "Outfit"),
+        ("back", SlotBack, PetGearPanel, SlotSectionBack, PetCatGear, "Back & wings"),
+        ("gesture", SlotGesture, PetGearPanel, SlotSectionGesture, PetCatGear, "Hand sign"),
+        ("prop", SlotProp, PetGearPanel, SlotSectionProp, PetCatGear, "Held & orbit"),
+        ("colors", SlotColors, PetColorsPanel, SlotSectionColorSwatches, PetCatColors, "Colors"),
+        ("outline", SlotOutline, PetColorsPanel, SlotSectionOutline, PetCatColors, "Outline"),
+        ("vibe", SlotVibe, PetMotionPanel, SlotSectionVibe, PetCatMotion, "Vibe & size"),
+        ("roam", SlotRoam, PetMotionPanel, SlotSectionRoam, PetCatMotion, "Roaming"),
+        ("traits", SlotTraits, PetMotionPanel, SlotSectionTraits, PetCatMotion, "Personality"),
+        ("aura", SlotAura, PetMotionPanel, SlotSectionAura, PetCatMotion, "Aura"),
+        ("presets", SlotPresets, PetPresetsPanel, null, null, "Presets"),
+        ("saved", SlotSaved, PetSavedPanel, null, null, "Saved & code")
+    ];
+
+    private void SelectSlotButton(string? tag)
+    {
+        syncingSlotUi = true;
+        foreach (var s in CompanionSlots()) s.Button.IsChecked = s.Tag == tag;
+        syncingSlotUi = false;
+    }
+
+    private void OpenCompanionSlot(string tag)
+    {
+        var slots = CompanionSlots().ToList();
+        var match = slots.FirstOrDefault(s => s.Tag == tag);
+        if (string.IsNullOrEmpty(match.Tag)) return;
+
+        FrameworkElement[] allPanels = [PetBodyPanel, PetFacePanel, PetGearPanel, PetColorsPanel, PetMotionPanel, PetPresetsPanel, PetSavedPanel];
+        foreach (var panel in allPanels) panel.Visibility = panel == match.Panel ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var s in slots)
+            if (s.Section is not null)
+                s.Section.Visibility = s.Section == match.Section ? Visibility.Visible : Visibility.Collapsed;
+
+        syncingSlotUi = true;
+        foreach (var cat in new[] { PetCatBody, PetCatFace, PetCatGear, PetCatColors, PetCatMotion })
+            cat.IsChecked = cat == match.CategoryButton;
+        syncingSlotUi = false;
+
+        if (PetActiveSlotTitle is not null) PetActiveSlotTitle.Text = match.Title;
+        CompanionOptionsScroller?.ScrollToTop();
+    }
+
+    private void CompanionOptionsScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (CompanionOptionsScroller is null) return;
+        double width = CompanionOptionsScroller.ViewportWidth;
+        if (width <= 0) width = CompanionOptionsScroller.ActualWidth - 18;
+        if (width <= 0) return;
+        int cols = Math.Clamp((int)Math.Floor((width + 5) / 80.0), 2, 6);
+        if (CompanionGridColumns != cols) CompanionGridColumns = cols;
+    }
+
+    private void PetSlotRing_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized || closing || syncingSlotUi || sender is not FrameworkElement { Tag: string tag }) return;
+        OpenCompanionSlot(tag);
     }
 
     private void PetCategory_Checked(object sender, RoutedEventArgs e)
     {
-        if (!IsInitialized || PetBodyPanel is null || sender is not FrameworkElement { Tag: string cat }) return;
-        PetBodyPanel.Visibility = cat == "Body" ? Visibility.Visible : Visibility.Collapsed;
-        PetFacePanel.Visibility = cat == "Face" ? Visibility.Visible : Visibility.Collapsed;
-        PetGearPanel.Visibility = cat == "Gear" ? Visibility.Visible : Visibility.Collapsed;
-        PetColorsPanel.Visibility = cat == "Colors" ? Visibility.Visible : Visibility.Collapsed;
-        PetMotionPanel.Visibility = cat == "Motion" ? Visibility.Visible : Visibility.Collapsed;
+        if (!IsInitialized || closing || syncingSlotUi || PetBodyPanel is null || sender is not FrameworkElement { Tag: string cat }) return;
+        FrameworkElement targetPanel = cat switch
+        {
+            "Face" => PetFacePanel,
+            "Gear" => PetGearPanel,
+            "Colors" => PetColorsPanel,
+            "Motion" => PetMotionPanel,
+            _ => PetBodyPanel
+        };
+        FrameworkElement[] allPanels = [PetBodyPanel, PetFacePanel, PetGearPanel, PetColorsPanel, PetMotionPanel, PetPresetsPanel, PetSavedPanel];
+        foreach (var panel in allPanels) panel.Visibility = panel == targetPanel ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var s in CompanionSlots())
+            if (s.Section is not null)
+                s.Section.Visibility = s.Panel == targetPanel ? Visibility.Visible : Visibility.Collapsed;
+
+        SelectSlotButton(null);
+        if (PetActiveSlotTitle is not null)
+        {
+            PetActiveSlotTitle.Text = cat switch
+            {
+                "Face" => "All face",
+                "Gear" => "All gear",
+                "Colors" => "All colors",
+                "Motion" => "All vibe & roam",
+                _ => "All body"
+            };
+        }
+        CompanionOptionsScroller?.ScrollToTop();
     }
 
     private void PetColor_Changed(object sender, SelectionChangedEventArgs e)

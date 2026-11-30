@@ -28,12 +28,13 @@ public sealed record PetAppearance(
     string Tail = "none",
     string Mark = "none",
     string Outline = "auto",
-    string EyeColor = "")
+    string EyeColor = "",
+    string Gesture = "none")
 {
     public static PetAppearance Default { get; } = new(
         "squircle", "auto", "dot", "smile", "blush",
         "none", "auto", "auto", "none", "none",
-        "paws", "solid", "bouncy", "", "", "", 1.0, "none", "none", "none", "none", "auto", "");
+        "paws", "solid", "bouncy", "", "", "", 1.0, "none", "none", "none", "none", "auto", "", "none");
 
     public static PetAppearance From(AppSettings s) => new(
         FloatingPetStyle.NormalizeBody(s.PetBody),
@@ -58,7 +59,8 @@ public sealed record PetAppearance(
         FloatingPetStyle.NormalizeTail(s.PetTail),
         FloatingPetStyle.NormalizeMark(s.PetMark),
         FloatingPetStyle.NormalizeOutline(s.PetOutline),
-        AppearanceOptions.NormalizeHex(s.PetEyeColor));
+        AppearanceOptions.NormalizeHex(s.PetEyeColor),
+        FloatingPetStyle.NormalizeGesture(s.PetGesture));
 
     public static PetAppearance? FromWireCode(string? petCode)
     {
@@ -107,7 +109,17 @@ public static class FloatingPetStyle
         new("mushroom", "Mushroom"),
         new("octo", "Octo"),
         new("drop", "Droplet"),
-        new("chonk", "Chonk")
+        new("chonk", "Chonk"),
+        new("catloaf", "Loaf"),
+        new("gem", "Crystal"),
+        new("flame", "Flame"),
+        new("pudding", "Pudding"),
+        new("onigiri", "Onigiri"),
+        new("phantom", "Phantom"),
+        new("capsule", "Gacha"),
+        new("chibi", "Chibi"),
+        new("acorn", "Acorn"),
+        new("prism", "Prism")
     ];
 
     public static IReadOnlyList<StyleOption> Ears { get; } =
@@ -129,6 +141,15 @@ public static class FloatingPetStyle
         new("dragon", "Dragon"),
         new("sheep", "Sheep"),
         new("leaf", "Leaves"),
+        new("wings", "Mini wings"),
+        new("ram", "Ram horns"),
+        new("frog", "Frog eyes"),
+        new("bat", "Bat ears"),
+        new("wolf", "Wolf"),
+        new("plume", "Angel tuft"),
+        new("radar", "Twin radar"),
+        new("royal", "Royal horns"),
+        new("shiba", "Shiba"),
         new(None, "None")
     ];
 
@@ -154,7 +175,18 @@ public static class FloatingPetStyle
         new("cyber", "Cyber"),
         new("fire", "Blazing"),
         new("crescent", "Crescent"),
-        new("diamond", "Diamond")
+        new("diamond", "Diamond"),
+        new("smug", "Smug"),
+        new("cash", "Cash"),
+        new("dizzy_x", "X_X"),
+        new("hypno", "Hypno"),
+        new("pixel", "Pixel"),
+        new("happy_arc", "Happy ^^"),
+        new("starburst", "Burst"),
+        new("target", "Target"),
+        new("tired", "Bags"),
+        new("love_swirl", "Love swirl"),
+        new("laser", "Laser")
     ];
 
     public static IReadOnlyList<StyleOption> Marks { get; } =
@@ -168,7 +200,11 @@ public static class FloatingPetStyle
         new("heart", "Heart"),
         new("bandaid", "Band-aid"),
         new("rune", "Rune"),
-        new("swirl", "Swirl")
+        new("swirl", "Swirl"),
+        new("crown", "Mini crown"),
+        new("blossom", "Blossom"),
+        new("stitch", "Stitch"),
+        new("halodot", "Ring dot")
     ];
 
     public static IReadOnlyList<StyleOption> Brows { get; } =
@@ -179,7 +215,13 @@ public static class FloatingPetStyle
         new("focused", "Fierce"),
         new("worried", "Puppy"),
         new("unibrow", "Unibrow"),
-        new("thick", "Bold")
+        new("thick", "Bold"),
+        new("raised", "Skeptical"),
+        new("scar", "Scar"),
+        new("lightning", "Bolt"),
+        new("starry", "Spark"),
+        new("arch", "Dramatic"),
+        new("notch", "Cut")
     ];
 
     public static IReadOnlyList<StyleOption> Mouths { get; } =
@@ -198,6 +240,15 @@ public static class FloatingPetStyle
         new("tongue", "Tongue out"),
         new("wide", "Big laugh"),
         new("vampire", "Vampire"),
+        new("grimace", "Grimace"),
+        new("surprised", ":O"),
+        new("chomp", "Munch"),
+        new("mask", "Mask"),
+        new("bubble", "Bubblegum"),
+        new("snack", "Snack stick"),
+        new("whistle_note", "Whistle"),
+        new("pacifier", "Binky"),
+        new("roar", "Roar"),
         new(None, "Quiet")
     ];
 
@@ -209,6 +260,9 @@ public static class FloatingPetStyle
         new("stripes", "Anime"),
         new("hearts", "Hearts"),
         new("stars", "Stars"),
+        new("bandaid", "Tape"),
+        new("glow", "Neon blush"),
+        new("swirls", "Swirls"),
         new(None, "Clean")
     ];
 
@@ -220,7 +274,16 @@ public static class FloatingPetStyle
         new("star", "Star shades"),
         new("monocle", "Monocle"),
         new("goggles", "Goggles"),
-        new("patch", "Eyepatch")
+        new("patch", "Eyepatch"),
+        new("holo", "Holo visor"),
+        new("heart_frames", "Heart frames"),
+        new("pixel_shades", "Deal with it"),
+        new("aviator", "Aviator"),
+        new("nerd", "Thick rims"),
+        new("kamina", "Sharp visor"),
+        new("swirl", "Swirl specs"),
+        new("scouter", "Scouter"),
+        new("domino", "Hero mask")
     ];
 
     public static IReadOnlyList<StyleOption> Hats { get; } =
@@ -250,7 +313,18 @@ public static class FloatingPetStyle
         new("ninja", "Ninja"),
         new("straw", "Straw hat"),
         new("jester", "Jester"),
-        new("oni", "Oni mask")
+        new("oni", "Oni mask"),
+        new("propeller", "Propeller"),
+        new("bucket", "Bucket hat"),
+        new("tiara", "Tiara"),
+        new("onigiri", "Onigiri"),
+        new("sharkfin", "Shark fin"),
+        new("helmet", "Astro helm"),
+        new("nurse", "Medic cap"),
+        new("santa", "Pom hat"),
+        new("cathood", "Cat hood"),
+        new("seraph_halo", "Seraph halo"),
+        new("duckie", "Duckie")
     ];
 
     public static IReadOnlyList<StyleOption> Outfits { get; } =
@@ -269,6 +343,15 @@ public static class FloatingPetStyle
         new("bandana", "Bandana"),
         new("chain", "Gold chain"),
         new("sweater", "Sweater"),
+        new("collar", "Dracula"),
+        new("overalls", "Overalls"),
+        new("suit", "Tuxedo"),
+        new("jersey", "Jersey"),
+        new("sailor", "Sailor"),
+        new("cloak", "Cloak clasp"),
+        new("frill", "Lace frill"),
+        new("track", "Track zip"),
+        new("labcoat", "Lab coat"),
         new(None, "Plain")
     ];
 
@@ -282,7 +365,15 @@ public static class FloatingPetStyle
         new("dragon", "Dragon tail"),
         new("shark", "Shark tail"),
         new("mermaid", "Mermaid"),
-        new("bolt", "Bolt tail")
+        new("bolt", "Bolt tail"),
+        new("plug", "Plug tail"),
+        new("peacock", "Plume"),
+        new("scorp", "Stinger"),
+        new("dino", "Spikes"),
+        new("squirrel", "Fluffy curl"),
+        new("kitsune", "Three tails"),
+        new("ribbon", "Streamers"),
+        new("flame", "Ember tail")
     ];
 
     public static IReadOnlyList<StyleOption> Outlines { get; } =
@@ -292,6 +383,9 @@ public static class FloatingPetStyle
         new("soft", "Soft tint"),
         new("gold", "Gold trim"),
         new("neon", "Neon edge"),
+        new("sticker", "Sticker edge"),
+        new("pastel", "Pastel ink"),
+        new("rainbow", "Prism edge"),
         new(None, "Lineless")
     ];
 
@@ -309,7 +403,38 @@ public static class FloatingPetStyle
         new("shark", "Shark fin"),
         new("dragon", "Dragon wings"),
         new("butterfly", "Butterfly"),
-        new("backpack", "Backpack")
+        new("backpack", "Backpack"),
+        new("seraph", "Seraph"),
+        new("swords", "Twin blades"),
+        new("bigbow", "Giant bow"),
+        new("cyber_wings", "Holo wings"),
+        new("phoenix", "Phoenix"),
+        new("halo_wheel", "Mech ring"),
+        new("scabbard", "Scabbard"),
+        new("leaf_cloak", "Leaf cape")
+    ];
+
+    public static IReadOnlyList<StyleOption> Gestures { get; } =
+    [
+        new(None, "None"),
+        new("peace", "Peace"),
+        new("thumbsup", "Thumbs up"),
+        new("middle", "Middle finger"),
+        new("wave", "Wave"),
+        new("rock", "Rock on"),
+        new("ok", "OK"),
+        new("heart", "Finger heart"),
+        new("point", "Point"),
+        new("fist", "Fist bump"),
+        new("salute", "Salute"),
+        new("flex", "Flex"),
+        new("shrug", "Shrug"),
+        new("callme", "Call me"),
+        new("snap", "Finger gun"),
+        new("clap", "Clap"),
+        new("pray", "Pray"),
+        new("crossed", "Luck"),
+        new("vulcan", "Vulcan")
     ];
 
     public static IReadOnlyList<StyleOption> Props { get; } =
@@ -333,7 +458,18 @@ public static class FloatingPetStyle
         new("staff", "Staff"),
         new("guitar", "Guitar"),
         new("pizza", "Pizza"),
-        new("orb", "Crystal orb")
+        new("orb", "Crystal orb"),
+        new("trophy", "Trophy"),
+        new("mic", "Mic"),
+        new("camera", "Camera"),
+        new("flag", "Flag"),
+        new("skateboard", "Skateboard"),
+        new("ramen", "Ramen"),
+        new("laptop", "Laptop"),
+        new("rose", "Rose"),
+        new("shuriken", "Shuriken"),
+        new("plush", "Mini plush"),
+        new("umbrella", "Parasol")
     ];
 
     public static IReadOnlyList<StyleOption> Auras { get; } =
@@ -348,7 +484,14 @@ public static class FloatingPetStyle
         new("flames", "Embers"),
         new("lightning", "Sparks"),
         new("snow", "Snowfall"),
-        new("runes", "Magic ring")
+        new("runes", "Magic ring"),
+        new("glitch", "Glitch"),
+        new("confetti", "Confetti"),
+        new("fire_ring", "Halo fire"),
+        new("rainbow", "Rainbow"),
+        new("love_orbit", "Love orbit"),
+        new("pixels", "Pixels"),
+        new("galaxy", "Nebula")
     ];
 
     public static IReadOnlyList<StyleOption> Feet { get; } =
@@ -358,6 +501,12 @@ public static class FloatingPetStyle
         new("sneakers", "Sneakers"),
         new("hover", "Hover"),
         new("wheels", "Rollers"),
+        new("springs", "Springs"),
+        new("flippers", "Flippers"),
+        new("claws", "Talons"),
+        new("skates", "Skates"),
+        new("slippers", "Slippers"),
+        new("rockets", "Jets"),
         new(None, "None")
     ];
 
@@ -373,7 +522,16 @@ public static class FloatingPetStyle
         new("grid", "Cyber"),
         new("hearts", "Hearts"),
         new("cow", "Cow"),
-        new("zigzag", "Zigzag")
+        new("zigzag", "Zigzag"),
+        new("checker", "Checker"),
+        new("calico", "Calico"),
+        new("scanlines", "Scanlines"),
+        new("band", "Stripe band"),
+        new("polka", "Polka dots"),
+        new("panda", "Panda"),
+        new("camo", "Camo"),
+        new("circuit", "Circuit"),
+        new("half", "Two-tone")
     ];
 
     public static IReadOnlyList<StyleOption> Vibes { get; } =
@@ -381,7 +539,33 @@ public static class FloatingPetStyle
         new("bouncy", "Bouncy"),
         new("calm", "Chill"),
         new("zoomies", "Zoomies"),
-        new("sleepy", "Sleepy")
+        new("sleepy", "Sleepy"),
+        new("hyper", "Hyper"),
+        new("floaty", "Floaty")
+    ];
+
+    public static IReadOnlyList<StyleOption> RoamStyles { get; } =
+    [
+        new("floor", "Bottom edge"),
+        new("anywhere", "Anywhere"),
+        new("edges", "Screen edges"),
+        new("bounce", "DVD bounce")
+    ];
+
+    public static IReadOnlyList<StyleOption> RoamSpeeds { get; } =
+    [
+        new("chill", "Chill"),
+        new("normal", "Normal"),
+        new("fast", "Fast"),
+        new("turbo", "Turbo")
+    ];
+
+    public static IReadOnlyList<StyleOption> CursorModes { get; } =
+    [
+        new("auto", "Auto"),
+        new("dodge", "Dodge cursor"),
+        new("chase", "Chase cursor"),
+        new("orbit", "Orbit cursor")
     ];
 
     public static IReadOnlyList<ColorOption> BodySwatches { get; } = BuildSwatches("Classic",
@@ -397,7 +581,13 @@ public static class FloatingPetStyle
         ("#334155", "Slate"),
         ("#1E1B4B", "Indigo"),
         ("#18181B", "Onyx"),
-        ("#DC2626", "Ruby")
+        ("#DC2626", "Ruby"),
+        ("#FBCFE8", "Bubblegum"),
+        ("#CCFBF1", "Seafoam"),
+        ("#FED7AA", "Apricot"),
+        ("#DDD6FE", "Lilac"),
+        ("#1F2937", "Charcoal"),
+        ("#FDE68A", "Gold")
     ]);
 
     public static IReadOnlyList<ColorOption> AccentSwatches { get; } = BuildSwatches("Classic",
@@ -413,7 +603,13 @@ public static class FloatingPetStyle
         ("#6366F1", "Indigo"),
         ("#84CC16", "Lime"),
         ("#1E293B", "Obsidian"),
-        ("#F8FAFC", "Pearl")
+        ("#F8FAFC", "Pearl"),
+        ("#14B8A6", "Teal"),
+        ("#D946EF", "Fuchsia"),
+        ("#0EA5E9", "Sky"),
+        ("#E11D48", "Cherry"),
+        ("#34D399", "Mint"),
+        ("#FDE047", "Sunburst")
     ]);
 
     public static IReadOnlyList<ColorOption> DetailSwatches { get; } = BuildSwatches("Classic",
@@ -429,7 +625,13 @@ public static class FloatingPetStyle
         ("#94A3B8", "Frost"),
         ("#FFFFFF", "White"),
         ("#1F2937", "Charcoal"),
-        ("#4ADE80", "Neon")
+        ("#4ADE80", "Neon"),
+        ("#FDBA74", "Peach"),
+        ("#22D3EE", "Aqua"),
+        ("#A78BFA", "Lavender"),
+        ("#FB7185", "Rose"),
+        ("#A3E635", "Lime"),
+        ("#F59E0B", "Amber")
     ]);
 
     public static IReadOnlyList<PetPreset> Presets { get; } =
@@ -464,12 +666,22 @@ public static class FloatingPetStyle
         new("Samurai", new("squircle", "none", "fire", "smirk", "none", "none", "samurai", "kimono", "cape", "katana", "boots", "solid", "calm", "#F8FAFC", "#DC2626", "#FACC15", 1.05, "focused", "flames", "none", "moon", "gold", "#EF4444")),
         new("Kitsune", new("round", "fox", "crescent", "cat", "blush", "none", "oni", "kimono", "none", "orb", "paws", "gradient", "bouncy", "#FFFDF9", "#F97316", "#F43F5E", 1.0, "soft", "runes", "fox", "gem", "gold", "#F59E0B")),
         new("Cyber Ninja", new("mecha", "cat", "cyber", "smirk", "stripes", "none", "ninja", "bandana", "jetpack", "katana", "sneakers", "grid", "zoomies", "#111827", "#06B6D4", "#A855F7", 1.05, "focused", "lightning", "bolt", "bolt", "neon", "#38BDF8")),
-        new("Celestial", new("star", "elf", "diamond", "smile", "stars", "none", "halo", "star", "angel", "staff", "hover", "cosmic", "calm", "#1E1B4B", "#6366F1", "#FACC15", 1.05, "soft", "stars", "mermaid", "moon", "gold", "#FDE68A"))
+        new("Celestial", new("star", "elf", "diamond", "smile", "stars", "none", "halo", "star", "angel", "staff", "hover", "cosmic", "calm", "#1E1B4B", "#6366F1", "#FACC15", 1.05, "soft", "stars", "mermaid", "moon", "gold", "#FDE68A")),
+        new("Cool Rebel", new("catloaf", "cat", "smug", "smirk", "none", "pixel_shades", "beanie", "chain", "none", "skateboard", "sneakers", "solid", "zoomies", "#334155", "#18181B", "#F59E0B", 1.0, "raised", "glitch", "cat", "none", "dark", "", "middle")),
+        new("Peace Idol", new("round", "bunny", "anime", "kiss", "hearts", "heart_frames", "tiara", "bowtie", "bigbow", "mic", "paws", "hearts", "bouncy", "#FCE7F3", "#EC4899", "#38BDF8", 1.0, "happy", "confetti", "bunny", "star", "soft", "#EC4899", "peace")),
+        new("Champ", new("pudding", "bear", "star", "wide", "blush", "none", "cap", "jersey", "cape", "trophy", "boots", "band", "bouncy", "#FEF3C7", "#EF4444", "#FACC15", 1.05, "happy", "sunburst", "none", "none", "auto", "", "thumbsup")),
+        new("Rock Starlet", new("flame", "ram", "fire", "grin", "stripes", "shades", "headphones", "collar", "bat", "guitar", "claws", "checker", "zoomies", "#18181B", "#EF4444", "#FACC15", 1.05, "focused", "fire_ring", "devil", "bolt", "neon", "#F97316", "rock")),
+        new("Duckie", new("chibi", "shiba", "happy_arc", "bubble", "blush", "round", "duckie", "sailor", "none", "umbrella", "flippers", "half", "bouncy", "#FFFDF9", "#FACC15", "#F472B6", 1.0, "happy", "bubbles", "ribbon", "blossom", "pastel", "", "wave")),
+        new("Astro Ace", new("capsule", "radar", "target", "smirk", "glow", "holo", "helmet", "track", "cyber_wings", "orbit", "rockets", "circuit", "floaty", "#E0F2FE", "#0EA5E9", "#22D3EE", 1.05, "focused", "galaxy", "plug", "halodot", "sticker", "#22D3EE", "salute")),
+        new("Gamer Gremlin", new("onigiri", "cat", "laser", "snack", "swirls", "nerd", "cathood", "hoodie", "halo_wheel", "laptop", "sneakers", "grid", "hyper", "#EDE9FE", "#A855F7", "#4ADE80", 1.0, "notch", "pixels", "squirrel", "stitch", "dark", "#4ADE80", "snap")),
+        new("Phoenix Mage", new("flame", "royal", "starburst", "roar", "glow", "none", "seraph_halo", "cloak", "phoenix", "staff", "hover", "gradient", "floaty", "#FEF3C7", "#F97316", "#FACC15", 1.08, "arch", "fire_ring", "flame", "crown", "gold", "#EF4444", "pray")),
+        new("Cozy Idol", new("acorn", "plume", "love_swirl", "pacifier", "hearts", "heart_frames", "flower", "frill", "bigbow", "plush", "slippers", "polka", "bouncy", "#FBCFE8", "#EC4899", "#FDE047", .95, "starry", "love_orbit", "kitsune", "blossom", "rainbow", "#EC4899", "heart")),
+        new("Street Skater", new("prism", "wolf", "smug", "grin", "bandaid", "kamina", "cap", "track", "scabbard", "skateboard", "skates", "camo", "hyper", "#334155", "#14B8A6", "#F59E0B", 1.05, "notch", "glitch", "flame", "bolt", "sticker", "#14B8A6", "callme"))
     ];
 
-    public static long CombinationCount { get; } =
-        (long)Bodies.Count * Ears.Count * Eyes.Count * Brows.Count * Mouths.Count * Cheeks.Count * Glasses.Count *
-        Hats.Count * Outfits.Count * Backs.Count * Props.Count * Auras.Count * Feet.Count * Patterns.Count * Vibes.Count;
+    public static double CombinationCount { get; } =
+        (double)Bodies.Count * Ears.Count * Eyes.Count * Brows.Count * Marks.Count * Mouths.Count * Cheeks.Count * Glasses.Count *
+        Hats.Count * Outfits.Count * Backs.Count * Tails.Count * Props.Count * Gestures.Count * Auras.Count * Feet.Count * Patterns.Count * Outlines.Count * Vibes.Count;
 
     public static string NormalizeBody(string? value) => NormalizeFrom(value, Bodies, "squircle");
     public static string NormalizeEars(string? value) => NormalizeFrom(value, Ears, Auto);
@@ -482,6 +694,7 @@ public static class FloatingPetStyle
     public static string NormalizeOutfit(string? value) => NormalizeFrom(value, Outfits, Auto);
     public static string NormalizeBack(string? value) => NormalizeFrom(value, Backs, None);
     public static string NormalizeProp(string? value) => NormalizeFrom(value, Props, None);
+    public static string NormalizeGesture(string? value) => NormalizeFrom(value, Gestures, None);
     public static string NormalizeAura(string? value) => NormalizeFrom(value, Auras, None);
     public static string NormalizeTail(string? value) => NormalizeFrom(value, Tails, None);
     public static string NormalizeMark(string? value) => NormalizeFrom(value, Marks, None);
@@ -489,6 +702,13 @@ public static class FloatingPetStyle
     public static string NormalizeFeet(string? value) => NormalizeFrom(value, Feet, "paws");
     public static string NormalizePattern(string? value) => NormalizeFrom(value, Patterns, "solid");
     public static string NormalizeVibe(string? value) => NormalizeFrom(value, Vibes, "bouncy");
+    public static string NormalizeRoamStyle(string? value, bool freeRoamFallback = false)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return freeRoamFallback ? "anywhere" : "floor";
+        return NormalizeFrom(value, RoamStyles, freeRoamFallback ? "anywhere" : "floor");
+    }
+    public static string NormalizeRoamSpeed(string? value) => NormalizeFrom(value, RoamSpeeds, "normal");
+    public static string NormalizeCursorMode(string? value) => NormalizeFrom(value, CursorModes, "auto");
     public static double ClampSize(double size) => double.IsFinite(size) ? Math.Round(Math.Clamp(size, MinSize, MaxSize), 2) : 1.0;
 
     public static void Apply(PetAppearance source, AppSettings target)
@@ -504,6 +724,7 @@ public static class FloatingPetStyle
         target.PetOutfit = NormalizeOutfit(source.Outfit);
         target.PetBack = NormalizeBack(source.Back);
         target.PetProp = NormalizeProp(source.Prop);
+        target.PetGesture = NormalizeGesture(source.Gesture);
         target.PetAura = NormalizeAura(source.Aura);
         target.PetTail = NormalizeTail(source.Tail);
         target.PetMark = NormalizeMark(source.Mark);
@@ -556,7 +777,8 @@ public static class FloatingPetStyle
             rng.Next(3) == 0 ? Pick(Tails, skipFirstIfRare: true) : None,
             rng.Next(3) == 0 ? Pick(Marks, skipFirstIfRare: true) : None,
             rng.Next(4) == 0 ? Pick(Outlines) : Auto,
-            rng.Next(3) == 0 ? PickColor(AccentSwatches) : "");
+            rng.Next(3) == 0 ? PickColor(AccentSwatches) : "",
+            rng.Next(2) == 0 ? Pick(Gestures, skipFirstIfRare: true) : None);
     }
 
     private static string NormalizeFrom(string? value, IReadOnlyList<StyleOption> catalog, string fallback)

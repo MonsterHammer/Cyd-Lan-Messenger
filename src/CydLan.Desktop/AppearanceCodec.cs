@@ -239,6 +239,7 @@ public static partial class AppearanceCodec
         public string? PetOutfit { get; set; }
         public string? PetBack { get; set; }
         public string? PetProp { get; set; }
+        public string? PetGesture { get; set; }
         public string? PetAura { get; set; }
         public string? PetFeet { get; set; }
         public string? PetPattern { get; set; }

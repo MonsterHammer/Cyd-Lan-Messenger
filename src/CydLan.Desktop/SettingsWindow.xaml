@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:CydLan.Desktop"
-        Style="{StaticResource {x:Type Window}}" Title="CydLan preferences" Width="748" Height="536" WindowStartupLocation="CenterOwner"
+        Style="{StaticResource {x:Type Window}}" Title="CydLan preferences" Width="940" Height="576" WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize" WindowStyle="None">
   <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0"/></shell:WindowChrome.WindowChrome>
   <Window.Resources>
@@ -234,14 +234,135 @@
         </Grid>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="PetVisualOptionGrid" TargetType="ListBox" BasedOn="{StaticResource SwatchGrid}">
+      <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Columns="{Binding CompanionGridColumns, RelativeSource={RelativeSource AncestorType=local:SettingsWindow}}" VerticalAlignment="Top"/></ItemsPanelTemplate></Setter.Value></Setter>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="0,0,5,5"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name, Mode=OneTime}"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Border x:Name="Card" MinWidth="68" Height="58" CornerRadius="{DynamicResource ControlCorner}"
+                          Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" ClipToBounds="True">
+                    <Grid>
+                      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="17"/></Grid.RowDefinitions>
+                      <local:PetPartThumb Grid.Row="0" Margin="2,2,2,0"
+                                          BaseStyle="{Binding StudioPreviewStyle, RelativeSource={RelativeSource AncestorType=local:SettingsWindow}}"
+                                          Slot="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}, Mode=OneTime}"
+                                          OptionValue="{Binding Value, Mode=OneTime}"/>
+                      <Border Grid.Row="1" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="3,0">
+                        <TextBlock Text="{Binding Name, Mode=OneTime}" Foreground="{DynamicResource Ink}" FontSize="9.5"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      </Border>
+                    </Grid>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                      <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                      <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                      <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="PetPresetOptionGrid" TargetType="ListBox" BasedOn="{StaticResource SwatchGrid}">
+      <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Columns="{Binding CompanionGridColumns, RelativeSource={RelativeSource AncestorType=local:SettingsWindow}}" VerticalAlignment="Top"/></ItemsPanelTemplate></Setter.Value></Setter>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="0,0,5,5"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name, Mode=OneTime}"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Border x:Name="Card" MinWidth="68" Height="58" CornerRadius="{DynamicResource ControlCorner}"
+                          Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" ClipToBounds="True">
+                    <Grid>
+                      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="17"/></Grid.RowDefinitions>
+                      <local:PetPartThumb Grid.Row="0" Margin="2,2,2,0" BaseStyle="{Binding Appearance, Mode=OneTime}" Slot="body"/>
+                      <Border Grid.Row="1" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="3,0">
+                        <TextBlock Text="{Binding Name, Mode=OneTime}" Foreground="{DynamicResource Ink}" FontSize="9.5"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      </Border>
+                    </Grid>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                      <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                      <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                      <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="PetSlotSquare" TargetType="RadioButton">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Frame" CornerRadius="8" Background="{DynamicResource Surface}"
+                    BorderBrush="{DynamicResource Line}" BorderThickness="1.2" ClipToBounds="True">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="13"/></Grid.RowDefinitions>
+                <local:PetPartThumb Grid.Row="0" Margin="3,2,3,0"
+                                    BaseStyle="{Binding StudioPreviewStyle, RelativeSource={RelativeSource AncestorType=local:SettingsWindow}}"
+                                    Slot="{TemplateBinding Tag}"/>
+                <TextBlock Grid.Row="1" x:Name="SlotLabel" Text="{TemplateBinding Content}" FontSize="9" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="2,0"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Muted}"/>
+                <Setter TargetName="SlotLabel" Property="Foreground" Value="{DynamicResource Ink}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
+                <Setter TargetName="SlotLabel" Property="Foreground" Value="{DynamicResource Ink}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
   <Border BorderBrush="{DynamicResource Line}" BorderThickness="1">
     <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="144"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Border Background="{DynamicResource Sidebar}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="NavPanel" Margin="8,0">
-          <Grid x:Name="TitleBar" Background="Transparent" Height="56"><TextBlock Text="Preferences" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/></Grid>
+        <StackPanel x:Name="NavPanel" Margin="6,0">
+          <Grid x:Name="TitleBar" Background="Transparent" Height="40"><TextBlock Text="Preferences" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/></Grid>
           <RadioButton Style="{StaticResource FilterRow}" Content="General" Tag="GeneralPage" Checked="Page_Checked" IsChecked="True"/>
           <RadioButton Style="{StaticResource FilterRow}" Content="Account" Tag="AccountPage" Checked="Page_Checked"/>
           <RadioButton Style="{StaticResource FilterRow}" Content="Messages" Tag="MessagesPage" Checked="Page_Checked"/>
@@ -254,27 +375,27 @@
         </StackPanel>
         </ScrollViewer>
       </Border>
-      <Grid Grid.Column="1" Margin="24,0,20,16">
-        <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/><RowDefinition Height="46"/></Grid.RowDefinitions>
+      <Grid Grid.Column="1" Margin="14,0,14,10">
+        <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="*"/><RowDefinition Height="38"/></Grid.RowDefinitions>
         <Grid x:Name="DragArea" Background="Transparent">
-          <Button Style="{StaticResource Icon}" Width="30" Height="30" HorizontalAlignment="Right" ToolTip="Close" Click="Cancel_Click"><local:Glyph Data="{DynamicResource IconClose}" Size="16"/></Button>
+          <Button Style="{StaticResource Icon}" Width="28" Height="28" HorizontalAlignment="Right" ToolTip="Close" Click="Cancel_Click"><local:Glyph Data="{DynamicResource IconClose}" Size="16"/></Button>
         </Grid>
         <Grid Grid.Row="1">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <StackPanel x:Name="AppearanceHeader" Visibility="Collapsed" Margin="0,0,8,0">
-              <TextBlock Text="Appearance" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
-              <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Margin="0,0,0,14">
+          <StackPanel x:Name="AppearanceHeader" Visibility="Collapsed" Margin="0">
+              <TextBlock Text="Appearance" Style="{StaticResource Heading}" Margin="0,0,0,2"/>
+              <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Margin="0,0,0,6">
                 <WrapPanel x:Name="AppearanceTabsPanel">
-                  <RadioButton x:Name="AppearanceThemesTab" Content="Themes" Tag="Themes" Style="{StaticResource Tab}" GroupName="AppearanceSection" IsChecked="True" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Themes tab"/>
-                  <RadioButton x:Name="AppearanceColorsTab" Content="Colors" Tag="Colors" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Colors tab"/>
-                  <RadioButton x:Name="AppearanceBubblesTab" Content="Bubbles" Tag="Bubbles" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Bubbles tab"/>
-                  <RadioButton x:Name="AppearanceTexturesTab" Content="Textures" Tag="Textures" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Textures tab"/>
-                  <RadioButton x:Name="AppearanceAmbientTab" Content="Ambient" Tag="Ambient" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Ambient tab"/>
-                  <RadioButton x:Name="AppearanceHeadersTab" Content="Headers" Tag="Headers" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Headers tab"/>
-                  <RadioButton x:Name="AppearancePanelsTab" Content="Panels" Tag="Panels" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Panels tab"/>
-                  <RadioButton x:Name="AppearanceAuraTab" Content="Aura" Tag="Aura" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Aura tab"/>
-                  <RadioButton x:Name="AppearanceCompanionTab" Content="Companion" Tag="Companion" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Companion tab"/>
-                  <RadioButton x:Name="AppearanceSceneTab" Content="Scene" Tag="Scene" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,10,0" AutomationProperties.Name="Scene tab"/>
+                  <RadioButton x:Name="AppearanceThemesTab" Content="Themes" Tag="Themes" Style="{StaticResource Tab}" GroupName="AppearanceSection" IsChecked="True" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Themes tab"/>
+                  <RadioButton x:Name="AppearanceColorsTab" Content="Colors" Tag="Colors" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Colors tab"/>
+                  <RadioButton x:Name="AppearanceBubblesTab" Content="Bubbles" Tag="Bubbles" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Bubbles tab"/>
+                  <RadioButton x:Name="AppearanceTexturesTab" Content="Textures" Tag="Textures" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Textures tab"/>
+                  <RadioButton x:Name="AppearanceAmbientTab" Content="Ambient" Tag="Ambient" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Ambient tab"/>
+                  <RadioButton x:Name="AppearanceHeadersTab" Content="Headers" Tag="Headers" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Headers tab"/>
+                  <RadioButton x:Name="AppearancePanelsTab" Content="Panels" Tag="Panels" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Panels tab"/>
+                  <RadioButton x:Name="AppearanceAuraTab" Content="Aura" Tag="Aura" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Aura tab"/>
+                  <RadioButton x:Name="AppearanceCompanionTab" Content="Companion" Tag="Companion" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Companion tab"/>
+                  <RadioButton x:Name="AppearanceSceneTab" Content="Scene" Tag="Scene" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" Margin="0,0,4,0" AutomationProperties.Name="Scene tab"/>
                   <RadioButton x:Name="AppearanceCustomizeTab" Content="Fonts &amp; bg" Tag="Customize" Style="{StaticResource Tab}" GroupName="AppearanceSection" Checked="AppearanceTab_Checked" AutomationProperties.Name="Fonts and background tab"/>
                 </WrapPanel>
               </Border>
@@ -2121,181 +2242,6 @@
                   </StackPanel>
                 </Border>
               </StackPanel>
-              <StackPanel x:Name="AppearanceCompanionSection" Visibility="Collapsed">
-                <Border Background="{DynamicResource Surface}" CornerRadius="{DynamicResource ControlCorner}" Padding="3" Margin="0,0,0,8">
-                  <UniformGrid Columns="3">
-                    <RadioButton x:Name="CompanionSlot0" Content="Pet 1 · Front" Tag="0" Style="{StaticResource Segment}" GroupName="CompanionSlot" IsChecked="True" Checked="CompanionSlot_Checked" AutomationProperties.Name="Edit Pet 1"/>
-                    <RadioButton x:Name="CompanionSlot1" Content="Pet 2 · Mid" Tag="1" Style="{StaticResource Segment}" GroupName="CompanionSlot" Checked="CompanionSlot_Checked" AutomationProperties.Name="Edit Pet 2"/>
-                    <RadioButton x:Name="CompanionSlot2" Content="Pet 3 · Back" Tag="2" Style="{StaticResource Segment}" GroupName="CompanionSlot" Checked="CompanionSlot_Checked" AutomationProperties.Name="Edit Pet 3"/>
-                  </UniformGrid>
-                </Border>
-                <Border Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                        CornerRadius="{DynamicResource PanelCorner}" Padding="10,9" Margin="0,0,0,10" ClipToBounds="True">
-                  <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="148"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border x:Name="PetStageBorder" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                            CornerRadius="{DynamicResource ControlCorner}" Height="108" ClipToBounds="True" Cursor="Hand"
-                            MouseLeftButtonDown="PetStage_Click" MouseEnter="PetStage_MouseEnter" MouseLeave="PetStage_MouseLeave">
-                      <Grid>
-                        <Border Background="{DynamicResource ChatColorFinishBrush}" IsHitTestVisible="False"/>
-                        <local:FloatingPetVisual x:Name="PetStudioPreview" Width="138" Height="104" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                                 RenderTransformOrigin="0.5,0.92">
-                          <local:FloatingPetVisual.RenderTransform>
-                            <ScaleTransform ScaleX="1.22" ScaleY="1.22"/>
-                          </local:FloatingPetVisual.RenderTransform>
-                        </local:FloatingPetVisual>
-                      </Grid>
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
-                      <DockPanel Margin="0,0,0,6">
-                        <TextBlock x:Name="PetComboSummary" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        <WrapPanel>
-                          <CheckBox x:Name="PetFloatingBox" Content="Pet 1" Margin="0,0,10,0" Checked="PetSlotFloating_Changed" Unchecked="PetSlotFloating_Changed" Tag="0" AutomationProperties.Name="Show Pet 1 on screen"/>
-                          <CheckBox x:Name="Pet2FloatingBox" Content="Pet 2" Margin="0,0,10,0" Checked="PetSlotFloating_Changed" Unchecked="PetSlotFloating_Changed" Tag="1" AutomationProperties.Name="Show Pet 2 on screen"/>
-                          <CheckBox x:Name="Pet3FloatingBox" Content="Pet 3" Margin="0,0,10,0" Checked="PetSlotFloating_Changed" Unchecked="PetSlotFloating_Changed" Tag="2" AutomationProperties.Name="Show Pet 3 on screen"/>
-                          <CheckBox x:Name="PetRoamBox" Content="Roam" Margin="0" Checked="PetRoam_Changed" Unchecked="PetRoam_Changed"/>
-                        </WrapPanel>
-                      </DockPanel>
-                      <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="Preset" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
-                        <ComboBox x:Name="PetPresetBox" Grid.Column="2" SelectedValuePath="Name"
-                                  SelectionChanged="PetPreset_Changed" AutomationProperties.Name="Companion presets"/>
-                      </Grid>
-                      <WrapPanel>
-                        <Button x:Name="PetHopButton" Content="Hop" Style="{StaticResource Secondary}" Padding="10,5" Margin="0,0,6,0" Click="PetHop_Click" AutomationProperties.Name="Hop companion preview"/>
-                        <Button x:Name="PetRandomizeButton" Content="Randomize" Style="{StaticResource Primary}" Padding="11,5" Margin="0,0,6,0" Click="PetRandomize_Click" AutomationProperties.Name="Randomize companion"/>
-                        <Button x:Name="PetResetButton" Content="Reset" Style="{StaticResource Secondary}" Padding="10,5" Margin="0" Click="PetReset_Click" AutomationProperties.Name="Reset companion"/>
-                      </WrapPanel>
-                    </StackPanel>
-                  </Grid>
-                </Border>
-                <Border Background="{DynamicResource Surface}" CornerRadius="{DynamicResource ControlCorner}" Padding="3" Margin="0,0,0,10">
-                  <UniformGrid Columns="5">
-                    <RadioButton x:Name="PetCatBody" Content="Body" Tag="Body" Style="{StaticResource Segment}" GroupName="PetCategory" IsChecked="True" Checked="PetCategory_Checked" AutomationProperties.Name="Companion body category"/>
-                    <RadioButton x:Name="PetCatFace" Content="Face" Tag="Face" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion face category"/>
-                    <RadioButton x:Name="PetCatGear" Content="Gear" Tag="Gear" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion gear category"/>
-                    <RadioButton x:Name="PetCatColors" Content="Colors" Tag="Colors" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion colors category"/>
-                    <RadioButton x:Name="PetCatMotion" Content="Vibe" Tag="Motion" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion vibe category"/>
-                  </UniformGrid>
-                </Border>
-                <StackPanel x:Name="PetBodyPanel">
-                  <TextBlock Text="Shape" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetBodyBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion body shape"/>
-                  <TextBlock Text="Pattern" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetPatternBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion pattern"/>
-                  <TextBlock Text="Ears &amp; horns" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetEarsBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion ears"/>
-                  <TextBlock Text="Tail" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetTailBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion tail"/>
-                  <TextBlock Text="Feet" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetFeetBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,6" AutomationProperties.Name="Companion feet"/>
-                </StackPanel>
-                <StackPanel x:Name="PetFacePanel" Visibility="Collapsed">
-                  <TextBlock Text="Eyes" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetEyesBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion eyes"/>
-                  <TextBlock Text="Eyebrows" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetBrowsBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion eyebrows"/>
-                  <TextBlock Text="Forehead mark" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetMarkBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion forehead mark"/>
-                  <TextBlock Text="Mouth" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetMouthBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion mouth"/>
-                  <TextBlock Text="Cheeks" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetCheeksBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion cheeks"/>
-                  <TextBlock Text="Glasses" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetGlassesBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,6" AutomationProperties.Name="Companion glasses"/>
-                </StackPanel>
-                <StackPanel x:Name="PetGearPanel" Visibility="Collapsed">
-                  <TextBlock Text="Headwear" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetHatBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion headwear"/>
-                  <TextBlock Text="Outfit" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetOutfitBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion outfit"/>
-                  <TextBlock Text="Back &amp; wings" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetBackBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion back accessory"/>
-                  <TextBlock Text="Held &amp; orbit" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetPropBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,6" AutomationProperties.Name="Companion prop"/>
-                </StackPanel>
-                <StackPanel x:Name="PetColorsPanel" Visibility="Collapsed">
-                  <DockPanel Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                      <local:ColorPickerButton x:Name="PetBodyColorPicker" FallbackBrush="#F0F2F3" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion body color picker"/>
-                      <TextBox x:Name="PetBodyHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion body color hex"/>
-                    </StackPanel>
-                    <TextBlock Text="Body color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
-                  </DockPanel>
-                  <ListBox x:Name="PetBodyColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,12" AutomationProperties.Name="Companion body color"/>
-                  <DockPanel Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                      <local:ColorPickerButton x:Name="PetAccentColorPicker" FallbackBrush="#3B7A8C" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion accent color picker"/>
-                      <TextBox x:Name="PetAccentHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion accent color hex"/>
-                    </StackPanel>
-                    <TextBlock Text="Accent color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
-                  </DockPanel>
-                  <ListBox x:Name="PetAccentColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,12" AutomationProperties.Name="Companion accent color"/>
-                  <DockPanel Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                      <local:ColorPickerButton x:Name="PetDetailColorPicker" FallbackBrush="#97769F" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion detail color picker"/>
-                      <TextBox x:Name="PetDetailHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion detail color hex"/>
-                    </StackPanel>
-                    <TextBlock Text="Detail color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
-                  </DockPanel>
-                  <ListBox x:Name="PetDetailColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,12" AutomationProperties.Name="Companion detail color"/>
-                  <DockPanel Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                      <local:ColorPickerButton x:Name="PetEyeColorPicker" FallbackBrush="#181F26" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion eye color picker"/>
-                      <TextBox x:Name="PetEyeHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion eye color hex"/>
-                    </StackPanel>
-                    <TextBlock Text="Eye color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
-                  </DockPanel>
-                  <ListBox x:Name="PetEyeColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,12" AutomationProperties.Name="Companion eye color"/>
-                  <TextBlock Text="Outline" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetOutlineBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,6" AutomationProperties.Name="Companion outline"/>
-                </StackPanel>
-                <StackPanel x:Name="PetMotionPanel" Visibility="Collapsed">
-                  <TextBlock Text="Vibe" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetVibeBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,12" AutomationProperties.Name="Companion vibe"/>
-                  <DockPanel Margin="0,0,0,6">
-                    <Button x:Name="PetTraitsClearButton" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource Secondary}" Padding="8,3" Margin="0" Click="PetTraitsClear_Click" Visibility="Collapsed" AutomationProperties.Name="Clear personality"/>
-                    <TextBlock Text="Personality" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/>
-                  </DockPanel>
-                  <ListBox x:Name="PetTraitsBox" Style="{StaticResource PillOptionGrid}" SelectionMode="Multiple" SelectedValuePath="Value" SelectionChanged="PetTraits_Changed" Margin="0,0,0,2" AutomationProperties.Name="Companion personality"/>
-                  <TextBlock x:Name="PetTraitsSummary" FontSize="12" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                  <TextBlock Text="Personality presets" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetTraitPresetBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetTraitPreset_Changed" Margin="0,0,0,12" AutomationProperties.Name="Personality presets"/>
-                  <TextBlock Text="Aura" Style="{StaticResource Label}"/>
-                  <ListBox x:Name="PetAuraBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,12" AutomationProperties.Name="Companion aura"/>
-                  <DockPanel Margin="0,0,0,4">
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=PetSizeBox, StringFormat=P0}" Foreground="{DynamicResource Muted}"/>
-                    <TextBlock Text="Size" Style="{StaticResource Label}" Margin="0"/>
-                  </DockPanel>
-                  <Slider x:Name="PetSizeBox" Style="{StaticResource BackgroundSlider}" Minimum=".75" Maximum="5" TickFrequency=".05"
-                          SmallChange=".05" LargeChange=".15" IsSnapToTickEnabled="True" ValueChanged="PetSize_SliderChanged"
-                          AutomationProperties.Name="Companion size" Margin="0,0,0,6"/>
-                </StackPanel>
-                <Separator Margin="0,10,0,12" Background="{DynamicResource Line}"/>
-                <DockPanel Margin="0,0,0,6">
-                  <TextBlock x:Name="PetStatusText" DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontSize="12" VerticalAlignment="Center"/>
-                  <TextBlock Text="Saved companions" Style="{StaticResource Label}" Margin="0"/>
-                </DockPanel>
-                <Grid Margin="0,0,0,8">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <ComboBox x:Name="SavedPetBox" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Saved companions"/>
-                  <Button x:Name="LoadSavedPetButton" Grid.Column="1" Content="Load" Style="{StaticResource Secondary}" Margin="8,0,0,0" Click="LoadSavedPet_Click"/>
-                  <Button x:Name="DeleteSavedPetButton" Grid.Column="2" Content="Delete" Style="{StaticResource Secondary}" Margin="6,0,0,0" Click="DeleteSavedPet_Click"/>
-                </Grid>
-                <Grid Margin="0,0,0,10">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBox x:Name="SavedPetNameBox" MaxLength="40" AutomationProperties.Name="Companion name"/>
-                  <Button Grid.Column="1" Content="Save companion" Style="{StaticResource Secondary}" Margin="8,0,0,0" Click="SavePet_Click"/>
-                </Grid>
-                <TextBlock Text="Companion code" Style="{StaticResource Label}"/>
-                <Grid Margin="0,0,0,4">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBox x:Name="PetCodeBox" MaxLength="768" AutomationProperties.Name="Companion code"/>
-                  <Button Grid.Column="1" Content="Copy code" Style="{StaticResource Secondary}" Margin="8,0,0,0" Click="CopyPetCode_Click"/>
-                  <Button Grid.Column="2" Content="Import" Style="{StaticResource Secondary}" Margin="6,0,0,0" Click="ImportPetCode_Click"/>
-                </Grid>
-              </StackPanel>
               <StackPanel x:Name="AppearanceSceneSection" Visibility="Collapsed">
                 <DockPanel Margin="0,0,0,6">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -2821,6 +2767,349 @@
             </StackPanel>
           </Grid>
         </ScrollViewer>
+        <Grid x:Name="AppearanceCompanionSection" Grid.Row="1" Visibility="Collapsed" Margin="0">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
+
+          <!-- Compact top bar: squad slots, preset dropdown, quick actions & on-screen checkboxes -->
+          <StackPanel Grid.Row="0" Margin="0,0,0,4">
+            <DockPanel Margin="0,0,0,3">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <ComboBox x:Name="PetPresetBox" Width="136" SelectedValuePath="Name" Margin="0,0,5,0"
+                          SelectionChanged="PetPreset_Changed" AutomationProperties.Name="Companion presets"/>
+                <Button x:Name="PetHopButton" Content="Hop" Style="{StaticResource Secondary}" Padding="9,4" Margin="0,0,5,0" Click="PetHop_Click" AutomationProperties.Name="Hop companion preview"/>
+                <Button x:Name="PetRandomizeButton" Content="Randomize" Style="{StaticResource Primary}" Padding="10,4" Margin="0,0,5,0" Click="PetRandomize_Click" AutomationProperties.Name="Randomize companion"/>
+                <Button x:Name="PetResetButton" Content="Reset" Style="{StaticResource Secondary}" Padding="9,4" Margin="0" Click="PetReset_Click" AutomationProperties.Name="Reset companion"/>
+              </StackPanel>
+              <Border Background="{DynamicResource Surface}" CornerRadius="{DynamicResource ControlCorner}" Padding="2" Width="216" HorizontalAlignment="Left">
+                <UniformGrid Columns="3">
+                  <RadioButton x:Name="CompanionSlot0" Content="Pet 1" Tag="0" Style="{StaticResource Segment}" GroupName="CompanionSlot" IsChecked="True" Checked="CompanionSlot_Checked" AutomationProperties.Name="Edit Pet 1"/>
+                  <RadioButton x:Name="CompanionSlot1" Content="Pet 2" Tag="1" Style="{StaticResource Segment}" GroupName="CompanionSlot" Checked="CompanionSlot_Checked" AutomationProperties.Name="Edit Pet 2"/>
+                  <RadioButton x:Name="CompanionSlot2" Content="Pet 3" Tag="2" Style="{StaticResource Segment}" GroupName="CompanionSlot" Checked="CompanionSlot_Checked" AutomationProperties.Name="Edit Pet 3"/>
+                </UniformGrid>
+              </Border>
+            </DockPanel>
+            <DockPanel>
+              <TextBlock x:Name="PetComboSummary" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"/>
+              <WrapPanel VerticalAlignment="Center">
+                <CheckBox x:Name="PetFloatingBox" Content="Pet 1" Margin="0,0,12,0" Checked="PetSlotFloating_Changed" Unchecked="PetSlotFloating_Changed" Tag="0" AutomationProperties.Name="Show Pet 1 on screen"/>
+                <CheckBox x:Name="Pet2FloatingBox" Content="Pet 2" Margin="0,0,12,0" Checked="PetSlotFloating_Changed" Unchecked="PetSlotFloating_Changed" Tag="1" AutomationProperties.Name="Show Pet 2 on screen"/>
+                <CheckBox x:Name="Pet3FloatingBox" Content="Pet 3" Margin="0,0,12,0" Checked="PetSlotFloating_Changed" Unchecked="PetSlotFloating_Changed" Tag="2" AutomationProperties.Name="Show Pet 3 on screen"/>
+                <CheckBox x:Name="PetRoamBox" Content="Roam" Margin="0" Checked="PetRoam_Changed" Unchecked="PetRoam_Changed"/>
+              </WrapPanel>
+            </DockPanel>
+          </StackPanel>
+
+          <!-- Main 2-column studio: Left pinned Centered Pet + 24 Squares | Right full-height Option Picker -->
+          <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="344"/>
+              <ColumnDefinition Width="10"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Column: Centered Live Pet + 24 Surrounding Squares (never scrolls or clips) -->
+            <Grid x:Name="PetRingGrid" Grid.Column="0" MaxHeight="356" VerticalAlignment="Stretch">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="10*"/>
+                <RowDefinition Height="3"/>
+                <RowDefinition Height="10*"/>
+                <RowDefinition Height="4"/>
+                <RowDefinition Height="42*"/>
+                <RowDefinition Height="4"/>
+                <RowDefinition Height="10*"/>
+                <RowDefinition Height="3"/>
+                <RowDefinition Height="10*"/>
+              </Grid.RowDefinitions>
+
+              <!-- Top Row 1 (head zone) -->
+              <UniformGrid Grid.Row="0" Columns="4" Rows="1">
+                <RadioButton x:Name="SlotHat" Content="Hat" Tag="hat" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,4,0" AutomationProperties.Name="Headwear"/>
+                <RadioButton x:Name="SlotEars" Content="Ears" Tag="ears" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,4,0" AutomationProperties.Name="Ears and horns"/>
+                <RadioButton x:Name="SlotMark" Content="Mark" Tag="mark" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,4,0" AutomationProperties.Name="Forehead mark"/>
+                <RadioButton x:Name="SlotAura" Content="Aura" Tag="aura" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0" AutomationProperties.Name="Aura"/>
+              </UniformGrid>
+
+              <!-- Top Row 2 (face zone) -->
+              <UniformGrid Grid.Row="2" Columns="4" Rows="1">
+                <RadioButton x:Name="SlotBrows" Content="Brows" Tag="brows" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,4,0" AutomationProperties.Name="Eyebrows"/>
+                <RadioButton x:Name="SlotEyes" Content="Eyes" Tag="eyes" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,4,0" AutomationProperties.Name="Eyes"/>
+                <RadioButton x:Name="SlotGlasses" Content="Glasses" Tag="glasses" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,4,0" AutomationProperties.Name="Glasses"/>
+                <RadioButton x:Name="SlotCheeks" Content="Cheeks" Tag="cheeks" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0" AutomationProperties.Name="Cheeks"/>
+              </UniformGrid>
+
+              <!-- Middle: Left 3 squares + CENTERED LIVE PET STAGE + Right 3 squares -->
+              <Grid Grid.Row="4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="68"/>
+                  <ColumnDefinition Width="4"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="4"/>
+                  <ColumnDefinition Width="68"/>
+                </Grid.ColumnDefinitions>
+
+                <UniformGrid Grid.Column="0" Columns="1" Rows="3">
+                  <RadioButton x:Name="SlotMouth" Content="Mouth" Tag="mouth" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,0,3" AutomationProperties.Name="Mouth"/>
+                  <RadioButton x:Name="SlotBody" Content="Body" Tag="body" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" IsChecked="True" Checked="PetSlotRing_Checked" Margin="0,0,0,3" AutomationProperties.Name="Body shape"/>
+                  <RadioButton x:Name="SlotPattern" Content="Pattern" Tag="pattern" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0" AutomationProperties.Name="Pattern"/>
+                </UniformGrid>
+
+                <Border x:Name="PetStageBorder" Grid.Column="2" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                        CornerRadius="{DynamicResource PanelCorner}" ClipToBounds="True" Cursor="Hand"
+                        MouseLeftButtonDown="PetStage_Click" MouseEnter="PetStage_MouseEnter" MouseLeave="PetStage_MouseLeave">
+                  <Grid>
+                    <Border Background="{DynamicResource ChatColorFinishBrush}" IsHitTestVisible="False"/>
+                    <Border Background="{DynamicResource Accent}" Opacity="0.18" IsHitTestVisible="False">
+                      <Border.OpacityMask>
+                        <RadialGradientBrush RadiusX="0.52" RadiusY="0.55">
+                          <GradientStop Color="#FFFFFFFF" Offset="0"/>
+                          <GradientStop Color="#00FFFFFF" Offset="1"/>
+                        </RadialGradientBrush>
+                      </Border.OpacityMask>
+                    </Border>
+                    <Viewbox Stretch="Uniform" VerticalAlignment="Bottom" MaxHeight="162" Margin="6,6,6,2">
+                      <local:FloatingPetVisual x:Name="PetStudioPreview" Width="154" Height="118"/>
+                    </Viewbox>
+                  </Grid>
+                </Border>
+
+                <UniformGrid Grid.Column="4" Columns="1" Rows="3">
+                  <RadioButton x:Name="SlotBack" Content="Back" Tag="back" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,0,3" AutomationProperties.Name="Back and wings"/>
+                  <RadioButton x:Name="SlotOutfit" Content="Outfit" Tag="outfit" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,0,3" AutomationProperties.Name="Outfit"/>
+                  <RadioButton x:Name="SlotGesture" Content="Hand" Tag="gesture" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0" AutomationProperties.Name="Hand sign"/>
+                </UniformGrid>
+              </Grid>
+
+              <!-- Bottom Row 1 (gear, limbs, style) -->
+              <UniformGrid Grid.Row="6" Columns="5" Rows="1">
+                <RadioButton x:Name="SlotProp" Content="Prop" Tag="prop" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Held and orbit"/>
+                <RadioButton x:Name="SlotTail" Content="Tail" Tag="tail" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Tail"/>
+                <RadioButton x:Name="SlotFeet" Content="Feet" Tag="feet" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Feet"/>
+                <RadioButton x:Name="SlotColors" Content="Colors" Tag="colors" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Colors"/>
+                <RadioButton x:Name="SlotOutline" Content="Outline" Tag="outline" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0" AutomationProperties.Name="Outline"/>
+              </UniformGrid>
+
+              <!-- Bottom Row 2 (vibe, roam, traits, presets, saved) -->
+              <UniformGrid Grid.Row="8" Columns="5" Rows="1">
+                <RadioButton x:Name="SlotVibe" Content="Vibe" Tag="vibe" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Vibe and size"/>
+                <RadioButton x:Name="SlotRoam" Content="Roam" Tag="roam" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Roaming"/>
+                <RadioButton x:Name="SlotTraits" Content="Traits" Tag="traits" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Personality traits"/>
+                <RadioButton x:Name="SlotPresets" Content="Presets" Tag="presets" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0,0,3,0" AutomationProperties.Name="Preset gallery"/>
+                <RadioButton x:Name="SlotSaved" Content="Saved" Tag="saved" Style="{StaticResource PetSlotSquare}" GroupName="PetSlotRing" Checked="PetSlotRing_Checked" Margin="0" AutomationProperties.Name="Saved companions"/>
+              </UniformGrid>
+            </Grid>
+
+            <!-- Right Column: Category strip + Full-Height Scrollable Option Picker Tray -->
+            <Grid Grid.Column="2">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+
+              <Border Grid.Row="0" Background="{DynamicResource Surface}" CornerRadius="{DynamicResource ControlCorner}" Padding="2" Margin="0,0,0,4">
+                <UniformGrid Columns="5">
+                  <RadioButton x:Name="PetCatBody" Content="Body" Tag="Body" Style="{StaticResource Segment}" GroupName="PetCategory" IsChecked="True" Checked="PetCategory_Checked" AutomationProperties.Name="Companion body category"/>
+                  <RadioButton x:Name="PetCatFace" Content="Face" Tag="Face" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion face category"/>
+                  <RadioButton x:Name="PetCatGear" Content="Gear" Tag="Gear" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion gear category"/>
+                  <RadioButton x:Name="PetCatColors" Content="Colors" Tag="Colors" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion colors category"/>
+                  <RadioButton x:Name="PetCatMotion" Content="Vibe" Tag="Motion" Style="{StaticResource Segment}" GroupName="PetCategory" Checked="PetCategory_Checked" AutomationProperties.Name="Companion vibe category"/>
+                </UniformGrid>
+              </Border>
+
+              <TextBlock x:Name="PetActiveSlotTitle" Grid.Row="1" Foreground="{DynamicResource Accent}" FontSize="11.5" FontWeight="SemiBold" Margin="2,0,0,4"/>
+
+              <Border Grid.Row="2" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{DynamicResource PanelCorner}" Padding="7,6,3,6">
+                <ScrollViewer x:Name="CompanionOptionsScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" SizeChanged="CompanionOptionsScroller_SizeChanged">
+                  <StackPanel Margin="0,0,1,2">
+                <StackPanel x:Name="PetBodyPanel">
+                  <StackPanel x:Name="SlotSectionBody">
+                    <TextBlock Text="Shape" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetBodyBox" Tag="body" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion body shape"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionPattern">
+                    <TextBlock Text="Pattern" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetPatternBox" Tag="pattern" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion pattern"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionEars">
+                    <TextBlock Text="Ears &amp; horns" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetEarsBox" Tag="ears" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion ears"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionTail">
+                    <TextBlock Text="Tail" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetTailBox" Tag="tail" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion tail"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionFeet">
+                    <TextBlock Text="Feet" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetFeetBox" Tag="feet" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,4" AutomationProperties.Name="Companion feet"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="PetFacePanel" Visibility="Collapsed">
+                  <StackPanel x:Name="SlotSectionEyes">
+                    <TextBlock Text="Eyes" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetEyesBox" Tag="eyes" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion eyes"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionBrows">
+                    <TextBlock Text="Eyebrows" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetBrowsBox" Tag="brows" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion eyebrows"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionMark">
+                    <TextBlock Text="Forehead mark" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetMarkBox" Tag="mark" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion forehead mark"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionMouth">
+                    <TextBlock Text="Mouth" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetMouthBox" Tag="mouth" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion mouth"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionCheeks">
+                    <TextBlock Text="Cheeks" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetCheeksBox" Tag="cheeks" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion cheeks"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionGlasses">
+                    <TextBlock Text="Glasses" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetGlassesBox" Tag="glasses" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,4" AutomationProperties.Name="Companion glasses"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="PetGearPanel" Visibility="Collapsed">
+                  <StackPanel x:Name="SlotSectionHat">
+                    <TextBlock Text="Headwear" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetHatBox" Tag="hat" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion headwear"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionOutfit">
+                    <TextBlock Text="Outfit" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetOutfitBox" Tag="outfit" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion outfit"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionBack">
+                    <TextBlock Text="Back &amp; wings" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetBackBox" Tag="back" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion back accessory"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionGesture">
+                    <TextBlock Text="Hand sign" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetGestureBox" Tag="gesture" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion hand sign"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionProp">
+                    <TextBlock Text="Held &amp; orbit" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetPropBox" Tag="prop" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,4" AutomationProperties.Name="Companion prop"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="PetColorsPanel" Visibility="Collapsed">
+                  <StackPanel x:Name="SlotSectionColorSwatches">
+                    <DockPanel Margin="0,0,0,4">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <local:ColorPickerButton x:Name="PetBodyColorPicker" FallbackBrush="#F0F2F3" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion body color picker"/>
+                        <TextBox x:Name="PetBodyHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion body color hex"/>
+                      </StackPanel>
+                      <TextBlock Text="Body color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
+                    </DockPanel>
+                    <ListBox x:Name="PetBodyColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion body color"/>
+                    <DockPanel Margin="0,0,0,4">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <local:ColorPickerButton x:Name="PetAccentColorPicker" FallbackBrush="#3B7A8C" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion accent color picker"/>
+                        <TextBox x:Name="PetAccentHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion accent color hex"/>
+                      </StackPanel>
+                      <TextBlock Text="Accent color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
+                    </DockPanel>
+                    <ListBox x:Name="PetAccentColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion accent color"/>
+                    <DockPanel Margin="0,0,0,4">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <local:ColorPickerButton x:Name="PetDetailColorPicker" FallbackBrush="#97769F" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion detail color picker"/>
+                        <TextBox x:Name="PetDetailHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion detail color hex"/>
+                      </StackPanel>
+                      <TextBlock Text="Detail color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
+                    </DockPanel>
+                    <ListBox x:Name="PetDetailColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion detail color"/>
+                    <DockPanel Margin="0,0,0,4">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <local:ColorPickerButton x:Name="PetEyeColorPicker" FallbackBrush="#181F26" Margin="0,0,6,0" ColorChanged="PetColorPicker_Changed" AutomationProperties.Name="Companion eye color picker"/>
+                        <TextBox x:Name="PetEyeHexBox" Width="84" MaxLength="9" Padding="8,4" FontSize="12" LostKeyboardFocus="PetHex_Committed" KeyDown="PetHex_KeyDown" AutomationProperties.Name="Companion eye color hex"/>
+                      </StackPanel>
+                      <TextBlock Text="Eye color" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
+                    </DockPanel>
+                    <ListBox x:Name="PetEyeColorBox" Style="{StaticResource ColorChipGrid}" SelectedValuePath="Value" SelectionChanged="PetColor_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion eye color"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionOutline">
+                    <TextBlock Text="Outline" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetOutlineBox" Tag="outline" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,4" AutomationProperties.Name="Companion outline"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="PetMotionPanel" Visibility="Collapsed">
+                  <StackPanel x:Name="SlotSectionVibe">
+                    <TextBlock Text="Vibe" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetVibeBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,10" AutomationProperties.Name="Companion vibe"/>
+                    <DockPanel Margin="0,0,0,4">
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=PetSizeBox, StringFormat=P0}" Foreground="{DynamicResource Muted}"/>
+                      <TextBlock Text="Size" Style="{StaticResource Label}" Margin="0"/>
+                    </DockPanel>
+                    <Slider x:Name="PetSizeBox" Style="{StaticResource BackgroundSlider}" Minimum=".75" Maximum="5" TickFrequency=".05"
+                            SmallChange=".05" LargeChange=".15" IsSnapToTickEnabled="True" ValueChanged="PetSize_SliderChanged"
+                            AutomationProperties.Name="Companion size" Margin="0,0,0,8"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionRoam">
+                    <TextBlock Text="Roam style" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetRoamStyleBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetRoamList_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion roam style"/>
+                    <TextBlock Text="Roam pace" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetRoamSpeedBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetRoamList_Changed" Margin="0,0,0,8" AutomationProperties.Name="Companion roam pace"/>
+                    <TextBlock Text="Cursor" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetCursorModeBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetRoamList_Changed" Margin="0,0,0,6" AutomationProperties.Name="Companion cursor response"/>
+                    <CheckBox x:Name="PetMultiScreenBox" Content="All screens" Margin="0,0,0,8" Checked="PetRoamToggle_Changed" Unchecked="PetRoamToggle_Changed" AutomationProperties.Name="Roam across all desktop screens"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionTraits">
+                    <DockPanel Margin="0,0,0,6">
+                      <Button x:Name="PetTraitsClearButton" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource Secondary}" Padding="8,3" Margin="0" Click="PetTraitsClear_Click" Visibility="Collapsed" AutomationProperties.Name="Clear personality"/>
+                      <TextBlock Text="Personality" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ListBox x:Name="PetTraitsBox" Style="{StaticResource PillOptionGrid}" SelectionMode="Multiple" SelectedValuePath="Value" SelectionChanged="PetTraits_Changed" Margin="0,0,0,2" AutomationProperties.Name="Companion personality"/>
+                    <TextBlock x:Name="PetTraitsSummary" FontSize="12" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock Text="Personality presets" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetTraitPresetBox" Style="{StaticResource PillOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetTraitPreset_Changed" Margin="0,0,0,8" AutomationProperties.Name="Personality presets"/>
+                  </StackPanel>
+                  <StackPanel x:Name="SlotSectionAura">
+                    <TextBlock Text="Aura" Style="{StaticResource Label}"/>
+                    <ListBox x:Name="PetAuraBox" Tag="aura" Style="{StaticResource PetVisualOptionGrid}" SelectedValuePath="Value" SelectionChanged="PetOption_Changed" Margin="0,0,0,6" AutomationProperties.Name="Companion aura"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="PetPresetsPanel" Visibility="Collapsed">
+                  <TextBlock Text="Presets" Style="{StaticResource Label}"/>
+                  <ListBox x:Name="PetPresetGridBox" Style="{StaticResource PetPresetOptionGrid}" SelectedValuePath="Name" SelectionChanged="PetPresetGrid_Changed" Margin="0,0,0,4" AutomationProperties.Name="Companion preset gallery"/>
+                </StackPanel>
+
+                <StackPanel x:Name="PetSavedPanel" Visibility="Collapsed">
+                  <DockPanel Margin="0,0,0,6">
+                    <TextBlock x:Name="PetStatusText" DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontSize="12" VerticalAlignment="Center"/>
+                    <TextBlock Text="Saved companions" Style="{StaticResource Label}" Margin="0"/>
+                  </DockPanel>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <ComboBox x:Name="SavedPetBox" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Saved companions"/>
+                    <Button x:Name="LoadSavedPetButton" Grid.Column="1" Content="Load" Style="{StaticResource Secondary}" Margin="8,0,0,0" Click="LoadSavedPet_Click"/>
+                    <Button x:Name="DeleteSavedPetButton" Grid.Column="2" Content="Delete" Style="{StaticResource Secondary}" Margin="6,0,0,0" Click="DeleteSavedPet_Click"/>
+                  </Grid>
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBox x:Name="SavedPetNameBox" MaxLength="40" AutomationProperties.Name="Companion name"/>
+                    <Button Grid.Column="1" Content="Save companion" Style="{StaticResource Secondary}" Margin="8,0,0,0" Click="SavePet_Click"/>
+                  </Grid>
+                  <TextBlock Text="Companion code" Style="{StaticResource Label}"/>
+                  <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBox x:Name="PetCodeBox" MaxLength="768" AutomationProperties.Name="Companion code"/>
+                    <Button Grid.Column="1" Content="Copy code" Style="{StaticResource Secondary}" Margin="8,0,0,0" Click="CopyPetCode_Click"/>
+                    <Button Grid.Column="2" Content="Import" Style="{StaticResource Secondary}" Margin="6,0,0,0" Click="ImportPetCode_Click"/>
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          </Grid>
+          </Grid>
+        </Grid>
         </Grid>
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
           <Button Content="Cancel" Style="{StaticResource Secondary}" Click="Cancel_Click" Margin="0,0,8,0"/>

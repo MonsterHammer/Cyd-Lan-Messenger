@@ -201,6 +201,14 @@ public sealed class AppSettings
     public bool FloatingLanRoam { get; set; }
     /// <summary>The companion wanders anywhere on screen instead of along the bottom edge.</summary>
     public bool PetFreeRoam { get; set; }
+    /// <summary>Roaming pattern when floating roam is enabled: floor, anywhere, edges, or bounce.</summary>
+    public string PetRoamStyle { get; set; } = "";
+    /// <summary>Roaming pace: chill, normal, fast, or turbo.</summary>
+    public string PetRoamSpeed { get; set; } = "normal";
+    /// <summary>How the floating pet reacts to the cursor: auto, dodge, or chase.</summary>
+    public string PetCursorMode { get; set; } = "auto";
+    /// <summary>Allow floating pets to roam across all connected desktop monitors.</summary>
+    public bool PetMultiScreenRoam { get; set; }
     public PetProgress PetGame { get; set; } = new();
     public double? FloatingLanLeft { get; set; }
     public double? FloatingLanTop { get; set; }
@@ -214,6 +222,7 @@ public sealed class AppSettings
     public string PetOutfit { get; set; } = "auto";
     public string PetBack { get; set; } = "none";
     public string PetProp { get; set; } = "none";
+    public string PetGesture { get; set; } = "none";
     public string PetFeet { get; set; } = "paws";
     public string PetPattern { get; set; } = "solid";
     public string PetVibe { get; set; } = "bouncy";

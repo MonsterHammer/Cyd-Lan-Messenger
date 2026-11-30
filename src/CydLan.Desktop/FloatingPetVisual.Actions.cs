@@ -14,7 +14,7 @@ namespace CydLan.Desktop;
 public sealed partial class FloatingPetVisual
 {
     private double poseSpin, poseLift, poseStretchX = 1, poseStretchY = 1;
-    private string heldFood = "";
+    private string heldFood = "", actionGesture = "";
 
     /// <summary>Extra whole-body pose on top of the idle motion: rotation around the body centre, lift and stretch.</summary>
     public void SetPose(double spinDegrees, double lift, double stretchX = 1, double stretchY = 1)
@@ -25,6 +25,9 @@ public sealed partial class FloatingPetVisual
 
     /// <summary>The food drawn while the companion is eating (a <see cref="CydLan.Core.PetGame"/> food id).</summary>
     public void SetHeldFood(string? food) { heldFood = food ?? ""; InvalidateVisual(); }
+
+    /// <summary>Temporary hand gesture override shown while playing an action or emote.</summary>
+    public void SetActionGesture(string? gesture) { actionGesture = gesture ?? ""; InvalidateVisual(); }
 
     private static readonly Color JoyYellow = Color.FromRgb(0xFA, 0xCC, 0x15);
     private static readonly Color FireOrange = Color.FromRgb(0xF9, 0x73, 0x16);

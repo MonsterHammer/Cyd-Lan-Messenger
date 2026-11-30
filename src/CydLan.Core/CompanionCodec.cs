@@ -30,6 +30,7 @@ public static class CompanionProfileCodec
         public string? Ou { get; set; }
         public string? Ba { get; set; }
         public string? Pr { get; set; }
+        public string? Ge { get; set; }
         public string? Fe { get; set; }
         public string? Pa { get; set; }
         public string? Vi { get; set; }
@@ -71,6 +72,7 @@ public static class CompanionProfileCodec
             Ou = NonDef(s.PetOutfit, "auto"),
             Ba = NonDef(s.PetBack, "none"),
             Pr = NonDef(s.PetProp, "none"),
+            Ge = NonDef(s.PetGesture, "none"),
             Fe = NonDef(s.PetFeet, "paws"),
             Pa = NonDef(s.PetPattern, "solid"),
             Vi = NonDef(s.PetVibe, "bouncy"),
@@ -125,6 +127,7 @@ public static class CompanionProfileCodec
             target.PetOutfit = wire.Ou ?? "auto";
             target.PetBack = wire.Ba ?? "none";
             target.PetProp = wire.Pr ?? "none";
+            target.PetGesture = wire.Ge ?? "none";
             target.PetFeet = wire.Fe ?? "paws";
             target.PetPattern = wire.Pa ?? "solid";
             target.PetVibe = wire.Vi ?? "bouncy";

@@ -138,6 +138,10 @@ public partial class FloatingPetWindow : Window
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.PetTraitList)) { mind.SetTraits(model.PetTraitList); ApplyMindNow(); }
+        else if (e.PropertyName is nameof(MainViewModel.PetRoamStyle) or nameof(MainViewModel.PetMultiScreenRoam) or nameof(MainViewModel.PetFreeRoam))
+        {
+            wanderTarget = null;
+        }
         else if (e.PropertyName == nameof(MainViewModel.PetAppearance) && petSlot == 0)
         {
             PetVisual.PetStyle = CurrentAppearance;
@@ -215,25 +219,42 @@ public partial class FloatingPetWindow : Window
 
     // ── Actions ──────────────────────────────────────────────────────────
 
-    private string actionName = "", actionFood = "";
+    private string actionName = "", actionFood = "", actionGesture = "";
     private double actionTime, actionLength;
     private DateTime actionStartedUtc;
     private Point? wanderTarget;
     private DateTime lastWanderUtc;
     private int wanderPauseTicks = 30;
+    private double bounceVx = .78, bounceVy = .62;
+    private int edgeIndex;
+    private int edgeDir = 1;
+    private double orbitPhase;
+    private bool activelyRoaming;
+    private DateTime lastDodgeLineUtc = DateTime.MinValue;
 
     public string CurrentAction => actionName;
 
-    /// <summary>Acts something out for a few seconds: laugh, cry, dance, spin, flip, surprise, yawn, eat, fired, nervous, hurt.</summary>
+    /// <summary>Acts something out for a few seconds: laugh, cry, dance, spin, flip, surprise, yawn, eat, fired, nervous, hurt, or gesture:&lt;id&gt;.</summary>
     public void PlayAction(string action, string? food = null)
     {
+        if (action.StartsWith("gesture:", StringComparison.Ordinal))
+        {
+            string gesture = FloatingPetStyle.NormalizeGesture(action["gesture:".Length..]);
+            if (gesture == FloatingPetStyle.None) return;
+            actionName = "gesture"; actionFood = ""; actionGesture = gesture; actionTime = 0; actionLength = 2.8; actionStartedUtc = DateTime.UtcNow;
+            PetVisual.SetActionGesture(gesture);
+            if (gesture is "peace" or "rock" or "salute" or "thumbsup") hopProgress = .02;
+            UpdateVisual();
+            return;
+        }
         double length = action switch
         {
             "laugh" => 3.2, "cry" => 4.4, "dance" => 4.2, "spin" => .9, "flip" => 1.1, "surprise" => 1.7,
             "yawn" => 2.6, "eat" => 3.0, "fired" => 2.6, "nervous" => 2.8, "hurt" => 1.0, _ => 0
         };
         if (length == 0) return;
-        actionName = action; actionFood = food ?? ""; actionTime = 0; actionLength = length; actionStartedUtc = DateTime.UtcNow;
+        actionName = action; actionFood = food ?? ""; actionGesture = ""; PetVisual.SetActionGesture("");
+        actionTime = 0; actionLength = length; actionStartedUtc = DateTime.UtcNow;
         if (action is "surprise" or "laugh") hopProgress = .02;
         if (action == "cry") ShowLine(Random.Shared.Next(3) switch { 0 => "Waaah!", 1 => "*sniff*", _ => "It's not fair..." });
         else if (action == "laugh") ShowLine(Random.Shared.Next(3) switch { 0 => "Hahaha!", 1 => "LOL", _ => "Hehe!" });
@@ -245,7 +266,12 @@ public partial class FloatingPetWindow : Window
     {
         if (actionName.Length == 0) return;
         actionTime = (DateTime.UtcNow - actionStartedUtc).TotalSeconds;
-        if (actionTime >= actionLength) { actionName = ""; actionFood = ""; PetVisual.SetPose(0, 0); }
+        if (actionTime >= actionLength)
+        {
+            actionName = ""; actionFood = ""; actionGesture = "";
+            PetVisual.SetActionGesture("");
+            PetVisual.SetPose(0, 0);
+        }
     }
 
     private string? ActionMood => actionName switch
@@ -282,45 +308,42 @@ public partial class FloatingPetWindow : Window
         }
     }
 
-    /// <summary>Free roaming: picks spots anywhere on the screen and hops, walks or floats there.</summary>
-    private void Wander(double dt, string vibe, bool zoom)
+    private static bool IsFlyerAppearance(PetAppearance look) =>
+        look.Feet is "hover" or "rockets" || look.Vibe == "floaty"
+        || look.Body is "ghost" or "phantom" or "cloud"
+        || look.Back is "angel" or "bat" or "fairy" or "mecha" or "jetpack" or "dragon" or "butterfly" or "seraph"
+            or "cyber_wings" or "phoenix" or "halo_wheel";
+
+    /// <summary>Free roaming: picks spots anywhere on the active screen(s) and hops, walks or floats there.</summary>
+    private void Wander(double dt, string vibe, bool zoom, IReadOnlyList<Rect> screens, bool multiScreen)
     {
-        var work = WorkAreaDipForCurrentWindow();
-        double side = (Width - PetHitArea.Width) * .5;
-        double minLeft = work.Left - side + 6, maxLeft = Math.Max(minLeft, work.Right - Width + side - 6);
-        double minTop = work.Top - (Height - PetHitArea.Height) + 6, maxTop = Math.Max(minTop, work.Bottom - Height - 6);
         if (wanderPauseTicks > 0 && !zoom)
         {
             lastWanderUtc = default;
             wanderPauseTicks--;
             stepPhase = 0;
+            activelyRoaming = false;
             if (Random.Shared.Next(vibe == "calm" ? 260 : 170) == 0) facing = -facing;
             return;
         }
         if (wanderTarget is not { } target)
         {
-            // Mostly short trips, sometimes all the way across the screen.
-            bool far = Random.Shared.Next(4) == 0;
-            double range = far ? 1 : .35;
-            double tx = Math.Clamp(Left + (Random.Shared.NextDouble() * 2 - 1) * (maxLeft - minLeft) * range, minLeft, maxLeft);
-            double ty = Math.Clamp(Top + (Random.Shared.NextDouble() * 2 - 1) * (maxTop - minTop) * range, minTop, maxTop);
-            if (Random.Shared.Next(3) == 0) ty = maxTop; // likes to come back down to the taskbar
-            wanderTarget = target = new Point(tx, ty);
+            wanderTarget = target = PetRoamEngine.PickWanderTarget(
+                screens, multiScreen, Left, Top, Width, Height, PetHitArea.Width, PetHitArea.Height);
         }
         double dx = target.X - Left, dy = target.Y - Top, dist = Math.Sqrt(dx * dx + dy * dy);
         var look = CurrentAppearance;
-        bool flyer = look.Feet == "hover" || look.Body is "ghost" or "cloud"
-            || look.Back is "angel" or "bat" or "fairy" or "mecha" or "jetpack" or "dragon" or "butterfly";
-        // Speed follows real time so a slow timer doesn't slow the walk.
+        bool flyer = IsFlyerAppearance(look);
         var now = DateTime.UtcNow;
         double pace = lastWanderUtc == default ? 1 : Math.Clamp((now - lastWanderUtc).TotalSeconds / .033, .5, 3);
         lastWanderUtc = now;
-        double speed = (zoom ? 4.2 : vibe == "zoomies" ? 2.4 : vibe == "calm" ? 1.1 : vibe == "sleepy" ? .9 : 1.6) * (flyer ? 1.15 : 1) * pace;
+        double speed = 1.6 * PetRoamEngine.SpeedMultiplier(vibe, model.PetRoamSpeed, zoom, flyer) * pace;
         if (dist <= speed)
         {
             Left = target.X; Top = target.Y;
             wanderTarget = null;
             stepPhase = 0;
+            activelyRoaming = false;
             wanderPauseTicks = zoom ? 0 : Random.Shared.Next(45, 160);
             if (!zoom && Random.Shared.Next(100) < 30)
             {
@@ -335,12 +358,58 @@ public partial class FloatingPetWindow : Window
             }
             return;
         }
+        activelyRoaming = true;
         if (Math.Abs(dx) > .5) facing = dx > 0 ? 1 : -1;
         Left += dx / dist * speed;
         Top += dy / dist * speed;
-        stepPhase = (stepPhase + dt * (zoom ? 15 : 10)) % (Math.PI * 2);
-        // Walkers hop to climb; flyers just glide.
+        double stepRate = zoom || model.PetRoamSpeed is "fast" or "turbo" ? 14 : 10;
+        stepPhase = (stepPhase + dt * stepRate) % (Math.PI * 2);
         if (!flyer && hopProgress == 0 && (Math.Abs(dy) > Math.Abs(dx) * .35 || Random.Shared.Next(90) == 0)) hopProgress = .02;
+    }
+
+    private void StepEdges(double dt, string vibe, bool zoom, IReadOnlyList<Rect> screens, bool multiScreen)
+    {
+        if (roamPauseTicks > 0 && !zoom)
+        {
+            roamPauseTicks--;
+            stepPhase = 0;
+            activelyRoaming = false;
+            return;
+        }
+        bool flyer = IsFlyerAppearance(CurrentAppearance);
+        double speed = 1.45 * PetRoamEngine.SpeedMultiplier(vibe, model.PetRoamSpeed, zoom, flyer);
+        var step = PetRoamEngine.StepEdgePatrol(
+            screens, multiScreen, Left, Top, edgeIndex, edgeDir, speed,
+            Width, Height, PetHitArea.Width, PetHitArea.Height);
+        Left = step.NextLeft;
+        Top = step.NextTop;
+        edgeIndex = step.NextEdge;
+        edgeDir = step.NextDir;
+        facing = step.Facing;
+        activelyRoaming = true;
+        stepPhase = (stepPhase + dt * (zoom || model.PetRoamSpeed is "fast" or "turbo" ? 13 : 9.5)) % (Math.PI * 2);
+        if (step.TurnedCorner)
+        {
+            if (hopProgress == 0) hopProgress = .02;
+            if (!zoom && Random.Shared.Next(4) == 0) roamPauseTicks = Random.Shared.Next(18, 45);
+        }
+    }
+
+    private void StepBounce(double dt, string vibe, bool zoom, IReadOnlyList<Rect> screens, bool multiScreen)
+    {
+        bool flyer = IsFlyerAppearance(CurrentAppearance);
+        double speed = 1.95 * PetRoamEngine.SpeedMultiplier(vibe, model.PetRoamSpeed, zoom, flyer);
+        var step = PetRoamEngine.StepBounce(
+            screens, multiScreen, Left, Top, bounceVx, bounceVy, speed,
+            Width, Height, PetHitArea.Width, PetHitArea.Height);
+        Left = step.NextLeft;
+        Top = step.NextTop;
+        bounceVx = step.NextVx;
+        bounceVy = step.NextVy;
+        if (Math.Abs(bounceVx) > .1) facing = bounceVx > 0 ? 1 : -1;
+        activelyRoaming = true;
+        stepPhase = (stepPhase + dt * (flyer ? 7 : 12)) % (Math.PI * 2);
+        if (step.Bounced && hopProgress == 0) hopProgress = .02;
     }
 
     public void TriggerHop()
@@ -516,6 +585,19 @@ public partial class FloatingPetWindow : Window
     {
         RoamMenuItem.IsChecked = model.FloatingLanRoam;
         WanderMenuItem.IsChecked = model.PetFreeRoam;
+        string style = model.PetRoamStyle;
+        RoamStyleFloorItem.IsChecked = style == "floor";
+        RoamStyleAnywhereItem.IsChecked = style == "anywhere";
+        RoamStyleEdgesItem.IsChecked = style == "edges";
+        RoamStyleBounceItem.IsChecked = style == "bounce";
+        string pace = model.PetRoamSpeed;
+        RoamSpeedChillItem.IsChecked = pace == "chill";
+        RoamSpeedNormalItem.IsChecked = pace == "normal";
+        RoamSpeedFastItem.IsChecked = pace == "fast";
+        RoamSpeedTurboItem.IsChecked = pace == "turbo";
+        DodgeMenuItem.IsChecked = model.PetCursorMode == "dodge";
+        OrbitMenuItem.IsChecked = model.PetCursorMode == "orbit";
+        MultiScreenMenuItem.IsChecked = model.PetMultiScreenRoam;
         BuildFeedMenu();
         MoodMenuItem.Header = MoodLabel(currentMood, mindAsleep);
         SleepMenuItem.Header = mindAsleep ? "Wake up" : "Tuck in";
@@ -581,6 +663,22 @@ public partial class FloatingPetWindow : Window
     private void PetAction_Click(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { Tag: string action }) PlayAction(action); }
     private void Arena_Click(object sender, RoutedEventArgs e) => openArena?.Invoke();
     private void Wander_Click(object sender, RoutedEventArgs e) => model.UpdateFloatingState(freeRoam: !model.PetFreeRoam);
+    private void RoamStyle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string style })
+            model.UpdateFloatingState(roamStyle: style);
+    }
+    private void RoamSpeed_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string speed })
+            model.UpdateFloatingState(roamSpeed: speed);
+    }
+    private void Dodge_Click(object sender, RoutedEventArgs e) =>
+        model.UpdateFloatingState(cursorMode: model.PetCursorMode == "dodge" ? "auto" : "dodge");
+    private void Orbit_Click(object sender, RoutedEventArgs e) =>
+        model.UpdateFloatingState(cursorMode: model.PetCursorMode == "orbit" ? "auto" : "orbit");
+    private void MultiScreen_Click(object sender, RoutedEventArgs e) =>
+        model.UpdateFloatingState(multiScreenRoam: !model.PetMultiScreenRoam);
     private void PetPlay_Click(object sender, RoutedEventArgs e) { mind.Poke(PetPoke.Play); zoomiesUntilUtc = DateTime.UtcNow.AddSeconds(5.5); hopProgress = .02; ApplyMindNow(); }
     private void PetSleep_Click(object sender, RoutedEventArgs e)
     {
@@ -635,6 +733,42 @@ public partial class FloatingPetWindow : Window
     private bool Fainted => currentMood == PetMood.Fainted;
     private bool Zoomies => DateTime.UtcNow < zoomiesUntilUtc;
 
+    private bool IsCursorDodgeActive =>
+        model.PetCursorMode == "dodge"
+        && !dragging && !Fainted && !mindAsleep
+        && !isQuickChatOpen() && !PetContextMenu.IsOpen
+        && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+
+    private bool PerformCursorDodge(double dt)
+    {
+        if (!IsCursorDodgeActive) return false;
+        var look = CurrentAppearance;
+        bool flyer = IsFlyerAppearance(look);
+        var screens = AllowedScreensDip(model.PetMultiScreenRoam);
+        double speedMult = PetRoamEngine.SpeedMultiplier(look.Vibe, model.PetRoamSpeed, Zoomies, flyer);
+        bool allowVertical = model.PetRoamStyle != "floor" || model.PetFreeRoam || flyer;
+        var result = PetRoamEngine.TryComputeDodge(
+            PetScreenRectDip(), CursorDip(), screens, model.PetMultiScreenRoam,
+            Left, Top, Width, Height, PetHitArea.Width, PetHitArea.Height, speedMult, allowVertical);
+        if (!result.Dodged) return false;
+
+        hovered = false;
+        lastPetPoint = null;
+        Left = result.NextLeft;
+        Top = result.NextTop;
+        facing = result.Facing;
+        activelyRoaming = true;
+        wanderTarget = null;
+        stepPhase = (stepPhase + dt * 18.0) % (Math.PI * 2);
+        if (result.Leaped || hopProgress == 0) hopProgress = .02;
+        if ((DateTime.UtcNow - lastDodgeLineUtc).TotalSeconds >= 7.0 && currentReminder is null && Random.Shared.Next(result.Leaped ? 2 : 12) == 0)
+        {
+            lastDodgeLineUtc = DateTime.UtcNow;
+            ShowLine(Random.Shared.Next(3) switch { 0 => "Nope!", 1 => "Too slow!", _ => "Can't catch me!" });
+        }
+        return true;
+    }
+
     private void StepAnimation()
     {
         const double dt = .033;
@@ -672,44 +806,154 @@ public partial class FloatingPetWindow : Window
             ReminderShake.X = (shakeClock % 2.2) < .45 ? Math.Sin(shakeClock * 60) * 2.6 : 0;
         else if (ReminderShake.X != 0) ReminderShake.X = 0;
 
-        string vibe = CurrentAppearance.Vibe;
-        bool busy = dragging || hovered || isQuickChatOpen() || Fainted || mindAsleep || IsSleepy() || actionName.Length > 0;
-        bool zoom = Zoomies;
-        if (model.PetFreeRoam && !busy)
+        if (PerformCursorDodge(dt))
         {
-            Wander(dt, vibe, zoom);
             UpdateVisual();
             return;
         }
-        Point? cursor = followCursor || faceCursor ? CursorDip() : null;
-        double centerX = Left + Width * .5;
 
-        bool walking = !busy && (model.FloatingLanRoam || zoom || (followCursor && cursor is { } c0 && Math.Abs(c0.X - centerX) > 150));
+        string vibe = CurrentAppearance.Vibe;
+        bool busy = dragging || hovered || isQuickChatOpen() || Fainted || mindAsleep || IsSleepy() || actionName.Length > 0;
+        bool zoom = Zoomies;
+        string roamStyle = model.PetFreeRoam ? "anywhere" : model.PetRoamStyle;
+        bool roamEnabled = model.FloatingLanRoam || model.PetFreeRoam;
+        bool multiScreen = model.PetMultiScreenRoam;
+        var screens = AllowedScreensDip(multiScreen);
+        bool chaseCursor = model.PetCursorMode == "chase" || (model.PetCursorMode == "auto" && followCursor);
+        bool orbitCursor = model.PetCursorMode == "orbit" && !busy && !Zoomies && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        bool lookAtCursor = orbitCursor || model.PetCursorMode == "chase" || (model.PetCursorMode == "auto" && (faceCursor || followCursor));
+
+        Point? cursor = orbitCursor || chaseCursor || lookAtCursor ? CursorDip() : null;
+        double centerX = Left + Width * .5;
+        double centerY = Top + Height * .5;
+        if (orbitCursor && cursor is { } oc)
+        {
+            bool flyer = IsFlyerAppearance(CurrentAppearance);
+            double mult = PetRoamEngine.SpeedMultiplier(vibe, model.PetRoamSpeed, zoom, flyer);
+            bool allowVertical = roamStyle != "floor" || model.PetFreeRoam || flyer;
+            orbitPhase = (orbitPhase + dt * 1.9 * mult) % (Math.PI * 2);
+            var orb = PetRoamEngine.StepCursorOrbit(
+                oc, screens, multiScreen, Left, Top, orbitPhase, 118,
+                Width, Height, PetHitArea.Width, PetHitArea.Height, mult, allowVertical);
+            Left = orb.NextLeft; Top = orb.NextTop;
+            facing = orb.Facing;
+            activelyRoaming = true;
+            stepPhase = (stepPhase + dt * 11) % (Math.PI * 2);
+            UpdateVisual();
+            return;
+        }
+        bool explicitChaseNow = model.PetCursorMode == "chase" && !busy && !Zoomies && cursor is { } cx0
+            && Math.Sqrt(Math.Pow(cx0.X - centerX, 2) + Math.Pow(cx0.Y - centerY, 2)) > 110;
+        if (explicitChaseNow && cursor is { } cx)
+        {
+            double dx = cx.X - centerX, dy = roamStyle == "floor" ? 0 : cx.Y - centerY;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            if (dist > 1)
+            {
+                bool flyer = IsFlyerAppearance(CurrentAppearance);
+                double step = Math.Clamp(1.8 * PetRoamEngine.SpeedMultiplier(vibe, model.PetRoamSpeed, zoom, flyer), 1.2, 6.0);
+                double nextLeft = Left + dx / dist * step;
+                double nextTop = roamStyle == "floor" ? Top : Top + dy / dist * step;
+                var clamped = PetRoamEngine.ClampPosition(screens, multiScreen, nextLeft, nextTop, Width, Height, PetHitArea.Width, PetHitArea.Height);
+                Left = clamped.Left; Top = clamped.Top;
+                facing = dx >= 0 ? 1 : -1;
+                activelyRoaming = true;
+                stepPhase = (stepPhase + dt * 11) % (Math.PI * 2);
+                UpdateVisual();
+                return;
+            }
+        }
+
+        if (roamEnabled && !busy && roamStyle == "anywhere")
+        {
+            Wander(dt, vibe, zoom, screens, multiScreen);
+            UpdateVisual();
+            return;
+        }
+        if (roamEnabled && !busy && roamStyle == "edges")
+        {
+            StepEdges(dt, vibe, zoom, screens, multiScreen);
+            UpdateVisual();
+            return;
+        }
+        if (roamEnabled && !busy && roamStyle == "bounce")
+        {
+            StepBounce(dt, vibe, zoom, screens, multiScreen);
+            UpdateVisual();
+            return;
+        }
+
+        bool chasingNow = chaseCursor && !zoom && cursor is { } c0 && Math.Abs(c0.X - centerX) > 150;
+        bool walking = !busy && (roamEnabled || zoom || chasingNow);
         if (walking)
         {
-            var work = WorkAreaDipForCurrentWindow();
-            double minLeft = work.Left - (Width - PetHitArea.Width) * .5 + 8;
-            double maxLeft = work.Right - Width + (Width - PetHitArea.Width) * .5 - 8;
-            if (followCursor && !zoom && cursor is { } c && Math.Abs(c.X - centerX) > 150)
+            int curScreenIdx = multiScreen ? PetRoamEngine.FindScreenIndex(screens, Left + Width * .5, Top + Height * .5) : 0;
+            var bounds = PetRoamEngine.MovementBoundsForScreen(screens[curScreenIdx], Width, Height, PetHitArea.Width, PetHitArea.Height);
+            double minLeft = bounds.Left, maxLeft = bounds.Right;
+            bool flyer = IsFlyerAppearance(CurrentAppearance);
+            double mult = PetRoamEngine.SpeedMultiplier(vibe, model.PetRoamSpeed, zoom, flyer);
+
+            if (chasingNow && cursor is { } c)
             {
-                // Clingy: scoot toward the cursor along the current perch.
                 facing = c.X > centerX ? 1 : -1;
                 roamPauseTicks = 0;
-                Left = Math.Clamp(Left + facing * 1.5, minLeft, Math.Max(minLeft, maxLeft));
+                double chaseStep = Math.Clamp(1.6 * mult, 1.1, 4.5);
+                double nextLeft = Left + facing * chaseStep;
+                if (multiScreen && screens.Count > 1 && ((facing < 0 && nextLeft < minLeft) || (facing > 0 && nextLeft > maxLeft))
+                    && PetRoamEngine.FindAdjacentScreen(screens, curScreenIdx, (int)facing) is int adj)
+                {
+                    var ab = PetRoamEngine.MovementBoundsForScreen(screens[adj], Width, Height, PetHitArea.Width, PetHitArea.Height);
+                    Left = facing > 0 ? Math.Max(ab.Left, nextLeft) : Math.Min(ab.Right, nextLeft);
+                    Top = Math.Clamp(c.Y - Height * .5, ab.Top, ab.Bottom);
+                }
+                else
+                {
+                    Left = Math.Clamp(nextLeft, minLeft, Math.Max(minLeft, maxLeft));
+                }
+                activelyRoaming = true;
                 stepPhase = (stepPhase + dt * 10) % (Math.PI * 2);
             }
             else if (roamPauseTicks > 0 && !zoom)
             {
                 roamPauseTicks--;
                 stepPhase = 0;
+                activelyRoaming = false;
             }
             else
             {
-                double walkSpeed = zoom ? 2.8 : vibe == "zoomies" ? 1.65 : vibe == "calm" ? .90 : vibe == "sleepy" ? .70 : 1.15;
-                double stepRate = zoom ? 15.0 : vibe == "zoomies" ? 12.0 : 9.5;
+                double walkSpeed = 1.2 * mult;
+                double stepRate = zoom || model.PetRoamSpeed is "fast" or "turbo" ? 14.0 : vibe == "zoomies" ? 12.0 : 9.5;
                 double nextLeft = Left + facing * walkSpeed;
-                if (nextLeft <= minLeft) { nextLeft = minLeft; facing = 1; roamPauseTicks = zoom ? 0 : vibe == "zoomies" ? 20 : 45; }
-                else if (nextLeft >= maxLeft) { nextLeft = maxLeft; facing = -1; roamPauseTicks = zoom ? 0 : vibe == "zoomies" ? 20 : 45; }
+                if (nextLeft <= minLeft)
+                {
+                    if (multiScreen && PetRoamEngine.FindAdjacentScreen(screens, curScreenIdx, -1) is int adj)
+                    {
+                        var ab = PetRoamEngine.MovementBoundsForScreen(screens[adj], Width, Height, PetHitArea.Width, PetHitArea.Height);
+                        nextLeft = Math.Min(ab.Right, nextLeft);
+                        Top = ab.Bottom;
+                    }
+                    else
+                    {
+                        nextLeft = minLeft;
+                        facing = 1;
+                        roamPauseTicks = zoom ? 0 : vibe == "zoomies" ? 20 : 45;
+                    }
+                }
+                else if (nextLeft >= maxLeft)
+                {
+                    if (multiScreen && PetRoamEngine.FindAdjacentScreen(screens, curScreenIdx, +1) is int adj)
+                    {
+                        var ab = PetRoamEngine.MovementBoundsForScreen(screens[adj], Width, Height, PetHitArea.Width, PetHitArea.Height);
+                        nextLeft = Math.Max(ab.Left, nextLeft);
+                        Top = ab.Bottom;
+                    }
+                    else
+                    {
+                        nextLeft = maxLeft;
+                        facing = -1;
+                        roamPauseTicks = zoom ? 0 : vibe == "zoomies" ? 20 : 45;
+                    }
+                }
                 else if (!zoom && Random.Shared.Next(vibe == "zoomies" ? 360 : 260) == 0)
                 {
                     roamPauseTicks = Random.Shared.Next(35, 90);
@@ -720,14 +964,16 @@ public partial class FloatingPetWindow : Window
                     hopProgress = .02;
                 }
                 Left = nextLeft;
+                activelyRoaming = roamPauseTicks == 0;
                 stepPhase = (stepPhase + dt * stepRate) % (Math.PI * 2);
             }
         }
         else
         {
             stepPhase = 0;
+            activelyRoaming = false;
             bool idleFree = hopProgress == 0 && !busy;
-            if (faceCursor && cursor is { } c && !dragging && !Fainted && Math.Abs(c.X - centerX) > 30)
+            if (lookAtCursor && cursor is { } c && !dragging && !Fainted && Math.Abs(c.X - centerX) > 30)
                 facing = c.X > centerX ? 1 : -1;
             else if (idleFree)
             {
@@ -770,8 +1016,7 @@ public partial class FloatingPetWindow : Window
             excited,
             sleepy,
             online,
-            (model.PetFreeRoam ? wanderTarget is not null && wanderPauseTicks == 0 : (model.FloatingLanRoam || Zoomies) && roamPauseTicks == 0)
-                && !dragging && !hovered && !isQuickChatOpen() && !sleepy && !Fainted && actionName.Length == 0,
+            activelyRoaming && !dragging && !hovered && !isQuickChatOpen() && !sleepy && !Fainted && actionName.Length == 0,
             model.Settings.Status,
             model.IsMediaPlaying || actionName == "dance");
     }
@@ -794,6 +1039,7 @@ public partial class FloatingPetWindow : Window
     {
         if (!dragging)
         {
+            if (PerformCursorDodge(.033)) { UpdateVisual(); return; }
             TrackPetting(e.GetPosition(PetHitArea));
             return;
         }
@@ -873,6 +1119,11 @@ public partial class FloatingPetWindow : Window
 
     private void Pet_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
+        if (PerformCursorDodge(.033))
+        {
+            UpdateVisual();
+            return;
+        }
         hovered = true;
         lastPetPoint = null;
         mind.Poke(PetPoke.Hover);
@@ -928,6 +1179,20 @@ public partial class FloatingPetWindow : Window
 
     private Rect WorkAreaDipForCurrentWindow() =>
         WorkAreaDipForPoint((double.IsFinite(Left) ? Left : 0) + Width * .5, (double.IsFinite(Top) ? Top : 0) + Height * .5);
+
+    private List<Rect> AllowedScreensDip(bool multiScreen)
+    {
+        if (!multiScreen || Forms.Screen.AllScreens.Length <= 1)
+            return [WorkAreaDipForCurrentWindow()];
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var list = new List<Rect>(Forms.Screen.AllScreens.Length);
+        foreach (var screen in Forms.Screen.AllScreens)
+        {
+            var area = screen.WorkingArea;
+            list.Add(new Rect(area.Left / dpi.DpiScaleX, area.Top / dpi.DpiScaleY, area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY));
+        }
+        return list;
+    }
 
     private Rect WorkAreaDipForPoint(double dipX, double dipY)
     {

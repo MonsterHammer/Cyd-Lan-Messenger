@@ -121,7 +121,6 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         if (w <= 12 || h <= 12) return;
         if (IsHitTestVisible) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
 
-        PetAppearance style = PetStyle;
         Color themeAccent = ColorOf(AccentBrush, Color.FromRgb(0x3B, 0x7A, 0x8C));
         Color themeAccentSoft = ColorOf(AccentSoftBrush, Color.FromRgb(0xE1, 0xED, 0xF1));
         Color themeSurface = ColorOf(SurfaceBrush, Color.FromRgb(0xF0, 0xF2, 0xF3));
@@ -131,6 +130,113 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         Color awayCol = ColorOf(AwayBrush, Color.FromRgb(0xB0, 0x8A, 0x3E));
         Color dangerCol = ColorOf(DangerBrush, Color.FromRgb(0xB4, 0x49, 0x5B));
 
+        bool sleepyMood = isSleepy || (PetStyle.Vibe == "sleepy" && !isHovered && !isExcited);
+        var (moodTilt, moodShake, moodSquash) = MoodMotion(breathPhase, facing >= 0 ? 1 : -1);
+        RenderPetCore(
+            dc, w, h, PetStyle, ThemeDesign, SizeFromBounds,
+            breathPhase, blinkProgress, hopProgress, stepPhase, facing,
+            isHovered, isExcited, sleepyMood, isOnline, isRoaming, isDancing, userStatus,
+            poseSpin, poseLift, poseStretchX, poseStretchY, actionGesture,
+            moodTilt, moodShake, moodSquash, MoodIsHappy,
+            DrawMoodBodyTint, DrawMoodCheeks, DrawMoodEyes, DrawMoodBrows, DrawMoodMouth, DrawMoodCues,
+            themeAccent, themeAccentSoft, themeSurface, themeLine, themeInk, onlineCol, awayCol, dangerCol);
+    }
+
+    /// <summary>Renders a static preview or focused part thumbnail using the exact companion renderer.</summary>
+    internal static void RenderThumbnail(
+        DrawingContext dc, double w, double h, PetAppearance style, string slotFocus,
+        Color themeAccent, Color themeAccentSoft, Color themeSurface, Color themeLine, Color themeInk)
+    {
+        if (w <= 4 || h <= 4) return;
+        double baseFit = Math.Min(w / 144.0, h / 130.0);
+        double groundScreenY = h - Math.Max(6, 7 * baseFit);
+        double liftOffset = style.Feet == "hover" || style.Vibe == "floaty" ? -5.8 : style.Body is "ghost" or "phantom" ? -3.4 : 0;
+        bool propActive = style.Prop is not (FloatingPetStyle.None or "shield" or "sparkles" or "hearts" or "music" or "fire" or "orbit");
+
+        var (focusX, focusY, zoom) = slotFocus switch
+        {
+            "eyes" or "glasses" => (2.3, -27.0, 2.05),
+            "brows" => (2.3, -33.0, 2.15),
+            "mark" => (2.3, -37.0, 2.25),
+            "mouth" => (2.3, -20.5, 2.10),
+            "cheeks" => (2.3, -23.0, 1.95),
+            "hat" => (0.0, -50.0, 1.48),
+            "ears" => (0.0, -47.0, 1.50),
+            "outfit" => (0.0, -14.5, 1.80),
+            "feet" => (0.0, -5.0, 1.85),
+            "tail" => style.Tail == FloatingPetStyle.None ? (0.0, -26.0, 1.18) : (-19.0, -19.0, 1.65),
+            "gesture" => style.Gesture == FloatingPetStyle.None
+                ? (0.0, -26.0, 1.18)
+                : (style.Gesture == "shrug" ? 0.0 : (propActive ? -22.0 : 22.0), style.Gesture == "salute" ? -34.0 : -19.0, style.Gesture == "shrug" ? 1.32 : 1.78),
+            "prop" => style.Prop switch
+            {
+                FloatingPetStyle.None => (0.0, -26.0, 1.18),
+                "shield" => (-19.0, -18.0, 1.62),
+                "umbrella" => (2.0, -48.0, 1.35),
+                "sparkles" or "hearts" or "music" or "fire" or "orbit" => (0.0, -28.0, 1.22),
+                _ => (20.0, -21.0, 1.65)
+            },
+            "back" or "aura" => (0.0, -28.0, 1.06),
+            _ => (0.0, -26.0, 1.22)
+        };
+
+        double rawX = w * .5 + focusX * baseFit;
+        double rawY = groundScreenY + (focusY + liftOffset) * baseFit;
+
+        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
+        dc.PushTransform(new TranslateTransform(w * .5, h * .5));
+        dc.PushTransform(new ScaleTransform(zoom, zoom));
+        dc.PushTransform(new TranslateTransform(-rawX, -rawY));
+
+        RenderPetCore(
+            dc, w, h, style, DecorationDesign.None, sizeFromBounds: true,
+            breathPhase: .55, blinkProgress: 0, hopProgress: 0, stepPhase: 0, facing: 1,
+            isHovered: false, isExcited: false, sleepyMood: false, isOnline: true, isRoaming: false, isDancing: false, userStatus: "chat",
+            poseSpin: 0, poseLift: 0, poseStretchX: 1, poseStretchY: 1, actionGesture: "",
+            moodTilt: 0, moodShake: 0, moodSquash: 1, moodHappy: false,
+            null, null, null, null, null, null,
+            themeAccent, themeAccentSoft, themeSurface, themeLine, themeInk, themeAccent, themeAccent, themeAccent);
+
+        dc.Pop();
+        dc.Pop();
+        dc.Pop();
+        dc.Pop();
+    }
+
+    private static readonly Pen RainbowOutlinePen = CreateRainbowPen();
+
+    private static Pen CreateRainbowPen()
+    {
+        var g = new LinearGradientBrush(
+            new GradientStopCollection
+            {
+                new(Color.FromRgb(0xF4, 0x3F, 0x5E), 0.0),
+                new(Color.FromRgb(0xFA, 0xCC, 0x15), 0.33),
+                new(Color.FromRgb(0x22, 0xD3, 0xEE), 0.66),
+                new(Color.FromRgb(0xA8, 0x55, 0xF7), 1.0)
+            },
+            45);
+        g.Freeze();
+        var p = new Pen(g, 2.0) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        p.Freeze();
+        return p;
+    }
+
+    private static void RenderPetCore(
+        DrawingContext dc, double w, double h, PetAppearance style, DecorationDesign themeDesign, bool sizeFromBounds,
+        double breathPhase, double blinkProgress, double hopProgress, double stepPhase, double facing,
+        bool isHovered, bool isExcited, bool sleepyMood, bool isOnline, bool isRoaming, bool isDancing, string userStatus,
+        double poseSpin, double poseLift, double poseStretchX, double poseStretchY, string actionGesture,
+        double moodTilt, double moodShake, double moodSquash, bool moodHappy,
+        Action<DrawingContext, Geometry, double>? drawMoodBodyTint,
+        Action<DrawingContext, double, double, double>? drawMoodCheeks,
+        Func<DrawingContext, double, double, double, Color, Color, double, double, bool>? drawMoodEyes,
+        Func<DrawingContext, double, double, double, Color, bool>? drawMoodBrows,
+        Func<DrawingContext, double, double, Color, Color, double, bool>? drawMoodMouth,
+        Action<DrawingContext, double, double, double, double, double, double, Color, Color, Color, double>? drawMoodCues,
+        Color themeAccent, Color themeAccentSoft, Color themeSurface, Color themeLine, Color themeInk,
+        Color onlineCol, Color awayCol, Color dangerCol)
+    {
         Color accent = AppearanceOptions.TryParseHex(style.AccentColor, out var customAcc) ? customAcc : themeAccent;
         Color surface = AppearanceOptions.TryParseHex(style.BodyColor, out var customBody) ? customBody : themeSurface;
         Color detail = AppearanceOptions.TryParseHex(style.DetailColor, out var customDetail)
@@ -148,25 +254,25 @@ public sealed partial class FloatingPetVisual : FrameworkElement
             : isOnline ? onlineCol
             : EffectPalette.Blend(line, themeInk, .25);
 
-        bool sleepyMood = isSleepy || (style.Vibe == "sleepy" && !isHovered && !isExcited);
         double cadence = style.Vibe switch
         {
+            "hyper" => 1.85,
             "zoomies" => 1.55,
+            "floaty" => .68,
             "calm" => .72,
             "sleepy" => .58,
             _ => 1.0
         };
         double breath = sleepyMood
             ? Math.Sin(breathPhase * .6) * 1.8
-            : Math.Sin(breathPhase * cadence) * (style.Vibe == "zoomies" ? 1.55 : 1.35);
+            : Math.Sin(breathPhase * cadence) * (style.Vibe is "zoomies" or "hyper" ? 1.55 : 1.35);
         double hopArc = hopProgress > 0 ? Math.Sin(hopProgress * Math.PI) * 12.0 : 0;
-        double walkHop = isRoaming ? Math.Abs(Math.Sin(stepPhase)) * (style.Vibe == "zoomies" ? 3.8 : 2.8) : 0;
+        double walkHop = isRoaming ? Math.Abs(Math.Sin(stepPhase)) * (style.Vibe is "zoomies" or "hyper" ? 3.8 : 2.8) : 0;
         double danceHop = isDancing ? Math.Abs(Math.Sin(breathPhase * 3.1)) * 3.2 : 0;
-        double hoverBob = style.Feet == "hover"
+        double hoverBob = style.Feet == "hover" || style.Vibe == "floaty"
             ? 5.0 + Math.Sin(breathPhase * cadence * 1.3) * 2.2
-            : style.Body == "ghost" ? 3.0 + Math.Sin(breathPhase * cadence * 1.1) * 1.6 : 0;
-        // Resting bob keeps a perched companion visibly alive, slow and deep while asleep.
-        double idleBob = isRoaming || isDancing || hopArc > 0 || style.Feet == "hover" || style.Body == "ghost" ? 0
+            : style.Body is "ghost" or "phantom" ? 3.0 + Math.Sin(breathPhase * cadence * 1.1) * 1.6 : 0;
+        double idleBob = isRoaming || isDancing || hopArc > 0 || style.Feet == "hover" || style.Vibe == "floaty" || style.Body is "ghost" or "phantom" ? 0
             : sleepyMood ? (Math.Sin(breathPhase * .6) + 1) * .8
             : (Math.Sin(breathPhase * cadence * .5) + 1) * .9;
         double totalLift = hopArc + Math.Max(walkHop, danceHop) + hoverBob + idleBob + poseLift;
@@ -176,30 +282,26 @@ public sealed partial class FloatingPetVisual : FrameworkElement
             : hopArc > 2 ? facing * 3.5
             : isHovered ? -3.0 * facing
             : sleepyMood ? Math.Sin(breathPhase * .3) * 2.4
-            : Math.Sin(breathPhase * .55 * cadence) * (style.Vibe == "zoomies" ? 3.0 : 2.2);
+            : Math.Sin(breathPhase * .55 * cadence) * (style.Vibe is "zoomies" or "hyper" ? 3.4 : 2.2);
 
-        var (moodTilt, moodShake, moodSquash) = MoodMotion(breathPhase, facing >= 0 ? 1 : -1);
         tiltDeg += moodTilt;
-        bool moodHappy = MoodIsHappy;
         bool showHappy = isExcited || moodHappy;
 
         double baseFit = Math.Min(w / 144.0, h / 130.0);
-        double totalScale = baseFit * (SizeFromBounds ? 1.0 : Math.Min(FloatingPetStyle.ClampSize(style.Size), FloatingPetStyle.MaxInlineSize));
+        double totalScale = baseFit * (sizeFromBounds ? 1.0 : Math.Min(FloatingPetStyle.ClampSize(style.Size), FloatingPetStyle.MaxInlineSize));
         double groundScreenY = h - Math.Max(6, 7 * baseFit);
 
         dc.PushTransform(new TranslateTransform(w * .5 + moodShake * totalScale, groundScreenY));
         dc.PushTransform(new ScaleTransform(totalScale * poseStretchX, totalScale * moodSquash * poseStretchY));
 
-        // Ground shadow (softly shrinks/fades as the companion rises).
         double shadowScale = Math.Clamp(1.0 - totalLift / 34.0, .58, 1.0);
-        byte shadowAlpha = (byte)Math.Round((style.Feet == "hover" ? 28 : 40) * shadowScale);
+        byte shadowAlpha = (byte)Math.Round((style.Feet == "hover" || style.Vibe == "floaty" ? 28 : 40) * shadowScale);
         dc.DrawEllipse(FrozenBrush(Color.FromArgb(shadowAlpha, themeInk.R, themeInk.G, themeInk.B)), null,
             new Point(0, 0), 20 * shadowScale, 4.3 * shadowScale);
 
         double bodyBottom = -4.5 - totalLift;
         var (bodyGeo, bodyW, bodyH, bodyTop, faceCenterY) = BuildBodyMetrics(style.Body, bodyBottom, breath);
 
-        // Ambient aura rendered softly behind the companion.
         if (style.Aura != FloatingPetStyle.None)
             DrawAura(dc, style.Aura, faceCenterY, bodyW, accent, detail, breathPhase);
 
@@ -210,39 +312,37 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         Color eyeAccent = hasCustomEye ? customEye : accent;
         Color outlineColor = style.Outline switch
         {
-            "dark" => Color.FromRgb(0x0F, 0x17, 0x2A),
+            "dark" or "sticker" => Color.FromRgb(0x0F, 0x17, 0x2A),
             "soft" => EffectPalette.Blend(surface, accent, .32),
             "gold" => Color.FromRgb(0xF5, 0x9E, 0x0B),
             "neon" => accent,
+            "pastel" => EffectPalette.Blend(detail, Colors.MediumPurple, .42),
+            "rainbow" => accent,
             _ => AppearanceOptions.RelativeLuminance(surface) < .30
                 ? EffectPalette.Blend(accent, Colors.White, .38)
                 : EffectPalette.Blend(accent, line, .44)
         };
-        double outlineWidth = style.Outline switch { "dark" => 2.1, "soft" => 1.1, "gold" => 1.85, "neon" => 2.0, _ => 1.5 };
+        double outlineWidth = style.Outline switch { "dark" or "sticker" => 2.1, "soft" => 1.1, "gold" or "pastel" => 1.85, "neon" or "rainbow" => 2.0, _ => 1.5 };
         Pen outlinePen = style.Outline == FloatingPetStyle.None
             ? FrozenPen(Colors.Transparent, 0)
-            : FrozenPen(outlineColor, outlineWidth);
+            : style.Outline == "rainbow" ? RainbowOutlinePen : FrozenPen(outlineColor, outlineWidth);
         Pen? bodyBorderPen = style.Outline == FloatingPetStyle.None ? null : outlinePen;
 
         dc.PushTransform(new RotateTransform(tiltDeg, 0, bodyBottom));
         dc.PushTransform(new RotateTransform(poseSpin, 0, bodyBottom - bodyH * .5));
 
-        // 1. Back wings / cape / jetpack + independent tail (drawn behind ears & body).
         if (style.Tail != FloatingPetStyle.None)
             DrawTail(dc, style.Tail, bodyBottom, bodyW, bodyH, surface, accent, detail, outlinePen, breathPhase, facing);
         DrawBackAccessory(dc, style.Back, 0, bodyBottom, bodyTop, bodyW, bodyH, accent, accentSoft, surface, detail, outlinePen, breathPhase, hopArc, isRoaming, facing);
 
-        // 2. Ears / horns (behind upper head edge).
         string effectiveEars = style.Ears == FloatingPetStyle.Auto
-            ? (ThemeDesign == DecorationDesign.FreedomWings ? "mecha" : "cat")
+            ? (themeDesign == DecorationDesign.FreedomWings ? "mecha" : "cat")
             : style.Ears;
         if (effectiveEars != FloatingPetStyle.None && effectiveEars != "mecha")
             DrawEars(dc, effectiveEars, bodyTop, bodyW, surface, accent, accentSoft, detail, outlinePen, breathPhase, isHovered, isExcited);
 
-        // 3. Feet / wheels / hover glow (below bodyBottom).
         DrawFeet(dc, style.Feet, bodyBottom, surface, accent, detail, outlinePen, stepPhase, isRoaming, breathPhase);
 
-        // 4. Body fill + clipped pattern markings + soft top highlight.
         Color topFill = EffectPalette.Blend(surface, Colors.White, darkBody ? .15 : .42);
         Color botFill = style.Pattern == "gradient"
             ? EffectPalette.Blend(surface, detail, .58)
@@ -250,56 +350,56 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         var bodyFill = new LinearGradientBrush(topFill, botFill, 75);
         bodyFill.Freeze();
 
+        if (style.Outline == "sticker")
+            dc.DrawGeometry(null, FrozenPen(Colors.White, 5.4), bodyGeo);
+
         dc.PushClip(bodyGeo);
         dc.DrawGeometry(bodyFill, null, bodyGeo);
         DrawPatternOverlay(dc, style.Pattern, bodyTop, bodyBottom, bodyW, bodyH, surface, accent, accentSoft, detail, topFill, darkBody);
-        DrawMoodBodyTint(dc, bodyGeo, breathPhase);
+        drawMoodBodyTint?.Invoke(dc, bodyGeo, breathPhase);
 
-        // Glossy top-left highlight crescent.
         dc.DrawRoundedRectangle(
             FrozenBrush(Color.FromArgb((byte)(darkBody ? 32 : 54), 255, 255, 255)), null,
             new Rect(-bodyW * .34, bodyTop + 4, bodyW * .56, 6.2), 3.1, 3.1);
         dc.Pop();
 
-        // Crisp body outline around perimeter.
         if (style.Outline == "neon")
             dc.DrawGeometry(null, FrozenPen(Color.FromArgb(95, accent.R, accent.G, accent.B), 4.6), bodyGeo);
         if (bodyBorderPen is not null)
             dc.DrawGeometry(null, bodyBorderPen, bodyGeo);
 
-        // 5. Outfit / chest badge.
         string effectiveOutfit = style.Outfit == FloatingPetStyle.Auto
-            ? (ThemeDesign == DecorationDesign.ArcReactor ? "arc" : FloatingPetStyle.None)
+            ? (themeDesign == DecorationDesign.ArcReactor ? "arc" : FloatingPetStyle.None)
             : style.Outfit;
         if (effectiveOutfit != FloatingPetStyle.None)
             DrawOutfit(dc, effectiveOutfit, bodyBottom, bodyW, bodyH, surface, accent, accentSoft, detail, featureInk, outlinePen, facing);
 
-        // 6. Face: cheeks, eyes, forehead mark, brows, mouth, and optional glasses.
         double lookX = facing * 2.3;
         double eyeY = faceCenterY + (isExcited || hopArc > 3 ? -1.4 : 0);
         double eyeSep = style.Body == "bean" ? 7.2 : 8.4;
 
         DrawCheeks(dc, style.Cheeks, lookX, eyeY, eyeSep, accent, detail, featureInk, isHovered, showHappy);
-        DrawMoodCheeks(dc, lookX, eyeY, eyeSep);
-        if (sleepyMood || !DrawMoodEyes(dc, lookX, eyeY, eyeSep, eyeInk, eyeAccent, breathPhase, blinkProgress))
+        drawMoodCheeks?.Invoke(dc, lookX, eyeY, eyeSep);
+        if (sleepyMood || drawMoodEyes is null || !drawMoodEyes(dc, lookX, eyeY, eyeSep, eyeInk, eyeAccent, breathPhase, blinkProgress))
             DrawEyes(dc, style.Eyes, lookX, eyeY, eyeSep, eyeAccent, detail, eyeInk, surface, blinkProgress, isHovered, showHappy, sleepyMood);
         if (style.Mark != FloatingPetStyle.None)
             DrawForeheadMark(dc, style.Mark, lookX, eyeY - 10.5, accent, detail, featureInk, breathPhase);
-        if (!DrawMoodBrows(dc, lookX, eyeY - 6.3, eyeSep, featureInk) && style.Brows != FloatingPetStyle.None)
+        if ((drawMoodBrows is null || !drawMoodBrows(dc, lookX, eyeY - 6.3, eyeSep, featureInk)) && style.Brows != FloatingPetStyle.None)
             DrawBrows(dc, style.Brows, lookX, eyeY - 6.3, eyeSep, featureInk);
-        if (sleepyMood || !DrawMoodMouth(dc, lookX, eyeY + 4.5, featureInk, detail, breathPhase))
+        if (sleepyMood || drawMoodMouth is null || !drawMoodMouth(dc, lookX, eyeY + 4.5, featureInk, detail, breathPhase))
             DrawMouth(dc, style.Mouth, lookX, eyeY + 4.5, featureInk, detail, isHovered, showHappy, sleepyMood, blinkProgress);
         if (style.Glasses != FloatingPetStyle.None)
             DrawGlasses(dc, style.Glasses, lookX, eyeY, eyeSep, accent, detail, featureInk, facing);
 
-        // 7. Front V-fin crest & headwear (above upper contour).
         if (effectiveEars == "mecha")
             DrawMechaFin(dc, bodyTop, accent, outlinePen);
-        DrawHeadwear(dc, style.Hat, bodyTop, bodyW, accent, accentSoft, surface, detail, signalColor, outlinePen, breathPhase, facing, ThemeDesign == DecorationDesign.Pineapple, isOnline);
+        DrawHeadwear(dc, style.Hat, bodyTop, bodyW, accent, accentSoft, surface, detail, signalColor, outlinePen, breathPhase, facing, themeDesign == DecorationDesign.Pineapple, isOnline);
 
-        // 8. Props / orbiting particles & sleepy/excited/dancing mood cues.
         DrawPropAndCues(dc, style.Prop, bodyTop, bodyBottom, bodyW, accent, detail, featureInk, breathPhase, hopArc, facing, isExcited, sleepyMood, isDancing);
-        if (!sleepyMood) DrawMoodCues(dc, bodyTop, bodyBottom, bodyW, eyeY, eyeSep, lookX, accent, detail, featureInk, breathPhase);
+        if (!sleepyMood) drawMoodCues?.Invoke(dc, bodyTop, bodyBottom, bodyW, eyeY, eyeSep, lookX, accent, detail, featureInk, breathPhase);
+        string activeGesture = !string.IsNullOrEmpty(actionGesture) ? actionGesture : (sleepyMood ? FloatingPetStyle.None : style.Gesture);
+        DrawHandGesture(dc, activeGesture, bodyTop, bodyBottom, bodyW, surface, accent, detail, featureInk, breathPhase, facing,
+            style.Prop is not (FloatingPetStyle.None or "shield" or "sparkles" or "hearts" or "music" or "fire" or "orbit"));
 
         dc.Pop(); // pose spin
         dc.Pop(); // tilt

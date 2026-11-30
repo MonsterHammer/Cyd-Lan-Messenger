@@ -258,6 +258,12 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public bool HasUnread => TotalUnread > 0;
     public bool FloatingLanEnabled => Settings.FloatingLanEnabled;
     public bool FloatingLanRoam => Settings.FloatingLanRoam;
+    public string PetRoamStyle => string.IsNullOrEmpty(Settings.PetRoamStyle)
+        ? (Settings.PetFreeRoam ? "anywhere" : "floor")
+        : FloatingPetStyle.NormalizeRoamStyle(Settings.PetRoamStyle);
+    public string PetRoamSpeed => FloatingPetStyle.NormalizeRoamSpeed(Settings.PetRoamSpeed);
+    public string PetCursorMode => FloatingPetStyle.NormalizeCursorMode(Settings.PetCursorMode);
+    public bool PetMultiScreenRoam => Settings.PetMultiScreenRoam;
     private readonly PetAppearance?[] previewPetAppearances = new PetAppearance?[PetCards.SquadSize];
     public PetAppearance PetAppearance => GetPetAppearance(0);
     public PetAppearance GetPetAppearance(int slot)
@@ -1816,6 +1822,12 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         Settings.ClickEffect = ChatEffects.Normalize(Settings.ClickEffect);
         Settings.CursorEffect = InteractionEffects.NormalizeCursor(Settings.CursorEffect);
         FloatingPetStyle.Apply(PetAppearance.From(Settings), Settings);
+        Settings.PetRoamStyle = string.IsNullOrEmpty(Settings.PetRoamStyle)
+            ? (Settings.PetFreeRoam ? "anywhere" : "floor")
+            : FloatingPetStyle.NormalizeRoamStyle(Settings.PetRoamStyle);
+        Settings.PetFreeRoam = Settings.PetRoamStyle == "anywhere";
+        Settings.PetRoamSpeed = FloatingPetStyle.NormalizeRoamSpeed(Settings.PetRoamSpeed);
+        Settings.PetCursorMode = FloatingPetStyle.NormalizeCursorMode(Settings.PetCursorMode);
         Settings.PetTraits = PetTraits.Normalize(Settings.PetTraits);
         Changed(nameof(PetTraitList));
         if (Settings.MessageFontSize is not ("small" or "medium" or "large")) Settings.MessageFontSize = "medium";
@@ -1849,7 +1861,16 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     }
 
     public bool PetFreeRoam => Settings.PetFreeRoam;
-    public void UpdateFloatingState(bool? enabled = null, bool? roam = null, double? left = null, double? top = null, bool? freeRoam = null)
+    public void UpdateFloatingState(
+        bool? enabled = null,
+        bool? roam = null,
+        double? left = null,
+        double? top = null,
+        bool? freeRoam = null,
+        string? roamStyle = null,
+        string? roamSpeed = null,
+        string? cursorMode = null,
+        bool? multiScreenRoam = null)
     {
         if (enabled is { } e)
         {
@@ -1857,8 +1878,27 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
             if (e && Arena.Progress.Squad.Count > 0 && Arena.Progress.Squad.All(m => !m.OnScreen))
                 Arena.Progress.Squad[0].OnScreen = true;
         }
-        if (roam is { } r) Settings.FloatingLanRoam = r;
-        if (freeRoam is { } fr) { Settings.PetFreeRoam = fr; Changed(nameof(PetFreeRoam)); }
+        if (roam is { } r)
+        {
+            Settings.FloatingLanRoam = r;
+            if (!r && freeRoam is null && roamStyle is null) Settings.PetFreeRoam = false;
+        }
+        if (roamStyle is { } rs)
+        {
+            string normStyle = FloatingPetStyle.NormalizeRoamStyle(rs);
+            Settings.PetRoamStyle = normStyle;
+            Settings.PetFreeRoam = normStyle == "anywhere";
+            if (normStyle != "floor" && roam is null) Settings.FloatingLanRoam = true;
+        }
+        if (freeRoam is { } fr)
+        {
+            Settings.PetFreeRoam = fr;
+            Settings.PetRoamStyle = fr ? "anywhere" : "floor";
+            if (fr && roam is null) Settings.FloatingLanRoam = true;
+        }
+        if (roamSpeed is { } rspd) Settings.PetRoamSpeed = FloatingPetStyle.NormalizeRoamSpeed(rspd);
+        if (cursorMode is { } cm) Settings.PetCursorMode = FloatingPetStyle.NormalizeCursorMode(cm);
+        if (multiScreenRoam is { } ms) Settings.PetMultiScreenRoam = ms;
         if (left is { } l && double.IsFinite(l))
         {
             Settings.FloatingLanLeft = Math.Round(l, 1);
@@ -1871,6 +1911,11 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         }
         Changed(nameof(FloatingLanEnabled));
         Changed(nameof(FloatingLanRoam));
+        Changed(nameof(PetFreeRoam));
+        Changed(nameof(PetRoamStyle));
+        Changed(nameof(PetRoamSpeed));
+        Changed(nameof(PetCursorMode));
+        Changed(nameof(PetMultiScreenRoam));
         if (!Preview) store?.SaveSettings(Settings);
         FloatingStateChanged?.Invoke();
         Arena.NotifyChanged();

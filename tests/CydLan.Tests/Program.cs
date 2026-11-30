@@ -823,13 +823,15 @@ static async Task TestProfileAndAvatar()
         var a = Settings("Alex"); a.FirstName = "Alex"; a.LastName = "Rivera"; a.About = "Front desk 🙂"; a.AvatarPath = picture;
         a.PetBody = "heart"; a.PetEars = "elf"; a.PetEyes = "sparkle"; a.PetBrows = "focused";
         a.PetMouth = "kiss"; a.PetHat = "chef"; a.PetOutfit = "bib"; a.PetBack = "shark";
-        a.PetProp = "gamepad"; a.PetAura = "stars"; a.PetBodyColor = "#FEE2E2";
+        a.PetProp = "gamepad"; a.PetGesture = "peace"; a.PetAura = "stars"; a.PetBodyColor = "#FEE2E2";
+        a.PetRoamStyle = "bounce"; a.PetRoamSpeed = "fast"; a.PetCursorMode = "dodge"; a.PetMultiScreenRoam = true;
         string expectedPet = CompanionProfileCodec.Encode(a);
         Check(expectedPet.StartsWith(CompanionProfileCodec.Prefix, StringComparison.Ordinal) && expectedPet.Length <= CompanionProfileCodec.MaxLength,
             "Companion wire code must use the CYDPET1 prefix and stay bounded.");
         var decoded = new AppSettings();
         Check(CompanionProfileCodec.TryDecodeInto(expectedPet, decoded) && decoded.PetBody == "heart" &&
-            decoded.PetBrows == "focused" && decoded.PetAura == "stars" && decoded.PetHat == "chef" && decoded.PetProp == "gamepad",
+            decoded.PetBrows == "focused" && decoded.PetAura == "stars" && decoded.PetHat == "chef" && decoded.PetProp == "gamepad" &&
+            decoded.PetGesture == "peace",
             "Companion wire codec must round-trip all expanded traits.");
         Check(CompanionProfileCodec.SanitizeWireCode("not-a-code") == "" && !CompanionProfileCodec.TryDecodeInto("CYDPET1:!!!", new AppSettings()),
             "Invalid companion codes must be rejected cleanly.");
