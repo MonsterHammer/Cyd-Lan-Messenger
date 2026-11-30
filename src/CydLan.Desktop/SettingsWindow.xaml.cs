@@ -1410,6 +1410,34 @@ public partial class SettingsWindow : Window
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        if (!model.CanManageAccount) return;
+        if (!model.AccountHasPin)
+        {
+            var dialog = new PinDialog(PinDialogMode.Set);
+            if (PopupHost.ShowModal(this, dialog) == true) model.SetAccountPin(dialog.NewPin);
+            return;
+        }
+        var changeDialog = new PinDialog(
+            PinDialogMode.Change,
+            customValidate: current => model.VerifyAccountPin(current) ? null : "Wrong current PIN");
+        if (PopupHost.ShowModal(this, changeDialog) == true)
+            if (!model.TryChangeAccountPin(changeDialog.CurrentPin, changeDialog.NewPin, out string error))
+                model.Toast = error;
+    }
+    private async void Logout_Click(object sender, RoutedEventArgs e)
+    {
+        if (!model.CanManageAccount) return;
+        string name = DisplayNameBox.Text.Trim();
+        if (name.Length == 0) { ShowPage("AccountPage"); DisplayNameBox.Focus(); return; }
+        if (System.Windows.Application.Current is not App app) return;
+        bool loggedOut = await app.LogoutAsync(
+            dialogOwner: this,
+            beforeSignOut: () => model.SaveAccountProfileAsync(
+                name, FirstNameBox.Text.Trim(), LastNameBox.Text.Trim(), AboutBox.Text.Trim(), avatarPath));
+        if (loggedOut && !closing) Close();
+    }
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
         if (!model.HasLogs) return;

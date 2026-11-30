@@ -291,25 +291,33 @@
             </StackPanel>
 
             <StackPanel x:Name="AccountPage" Style="{StaticResource Page}">
-              <TextBlock Text="Account" Style="{StaticResource Heading}"/>
+              <TextBlock Text="Account" Style="{StaticResource Heading}" Margin="0,0,0,12"/>
               <TextBlock Text="Profile picture" Style="{StaticResource Label}"/>
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                <Grid Width="56" Height="56">
-                  <Border CornerRadius="28" Background="{DynamicResource Avatar}"><TextBlock x:Name="AvatarInitial" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                  <Image x:Name="AvatarPreview" Stretch="UniformToFill" local:Rounded.Radius="28" AutomationProperties.Name="Profile picture"/>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <Grid Width="48" Height="48">
+                  <Border CornerRadius="24" Background="{DynamicResource Avatar}"><TextBlock x:Name="AvatarInitial" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <Image x:Name="AvatarPreview" Stretch="UniformToFill" local:Rounded.Radius="24" AutomationProperties.Name="Profile picture"/>
                 </Grid>
                 <Button Content="Choose" Style="{StaticResource Secondary}" Margin="14,0,0,0" VerticalAlignment="Center" Click="ChooseAvatar_Click" AutomationProperties.Name="Choose profile picture"/>
                 <Button x:Name="RemoveAvatarButton" Content="Remove" Style="{StaticResource Secondary}" Margin="8,0,0,0" VerticalAlignment="Center" Click="RemoveAvatar_Click" AutomationProperties.Name="Remove profile picture"/>
               </StackPanel>
               <TextBlock Text="Name seen by contacts" Style="{StaticResource Label}"/>
               <TextBox x:Name="DisplayNameBox" MaxLength="80" AutomationProperties.Name="Display name"/>
-              <Grid Margin="0,14,0,0">
+              <Grid Margin="0,10,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <StackPanel><TextBlock Text="First name" Style="{StaticResource Label}"/><TextBox x:Name="FirstNameBox" MaxLength="80" AutomationProperties.Name="First name"/></StackPanel>
                 <StackPanel Grid.Column="2"><TextBlock Text="Last name" Style="{StaticResource Label}"/><TextBox x:Name="LastNameBox" MaxLength="80" AutomationProperties.Name="Last name"/></StackPanel>
               </Grid>
-              <TextBlock Text="About" Style="{StaticResource Label}" Margin="0,14,0,6"/>
-              <TextBox x:Name="AboutBox" MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="120" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="About"/>
+              <TextBlock Text="About" Style="{StaticResource Label}" Margin="0,10,0,6"/>
+              <TextBox x:Name="AboutBox" MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="104" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="About"/>
+              <Border Height="1" Background="{DynamicResource Line}" Margin="0,12,0,10"/>
+              <TextBlock Text="PIN" Style="{StaticResource Label}"/>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding AccountPinStatus}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                <Button x:Name="PinButton" Grid.Column="1" Content="{Binding AccountPinActionLabel}" Style="{StaticResource Secondary}" IsEnabled="{Binding CanManageAccount}" Click="Pin_Click" Margin="0,0,8,0" AutomationProperties.Name="Manage PIN"/>
+                <Button x:Name="LogoutButton" Grid.Column="2" Content="Log out" Style="{StaticResource Secondary}" IsEnabled="{Binding CanManageAccount}" Click="Logout_Click" AutomationProperties.Name="Log out"/>
+              </Grid>
             </StackPanel>
 
             <StackPanel x:Name="MessagesPage" Style="{StaticResource Page}">

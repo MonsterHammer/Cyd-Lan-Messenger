@@ -14,16 +14,21 @@ public static class PopupHost
 {
     private const double Inset = 12; // gap kept between the popup and the main window edge
 
-    public static bool? ShowModal(MainWindow owner, Window popup)
+    public static bool? ShowModal(Window owner, Window popup)
     {
         Attach(owner, popup);
-        owner.SetScrim(true);
+        var main = owner as MainWindow;
+        main?.SetScrim(true);
         try { return popup.ShowDialog(); }
-        finally { owner.SetScrim(false); owner.Activate(); }
+        finally
+        {
+            if (main is { IsLoaded: true }) main.SetScrim(false);
+            if (owner.IsLoaded && owner.IsVisible) owner.Activate();
+        }
     }
 
     /// <summary>Owns, sizes, centres and confines a popup to <paramref name="owner"/> (without showing it).</summary>
-    public static void Attach(MainWindow owner, Window popup)
+    public static void Attach(Window owner, Window popup)
     {
         popup.Owner = owner;
         popup.WindowStartupLocation = WindowStartupLocation.Manual;

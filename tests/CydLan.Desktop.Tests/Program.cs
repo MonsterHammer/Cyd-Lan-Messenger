@@ -31,6 +31,7 @@ internal static partial class Program
                 if (args.Contains("--effects-benchmark")) await RunEffectsBenchmarkAsync();
                 else if (args.Contains("--customization-only")) await RunCustomizationVerificationAsync();
                 else if (args.Contains("--reminders-only")) await RunReminderVerificationAsync();
+                else if (args.Contains("--accounts-only")) await RunAccountVerificationAsync();
                 else if (args.Contains("--custom-only")) await RunLookAndBrandVerificationAsync();
                 else if (args.Contains("--effects-pack-only")) await RunEffectsPackVerificationAsync();
                 else if (args.Contains("--pet-game-only")) await RunPetGameVerificationAsync();
@@ -994,7 +995,8 @@ internal static partial class Program
             Check(restored.Messages.Count == 0 && restored.Groups.All(g => g.Preview == ""), "Delete all chats should remove every conversation.");
             Console.WriteLine("PASS  Delete chat and delete all chats");
             await TestIsolatedAccountsAsync(directory);
-            Console.WriteLine("13/13 desktop test groups passed. Live networking was loopback-only, with isolated temporary application data.");
+            await RunAccountVerificationAsync();
+            Console.WriteLine("14/14 desktop test groups passed. Live networking was loopback-only, with isolated temporary application data.");
         }
         finally
         {

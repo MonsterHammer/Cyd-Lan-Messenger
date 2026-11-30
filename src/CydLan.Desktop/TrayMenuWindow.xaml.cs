@@ -44,6 +44,15 @@ public partial class TrayMenuWindow : Window
     private void Settings_Click(object sender, RoutedEventArgs e) { CloseOnce(); App.ShowWindow(mainWindow); mainWindow.OpenSettings(); }
     private void Arena_Click(object sender, RoutedEventArgs e) { CloseOnce(); App.ShowWindow(mainWindow); model.PetsOpen = true; }
     private void Floating_Click(object sender, RoutedEventArgs e) { model.UpdateFloatingState(enabled: !model.FloatingLanEnabled); CloseOnce(); }
+    private async void Logout_Click(object sender, RoutedEventArgs e)
+    {
+        CloseOnce();
+        if (System.Windows.Application.Current is App app)
+        {
+            App.ShowWindow(mainWindow);
+            await app.LogoutAsync(mainWindow);
+        }
+    }
     private async void Quit_Click(object sender, RoutedEventArgs e) { CloseOnce(); await ((App)System.Windows.Application.Current).QuitAsync(); }
 
     [StructLayout(LayoutKind.Sequential)]

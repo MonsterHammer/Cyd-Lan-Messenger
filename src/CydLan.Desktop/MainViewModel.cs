@@ -17,6 +17,8 @@ namespace CydLan.Desktop;
 public sealed partial class MainViewModel : Observable, IAsyncDisposable
 {
     private readonly LocalStore? store;
+    private readonly AccountStore? accountStore;
+    private readonly string? accountId;
     private readonly LanService? lan;
     private readonly DiagnosticLog? log;
     private readonly DispatcherTimer rosterSaveTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(400) };
@@ -330,6 +332,39 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public string ProfileName => Settings.DisplayName;
     public string ProfileInitial => Settings.DisplayName.Length > 0 ? Settings.DisplayName[..1].ToUpperInvariant() : "C";
     public string ProfileAvatar => Settings.AvatarPath;
+    public bool HasAccount => accountStore is not null && !string.IsNullOrEmpty(accountId);
+    public bool CanManageAccount => !Preview && HasAccount;
+    public bool AccountHasPin => accountStore?.Load().Accounts.FirstOrDefault(a => a.Id == accountId)?.HasPin ?? false;
+    public string AccountPinStatus => AccountHasPin ? "PIN set" : "Not set";
+    public string AccountPinActionLabel => AccountHasPin ? "Change PIN" : "Set PIN";
+    internal void NotifyAccountPinChanged()
+    {
+        Changed(nameof(AccountHasPin));
+        Changed(nameof(AccountPinStatus));
+        Changed(nameof(AccountPinActionLabel));
+    }
+    internal void SetAccountPin(string newPin)
+    {
+        if (accountStore is null || string.IsNullOrEmpty(accountId)) throw new InvalidOperationException("No active account.");
+        accountStore.SetPin(accountId, newPin);
+        NotifyAccountPinChanged();
+    }
+    internal bool VerifyAccountPin(string? pin)
+    {
+        var account = accountStore?.Load().Accounts.FirstOrDefault(a => a.Id == accountId);
+        return account is not null && AccountStore.VerifyPin(account, pin);
+    }
+    internal bool TryChangeAccountPin(string? currentPin, string newPin, out string error)
+    {
+        if (accountStore is null || string.IsNullOrEmpty(accountId))
+        {
+            error = "No active account";
+            return false;
+        }
+        if (!accountStore.TryChangePin(accountId, currentPin, newPin, out error)) return false;
+        NotifyAccountPinChanged();
+        return true;
+    }
     private static void TryDelete(string path) { try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     /// <summary>Turns a chosen image into a profile picture file; null when it is not a usable image.</summary>
     public string? PrepareProfilePicture(string source) => Images.SaveProfilePicture(source, Path.Combine(ImagesDirectory, "profile"));
@@ -341,9 +376,11 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public string PeopleSummary => Preview ? "Sample contacts only" : $"{OnlineCount} online · {Peers.Sum(p => p.Unread)} unread";
     public string NetworkEndpoint => Preview ? "" : connected ? $"{LocalAddress} · TCP {lan!.ListeningPort} · UDP {lan.DiscoveryPort}" : "Network unavailable";
 
-    public MainViewModel(bool preview = false, bool seedPreview = true, LocalStore? localStore = null, DiagnosticLog? log = null)
+    public MainViewModel(bool preview = false, bool seedPreview = true, LocalStore? localStore = null, DiagnosticLog? log = null, AccountStore? accountStore = null, string? accountId = null)
     {
         Preview = preview;
+        this.accountStore = accountStore;
+        this.accountId = accountId;
         rosterSaveTimer.Tick += (_, _) => SaveRoster();
         ImagesDirectory = preview ? Path.Combine(Path.GetTempPath(), "CydLan-preview", "images")
             : Path.Combine(localStore?.DirectoryPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CydLan"), "images");
@@ -1783,6 +1820,8 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         Changed(nameof(PetTraitList));
         if (Settings.MessageFontSize is not ("small" or "medium" or "large")) Settings.MessageFontSize = "medium";
         store?.SaveSettings(Settings);
+        if (!Preview && accountStore is not null && !string.IsNullOrEmpty(accountId))
+            accountStore.SyncProfile(accountId, Settings);
         if (previousBackground.Length > 0 && previousBackground != Settings.ChatBackgroundPath &&
             string.Equals(Path.GetDirectoryName(previousBackground), BackgroundsDirectory, StringComparison.OrdinalIgnoreCase))
             TryDelete(previousBackground);
@@ -1875,9 +1914,39 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         Settings.DisplayName = name; Settings.Status = status; Settings.Notifications = notifications; Settings.StartMinimized = minimized;
         Changed(nameof(ShouldShowNotificationPopup));
         if (theme is not null) Settings.Theme = ThemeManager.Normalize(theme);
-        store?.SaveSettings(Settings); Changed(nameof(ProfileName)); Changed(nameof(ProfileInitial)); Changed(nameof(ProfileStatus));
+        store?.SaveSettings(Settings);
+        if (!Preview && accountStore is not null && !string.IsNullOrEmpty(accountId))
+            accountStore.SyncProfile(accountId, Settings);
+        Changed(nameof(ProfileName)); Changed(nameof(ProfileInitial)); Changed(nameof(ProfileStatus));
         lastSyncedShowcase = PeerShowcaseCodec.Encode(Settings);
         if (lan is not null) await RunAsync(() => lan.UpdateProfileAsync());
+    }
+
+    /// <summary>Saves Account page profile fields without committing unrelated preference previews.</summary>
+    public async Task SaveAccountProfileAsync(string displayName, string firstName, string lastName, string about, string avatarPath)
+    {
+        string previousAvatar = Settings.AvatarPath;
+        var previousProfile = (Settings.DisplayName, Settings.Status, Settings.FirstName, Settings.LastName, Settings.About, CompanionProfileCodec.Encode(Settings), PeerShowcaseCodec.Encode(Settings));
+        Settings.DisplayName = displayName;
+        Settings.FirstName = firstName;
+        Settings.LastName = lastName;
+        Settings.About = about;
+        Settings.AvatarPath = avatarPath;
+        bool avatarChanged = previousAvatar != Settings.AvatarPath;
+        if (avatarChanged && previousAvatar.StartsWith(Path.Combine(ImagesDirectory, "profile"), StringComparison.OrdinalIgnoreCase))
+            TryDelete(previousAvatar);
+        store?.SaveSettings(Settings);
+        if (!Preview && accountStore is not null && !string.IsNullOrEmpty(accountId))
+            accountStore.SyncProfile(accountId, Settings);
+        Changed(nameof(ProfileName)); Changed(nameof(ProfileInitial)); Changed(nameof(ProfileStatus)); Changed(nameof(ProfileAvatar));
+        var currentProfile = (Settings.DisplayName, Settings.Status, Settings.FirstName, Settings.LastName, Settings.About, CompanionProfileCodec.Encode(Settings), PeerShowcaseCodec.Encode(Settings));
+        if (lan is not null && previousProfile != currentProfile)
+        {
+            lastSyncedShowcase = currentProfile.Item7;
+            await RunAsync(() => lan.UpdateProfileAsync());
+        }
+        if (lan is not null && avatarChanged && Settings.AvatarPath.Length > 0)
+            await RunAsync(() => lan.SendAvatarAsync());
     }
     private async Task RunAsync(Func<Task> action, bool report = true, [CallerMemberName] string operation = "")
     {
@@ -1975,6 +2044,7 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         if (disposed) return;
         disposed = true;
         DisposeReminders();
+        toastTimer?.Stop();
         rosterSaveTimer.Stop();
         queuedRosterRefresh?.Abort();
         try { if (networkStartup is not null) await networkStartup; }

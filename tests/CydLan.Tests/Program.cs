@@ -33,8 +33,14 @@ if (args.Contains("--reminders-only"))
     try { await ReminderTests.RunAsync(); Console.WriteLine("PASS  Reminder schedules, nudges, snooze, streaks and storage"); return 0; }
     catch (Exception e) { Console.WriteLine("FAIL  " + e); return 1; }
 }
+if (args.Contains("--accounts-only"))
+{
+    try { await AccountStoreTests.RunAsync(); Console.WriteLine("PASS  Multi-account storage, migration, PIN hashing and isolation"); return 0; }
+    catch (Exception e) { Console.WriteLine("FAIL  " + e); return 1; }
+}
 
 var tests = new (string Name, Func<Task> Run)[] {
+    ("Multi-account storage, migration, PIN hashing and isolation", AccountStoreTests.RunAsync),
     ("Peer showcase codec, live LAN showcase updates, and sanitization", PeerShowcaseTests.RunAsync),
     ("Reminder schedules, nudges, snooze, streaks and storage", ReminderTests.RunAsync),
     ("Pet game rules, deterministic battles and a lockstep LAN battle", PetGameTests.RunAsync),

@@ -46,7 +46,8 @@ public partial class MainWindow : Window
         Composer.PreviewTextInput += (_, _) => model.Replying = true;
         PreviewMouseLeftButtonDown += (_, args) =>
             EffectLayer.Play(args.GetPosition(EffectLayer), model.Settings.ClickEffect, model.Settings.Theme, typing: false, model.ClickIntensity);
-        Closing += (_, args) => { if (System.Windows.Application.Current is App a && (a.IsQuitting || model.Preview)) return; args.Cancel = true; Hide(); };
+        Closing += (_, args) => { if (System.Windows.Application.Current is App a && a.AllowMainWindowClose) return; args.Cancel = true; Hide(); };
+        Closed += (_, _) => { typingTimer.Stop(); EffectLayer.HideFollowers(); };
         typingTimer.Tick += async (_, _) => { typingTimer.Stop(); await StopTypingAsync(); };
         SizeChanged += (_, _) => UpdateCompactLayout();
         SourceInitialized += (_, _) =>
@@ -760,6 +761,11 @@ public partial class MainWindow : Window
     }
     private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
     private void Profile_Click(object sender, RoutedEventArgs e) => OpenSettings("AccountPage", rememberNavigation: false);
+    private async void Logout_Click(object sender, RoutedEventArgs e)
+    {
+        if (model.Preview) { model.Toast = "Offline preview"; return; }
+        if (System.Windows.Application.Current is App app) await app.LogoutAsync(this);
+    }
     public void SetScrim(bool visible)
     {
         var fade = new System.Windows.Media.Animation.DoubleAnimation(visible ? 1 : 0, TimeSpan.FromMilliseconds(visible ? 160 : 120));
