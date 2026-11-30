@@ -2784,21 +2784,24 @@ internal static partial class Program
         Capture(petWindow, Path.Combine(artifacts, "companion-pet-shark.png"));
         model.PreviewPetAppearance(null);
 
-        // 4b. Clicking profile avatar opens expanded profile showing Bio + CydLan companion,
-        // and omits companion UI for legacy LAN Messenger peers.
-        async Task OpenAndVerifyProfileAsync(Peer peer, string screenshotName, bool expectCompanion, bool adoptCompanion)
+        // 4b. Clicking profile avatar opens expanded profile showing Bio, all 3 pets,
+        // World & Tournament levels/stages, read-only Theme (zero Use/Copy/Apply controls),
+        // single-companion fallback for older CydLan peers, and omission for legacy LAN Messenger peers.
+        async Task OpenAndVerifyProfileAsync(Peer peer, string screenshotName, bool expectShowcase, bool expectLegacySinglePet, PetAppearance? petBefore)
         {
             model.SelectedPeer = peer;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(model.SelectedPeer == peer && model.HasPeer,
+                $"Expected SelectedPeer '{peer.Id}' to remain active (got '{model.SelectedPeer?.Id ?? "null"}', HasPeer={model.HasPeer}).");
             Exception? failure = null;
             _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () =>
             {
                 PeerProfileWindow? modal = null;
                 try
                 {
-                    modal = System.Windows.Application.Current.Windows.OfType<PeerProfileWindow>().SingleOrDefault()
-                        ?? throw new Exception("Expanded peer profile window did not open.");
                     await Task.Delay(90);
+                    modal = System.Windows.Application.Current.Windows.OfType<PeerProfileWindow>().SingleOrDefault()
+                        ?? throw new Exception($"Expanded peer profile window did not open for '{peer.Id}' (windows={string.Join(",", System.Windows.Application.Current.Windows.OfType<Window>().Select(w => w.GetType().Name))}).");
                     Check(((System.Windows.Controls.TextBlock)modal.FindName("DisplayNameText")).Text == peer.Name,
                         "Expanded profile must show the peer's display name.");
                     Check(((System.Windows.Controls.TextBlock)modal.FindName("ClientText")).Text == peer.Version,
@@ -2810,30 +2813,103 @@ internal static partial class Program
                         Check(((System.Windows.Controls.TextBlock)modal.FindName("BioText")).Text == peer.About,
                             "Bio text must match the peer's About text.");
 
-                    var companionSection = (FrameworkElement)modal.FindName("CompanionSection");
-                    Check(companionSection.Visibility == (expectCompanion ? Visibility.Visible : Visibility.Collapsed),
-                        expectCompanion
-                            ? "CydLan peers with a companion code must show their Companion character."
-                            : "Legacy LAN Messenger peers must hide Companion section and show only available fields.");
+                    Check(modal.FindName("UseCompanionButton") is null,
+                        "Use companion button must be removed from visiting profiles.");
 
-                    if (expectCompanion)
+                    var buttons = new List<System.Windows.Controls.Button>();
+                    void CollectButtons(DependencyObject node)
                     {
-                        var petVisual = (FloatingPetVisual)modal.FindName("PeerPetVisual");
-                        Check(petVisual.PetStyle == PetAppearance.FromWireCode(peer.PetCode),
-                            "Profile showcase must render the peer's exact custom companion.");
+                        if (node is System.Windows.Controls.Button btn) buttons.Add(btn);
+                        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                            CollectButtons(VisualTreeHelper.GetChild(node, i));
                     }
+                    CollectButtons(modal);
+                    Check(buttons.All(b =>
+                    {
+                        string text = (b.Content?.ToString() ?? "") + " " + System.Windows.Automation.AutomationProperties.GetName(b);
+                        return !text.Contains("Use", StringComparison.OrdinalIgnoreCase)
+                            && !text.Contains("Copy", StringComparison.OrdinalIgnoreCase)
+                            && !text.Contains("Apply", StringComparison.OrdinalIgnoreCase);
+                    }), "Visiting profile must contain zero Use, Copy, or Apply controls for pets or themes.");
+
+                    var companionSection = (FrameworkElement)modal.FindName("CompanionSection");
+                    var progressSection = (FrameworkElement)modal.FindName("ProgressSection");
+                    var themeSection = (FrameworkElement)modal.FindName("ThemeSection");
+                    var levelBadge = (FrameworkElement)modal.FindName("LevelBadge");
+
+                    if (expectShowcase)
+                    {
+                        if (!PeerShowcaseCodec.TryDecode(peer.ShowcaseCode, out var showcase) || showcase is null)
+                            throw new Exception("Expected decodable ShowcaseCode on CydLan showcase peer.");
+                        Check(companionSection.Visibility == Visibility.Visible &&
+                            progressSection.Visibility == Visibility.Visible &&
+                            themeSection.Visibility == Visibility.Visible &&
+                            levelBadge.Visibility == Visibility.Visible,
+                            "CydLan showcase profile must display pets, progress, level, and theme sections.");
+
+                        var card0 = (FrameworkElement)modal.FindName("PetCard0");
+                        var card1 = (FrameworkElement)modal.FindName("PetCard1");
+                        var card2 = (FrameworkElement)modal.FindName("PetCard2");
+                        Check(card0.Visibility == Visibility.Visible && card1.Visibility == Visibility.Visible && card2.Visibility == Visibility.Visible,
+                            "Profile must display all three pets (Front, Mid, Back).");
+
+                        var v0 = (FloatingPetVisual)modal.FindName("PeerPetVisual");
+                        var v1 = (FloatingPetVisual)modal.FindName("PetSlot1Visual");
+                        var v2 = (FloatingPetVisual)modal.FindName("PetSlot2Visual");
+                        Check(v0.PetStyle == (PetAppearance.FromWireCode(showcase!.Pets[0].PetCode) ?? PetAppearance.FromWireCode(peer.PetCode) ?? MainViewModel.DefaultCompanionAppearance(0)) &&
+                            v1.PetStyle == (PetAppearance.FromWireCode(showcase.Pets[1].PetCode) ?? MainViewModel.DefaultCompanionAppearance(1)) &&
+                            v2.PetStyle == (PetAppearance.FromWireCode(showcase.Pets[2].PetCode) ?? MainViewModel.DefaultCompanionAppearance(2)),
+                            "All three displayed pet visuals must match the peer's squad appearances.");
+
+                        Check(((System.Windows.Controls.TextBlock)modal.FindName("PetSlot0NameText")).Text == showcase.Pets[0].Name &&
+                            ((System.Windows.Controls.TextBlock)modal.FindName("PetSlot1NameText")).Text == showcase.Pets[1].Name &&
+                            ((System.Windows.Controls.TextBlock)modal.FindName("PetSlot2NameText")).Text == showcase.Pets[2].Name,
+                            "All three pet names must match the peer's squad.");
+
+                        string levelText = ((System.Windows.Controls.TextBlock)modal.FindName("LevelText")).Text;
+                        string worldStage = ((System.Windows.Controls.TextBlock)modal.FindName("WorldStageText")).Text;
+                        string worldDetail = ((System.Windows.Controls.TextBlock)modal.FindName("WorldDetailText")).Text;
+                        string tourneyStage = ((System.Windows.Controls.TextBlock)modal.FindName("TourneyStageText")).Text;
+                        string tourneyDetail = ((System.Windows.Controls.TextBlock)modal.FindName("TourneyDetailText")).Text;
+                        Check(levelText == $"Lv {showcase.Level}" &&
+                            worldStage == $"Lv {showcase.Level} · Stage {showcase.WorldStage}" &&
+                            worldDetail.Contains($"Fight {showcase.WorldFight + 1}/{PetWorld.FightsPerStage}", StringComparison.Ordinal) &&
+                            worldDetail.Contains(showcase.WorldStageName, StringComparison.Ordinal) &&
+                            tourneyStage.StartsWith($"Lv {showcase.Level} · ", StringComparison.Ordinal) &&
+                            tourneyDetail.Contains($"Wins: {showcase.TourneyWins}", StringComparison.Ordinal),
+                            "World and Tournament cards must show accurate levels, stages/rounds, and wins.");
+
+                        var expectedThemeName = ThemeManager.SwatchFor(showcase.Theme.Tag).Name;
+                        Check(((System.Windows.Controls.TextBlock)modal.FindName("ThemeNameText")).Text == expectedThemeName,
+                            "Theme preview card must display the peer's theme name.");
+                    }
+                    else if (expectLegacySinglePet)
+                    {
+                        Check(companionSection.Visibility == Visibility.Visible &&
+                            progressSection.Visibility == Visibility.Collapsed &&
+                            themeSection.Visibility == Visibility.Collapsed &&
+                            levelBadge.Visibility == Visibility.Collapsed,
+                            "Older CydLan peer without showcase must show single companion and hide progress/theme.");
+                        var v0 = (FloatingPetVisual)modal.FindName("PeerPetVisual");
+                        Check(v0.PetStyle == PetAppearance.FromWireCode(peer.PetCode),
+                            "Single companion fallback must render the peer's PetCode.");
+                        Check(((FrameworkElement)modal.FindName("PetCard1")).Visibility == Visibility.Collapsed &&
+                            ((FrameworkElement)modal.FindName("PetCard2")).Visibility == Visibility.Collapsed,
+                            "Single companion fallback must collapse extra squad cards.");
+                    }
+                    else
+                    {
+                        Check(companionSection.Visibility == Visibility.Collapsed &&
+                            progressSection.Visibility == Visibility.Collapsed &&
+                            themeSection.Visibility == Visibility.Collapsed &&
+                            levelBadge.Visibility == Visibility.Collapsed,
+                            "Legacy LAN Messenger peers must hide Pets, Progress, and Theme sections.");
+                    }
+
+                    if (petBefore is not null)
+                        Check(model.PetAppearance == petBefore, "Visiting a profile must never alter the user's own companion.");
 
                     Capture(modal, Path.Combine(artifacts, screenshotName));
-
-                    if (adoptCompanion)
-                    {
-                        var useBtn = (System.Windows.Controls.Button)modal.FindName("UseCompanionButton");
-                        Check(useBtn.IsEnabled, "Use companion button must be enabled when peer companion differs.");
-                        useBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                        await Task.Delay(120);
-                        Check(model.PetAppearance == PetAppearance.FromWireCode(peer.PetCode),
-                            "Clicking Use companion must adopt the peer's companion.");
-                    }
                 }
                 catch (Exception ex)
                 {
@@ -2852,13 +2928,35 @@ internal static partial class Program
         }
 
         var cydPeer = model.Peers.First(p => p.Id == "2");
-        Check(cydPeer.HasAbout && cydPeer.HasPetCode, "Preview CydLan peer must include About and PetCode.");
-        await OpenAndVerifyProfileAsync(cydPeer, "peer-profile-cydlan-tested.png", expectCompanion: true, adoptCompanion: true);
+        Check(cydPeer.HasAbout && cydPeer.HasPetCode && cydPeer.HasShowcase, "Preview CydLan peer must include About, PetCode, and ShowcaseCode.");
+        var ownLookBefore = model.PetAppearance;
+        await OpenAndVerifyProfileAsync(cydPeer, "peer-profile-cydlan-tested.png", expectShowcase: true, expectLegacySinglePet: false, ownLookBefore);
+
+        var cydClearedPeer = model.Peers.First(p => p.Id == "3");
+        ThemeManager.Apply(ThemeManager.Light, AppearanceOverrides.Default);
+        await OpenAndVerifyProfileAsync(cydClearedPeer, "peer-profile-light-tested.png", expectShowcase: true, expectLegacySinglePet: false, ownLookBefore);
+        ThemeManager.Apply(ThemeManager.Midnight, AppearanceOverrides.Default);
+
+        var oldCydPeer = new Peer
+        {
+            Id = "old-cyd",
+            Name = "Nadia Park",
+            Version = "CydLan 0.1.29",
+            Address = "192.168.1.199",
+            Online = true,
+            Status = "chat",
+            PetCode = FloatingPetStyle.Presets.First(p => p.Name == "Shark").Appearance.ToWireCode()
+        };
+        model.Peers.Add(oldCydPeer);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await OpenAndVerifyProfileAsync(oldCydPeer, "peer-profile-old-cydlan-tested.png", expectShowcase: false, expectLegacySinglePet: true, ownLookBefore);
+        model.Peers.Remove(oldCydPeer);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
 
         var legacyPeer = model.Peers.First(p => p.Id == "1");
-        Check(!LanService.IsCydLanVersion(legacyPeer.Version) && !legacyPeer.HasPetCode,
-            "Preview legacy peer must represent old LAN Messenger without PetCode.");
-        await OpenAndVerifyProfileAsync(legacyPeer, "peer-profile-legacy-tested.png", expectCompanion: false, adoptCompanion: false);
+        Check(!LanService.IsCydLanVersion(legacyPeer.Version) && !legacyPeer.HasPetCode && !legacyPeer.HasShowcase,
+            "Preview legacy peer must represent old LAN Messenger without PetCode or ShowcaseCode.");
+        await OpenAndVerifyProfileAsync(legacyPeer, "peer-profile-legacy-tested.png", expectShowcase: false, expectLegacySinglePet: false, ownLookBefore);
 
         // 4c. Up to 3 screen pets can be toggled independently on/off simultaneously.
         Check(controller.PetWindows.Count == PetCards.SquadSize

@@ -35,6 +35,7 @@ if (args.Contains("--reminders-only"))
 }
 
 var tests = new (string Name, Func<Task> Run)[] {
+    ("Peer showcase codec, live LAN showcase updates, and sanitization", PeerShowcaseTests.RunAsync),
     ("Reminder schedules, nudges, snooze, streaks and storage", ReminderTests.RunAsync),
     ("Pet game rules, deterministic battles and a lockstep LAN battle", PetGameTests.RunAsync),
     ("Persistent diagnostics: rotation, concurrency, privacy and disk failures", DiagnosticLogTests.RunAsync),

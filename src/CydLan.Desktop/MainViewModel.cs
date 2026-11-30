@@ -148,12 +148,13 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public event Action<string, string, string?>? PetActivity;
     public event Action? FloatingStateChanged;
     public event Action<bool>? ScrollRequested;
+    private bool syncingQuickChat;
     public Peer? SelectedPeer
     {
         get => selected;
         set
         {
-            if (!Set(ref selected, value)) return;
+            if (syncingQuickChat || !Set(ref selected, value)) return;
             // Picking a person always returns to one-to-one chat.
             if (value is not null) { broadcasting = false; groupsOpen = false; transfersOpen = false; mediaOpen = false; }
             ClearMessageSearch(); SectionChanged();
@@ -314,7 +315,17 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     public string PetCoinsText => $"{Arena.Progress.Coins:N0} coins";
     public string PetDeckText => $"Deck {PetCards.TotalInDeck(Arena.Progress)}/{PetCards.DeckSize}";
     public bool PetDeckReady => PetCards.DeckReady(Arena.Progress);
-    internal void SavePetGame() { if (!Preview) store?.SaveSettings(Settings); }
+    private string lastSyncedShowcase = "";
+    internal void SavePetGame()
+    {
+        if (Preview) return;
+        store?.SaveSettings(Settings);
+        if (lan is null) return;
+        string currentShowcase = PeerShowcaseCodec.Encode(Settings);
+        if (currentShowcase == lastSyncedShowcase) return;
+        lastSyncedShowcase = currentShowcase;
+        _ = RunAsync(() => lan.UpdateProfileAsync(), report: false);
+    }
     internal void RequestPetHop(int slot = 0) { PetHopRequested?.Invoke(); PetSlotHopRequested?.Invoke(Math.Clamp(slot, 0, PetCards.SquadSize - 1)); }
     public string ProfileName => Settings.DisplayName;
     public string ProfileInitial => Settings.DisplayName.Length > 0 ? Settings.DisplayName[..1].ToUpperInvariant() : "C";
@@ -364,6 +375,7 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
                 if (transfer.State is "Waiting for approval" or "Accepted" or "Connecting" or "Transferring") transfer.State = "Interrupted";
                 Transfers.Add(transfer);
             }
+            lastSyncedShowcase = PeerShowcaseCodec.Encode(Settings);
             lan = new(Settings, Peers, this.log) { InlineImageDirectory = Path.Combine(ImagesDirectory, "received"), AvatarDirectory = Path.Combine(ImagesDirectory, "avatars") };
             lan.PeerOnline += peer => UI(() => {
                 if (disposed) return;
@@ -372,11 +384,11 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
                 if (existing is null) { existing = peer; Peers.Add(peer); rosterSaveTimer.Start(); }
                 else
                 {
-                    var previous = (existing.Name, existing.Address, existing.Port, existing.Version, existing.Status, existing.FirstName, existing.LastName, existing.About, existing.PetCode);
+                    var previous = (existing.Name, existing.Address, existing.Port, existing.Version, existing.Status, existing.FirstName, existing.LastName, existing.About, existing.PetCode, existing.ShowcaseCode);
                     existing.Name = peer.Name; existing.Address = peer.Address; existing.Port = peer.Port; existing.Version = peer.Version; existing.Status = peer.Status; existing.Online = true;
                     // CydLan peers include these in user data; LAN Messenger only sends them in reply to a query.
-                    if (LanService.IsCydLanVersion(peer.Version)) { existing.FirstName = peer.FirstName; existing.LastName = peer.LastName; existing.About = peer.About; existing.PetCode = peer.PetCode; }
-                    if (previous != (existing.Name, existing.Address, existing.Port, existing.Version, existing.Status, existing.FirstName, existing.LastName, existing.About, existing.PetCode))
+                    if (LanService.IsCydLanVersion(peer.Version)) { existing.FirstName = peer.FirstName; existing.LastName = peer.LastName; existing.About = peer.About; existing.PetCode = peer.PetCode; existing.ShowcaseCode = peer.ShowcaseCode; }
+                    if (previous != (existing.Name, existing.Address, existing.Port, existing.Version, existing.Status, existing.FirstName, existing.LastName, existing.About, existing.PetCode, existing.ShowcaseCode))
                         rosterSaveTimer.Start();
                 }
                 existing.PropertyChanged -= PeerChanged; existing.PropertyChanged += PeerChanged;
@@ -393,6 +405,11 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
                 if (disposed) return;
                 if (Peers.FirstOrDefault(p => p.Id == id) is not { } peer || peer.PetCode == petCode) return;
                 peer.PetCode = petCode; rosterSaveTimer.Start();
+            });
+            lan.ShowcaseReceived += (id, showcaseCode) => UI(() => {
+                if (disposed) return;
+                if (Peers.FirstOrDefault(p => p.Id == id) is not { } peer || peer.ShowcaseCode == showcaseCode) return;
+                peer.ShowcaseCode = showcaseCode; rosterSaveTimer.Start();
             });
             lan.AvatarReceived += (id, path) => UI(() => {
                 if (disposed) { TryDelete(path); return; }
@@ -465,13 +482,21 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
             .ToList();
 
         var included = ordered.ToHashSet();
-        for (int i = QuickChatPeers.Count - 1; i >= 0; i--)
-            if (!included.Contains(QuickChatPeers[i])) QuickChatPeers.RemoveAt(i);
-        for (int i = 0; i < ordered.Count; i++)
+        syncingQuickChat = true;
+        try
         {
-            int previous = QuickChatPeers.IndexOf(ordered[i]);
-            if (previous < 0) QuickChatPeers.Insert(i, ordered[i]);
-            else if (previous != i) QuickChatPeers.Move(previous, i);
+            for (int i = QuickChatPeers.Count - 1; i >= 0; i--)
+                if (!included.Contains(QuickChatPeers[i])) QuickChatPeers.RemoveAt(i);
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                int previous = QuickChatPeers.IndexOf(ordered[i]);
+                if (previous < 0) QuickChatPeers.Insert(i, ordered[i]);
+                else if (previous != i) QuickChatPeers.Move(previous, i);
+            }
+        }
+        finally
+        {
+            syncingQuickChat = false;
         }
         Changed(nameof(HasQuickChatPeers));
         Changed(nameof(SelectedPeer));
@@ -1708,7 +1733,7 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         bool hadHistory = Settings.KeepHistory;
         string previousAvatar = Settings.AvatarPath;
         string previousBackground = Settings.ChatBackgroundPath;
-        var previousProfile = (Settings.DisplayName, Settings.Status, Settings.FirstName, Settings.LastName, Settings.About, CompanionProfileCodec.Encode(Settings));
+        var previousProfile = (Settings.DisplayName, Settings.Status, Settings.FirstName, Settings.LastName, Settings.About, CompanionProfileCodec.Encode(Settings), PeerShowcaseCodec.Encode(Settings));
         change(Settings);
         Changed(nameof(ShouldShowNotificationPopup));
         bool avatarChanged = previousAvatar != Settings.AvatarPath;
@@ -1765,8 +1790,12 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         ApplySettings();
         Changed(nameof(ProfileName)); Changed(nameof(ProfileInitial)); Changed(nameof(ProfileStatus)); Changed(nameof(ProfileAvatar));
         if (hadHistory != Settings.KeepHistory) Save();
-        if (lan is not null && previousProfile != (Settings.DisplayName, Settings.Status, Settings.FirstName, Settings.LastName, Settings.About, CompanionProfileCodec.Encode(Settings)))
+        var currentProfile = (Settings.DisplayName, Settings.Status, Settings.FirstName, Settings.LastName, Settings.About, CompanionProfileCodec.Encode(Settings), PeerShowcaseCodec.Encode(Settings));
+        if (lan is not null && previousProfile != currentProfile)
+        {
+            lastSyncedShowcase = currentProfile.Item7;
             await RunAsync(() => lan.UpdateProfileAsync());
+        }
         // LAN Messenger has no "picture removed" message, so only a new picture is sent.
         if (lan is not null && avatarChanged && Settings.AvatarPath.Length > 0) await RunAsync(() => lan.SendAvatarAsync());
     }
@@ -1847,6 +1876,7 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         Changed(nameof(ShouldShowNotificationPopup));
         if (theme is not null) Settings.Theme = ThemeManager.Normalize(theme);
         store?.SaveSettings(Settings); Changed(nameof(ProfileName)); Changed(nameof(ProfileInitial)); Changed(nameof(ProfileStatus));
+        lastSyncedShowcase = PeerShowcaseCodec.Encode(Settings);
         if (lan is not null) await RunAsync(() => lan.UpdateProfileAsync());
     }
     private async Task RunAsync(Func<Task> action, bool report = true, [CallerMemberName] string operation = "")
@@ -1978,10 +2008,64 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
                     "3" => FloatingPetStyle.Presets.First(p => p.Name == "Mecha Ace").Appearance.ToWireCode(),
                     "4" => FloatingPetStyle.Presets.First(p => p.Name == "Wizard").Appearance.ToWireCode(),
                     _ => ""
+                },
+                ShowcaseCode = id switch
+                {
+                    "2" => PreviewShowcase(
+                        level: 14, stage: 6, fight: 1, stageName: "Petal Rapids", stageElement: "tide",
+                        tourneyName: "Blossom Tide Cup", tourneyElement: "tide", tourneyRound: 1, cleared: false, wins: 4,
+                        pets:
+                        [
+                            ("Mochi", "light", FloatingPetStyle.Presets.First(p => p.Name == "Sakura").Appearance.ToWireCode()),
+                            ("Ripple", "tide", FloatingPetStyle.Presets.First(p => p.Name == "Cyber DJ").Appearance.ToWireCode()),
+                            ("Sprout", "leaf", FloatingPetStyle.Presets.First(p => p.Name == "Shark").Appearance.ToWireCode())
+                        ],
+                        themeTag: ThemeManager.Sakura, accent: "#D9468F", finish: ColorFinish.Pastel, uiFont: "Segoe UI"),
+                    "3" => PreviewShowcase(
+                        level: 22, stage: 11, fight: 2, stageName: "Iron Caldera", stageElement: "blaze",
+                        tourneyName: "Night Volt Cup", tourneyElement: "volt", tourneyRound: 2, cleared: true, wins: 7,
+                        pets:
+                        [
+                            ("Bolt", "volt", FloatingPetStyle.Presets.First(p => p.Name == "Mecha Ace").Appearance.ToWireCode()),
+                            ("Cipher", "shadow", FloatingPetStyle.Presets.First(p => p.Name == "Wizard").Appearance.ToWireCode()),
+                            ("Ember", "blaze", FloatingPetStyle.Presets.First(p => p.Name == "Kitsune").Appearance.ToWireCode())
+                        ],
+                        themeTag: ThemeManager.Cyberpunk),
+                    "4" => PreviewShowcase(
+                        level: 7, stage: 3, fight: 0, stageName: "Coral Atoll", stageElement: "tide",
+                        tourneyName: "Morning Leaf Cup", tourneyElement: "leaf", tourneyRound: 0, cleared: false, wins: 1,
+                        pets:
+                        [
+                            ("Pip", "frost", FloatingPetStyle.Presets.First(p => p.Name == "Wizard").Appearance.ToWireCode()),
+                            ("Fin", "tide", ""),
+                            ("Spark", "blaze", "")
+                        ],
+                        themeTag: ThemeManager.Ocean),
+                    "5" => PreviewShowcase(
+                        level: 4, stage: 2, fight: 1, stageName: "Moss Hollow", stageElement: "leaf",
+                        tourneyName: "Evening Shadow Cup", tourneyElement: "shadow", tourneyRound: 0, cleared: false, wins: 0,
+                        pets:
+                        [
+                            ("Pet 1", "leaf", ""),
+                            ("Pet 2", "blaze", ""),
+                            ("Pet 3", "tide", "")
+                        ],
+                        themeTag: ThemeManager.Forest),
+                    _ => ""
                 }
             };
             peer.PropertyChanged += PeerChanged; Peers.Add(peer);
         }
+        static string PreviewShowcase(
+            int level, int stage, int fight, string stageName, string stageElement,
+            string tourneyName, string tourneyElement, int tourneyRound, bool cleared, int wins,
+            (string Name, string Element, string Code)[] pets,
+            string themeTag, string accent = "", string finish = "", string uiFont = "") =>
+            PeerShowcaseCodec.EncodeShowcase(new(
+                level, stage, fight, stageName, stageElement,
+                PetTournament.SlotFor(DateTime.Now), tourneyName, tourneyElement, tourneyRound, cleared, wins,
+                pets.Select(p => new PeerPetShowcase(p.Name, p.Element, p.Code)).ToList(),
+                new PeerThemeShowcase(themeTag, false, accent, "", "", "", "", "", finish, .65, uiFont)));
         void Add(string text, bool outgoing, int minutes) => AddMessage(new() { PeerId = "1", Text = text, Outgoing = outgoing, Delivery = outgoing ? "Delivered" : "Received", Time = DateTimeOffset.Now.AddMinutes(-minutes) });
         Add("Hey Alex! I'm using the original LAN Messenger. Can we still chat and share files?", false, 9);
         Add("Yep! We can chat and share files directly, even with the older app.", true, 8);

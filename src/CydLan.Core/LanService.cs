@@ -59,6 +59,7 @@ public sealed partial class LanService : IAsyncDisposable
     /// <summary>A contact's details arrived in reply to a query: (peer id, first name, last name, about).</summary>
     public event Action<string, string, string, string>? ProfileReceived;
     public event Action<string, string>? PetCodeReceived;
+    public event Action<string, string>? ShowcaseReceived;
     /// <summary>Companion mini-game traffic from a CydLan peer: peer id and the message fields.</summary>
     public event Action<string, IReadOnlyDictionary<string, string>>? GameMessageReceived;
     /// <summary>First CydLan build that understands companion battles.</summary>
@@ -553,7 +554,8 @@ public sealed partial class LanService : IAsyncDisposable
                 PeerOnline?.Invoke(new() { Id = session.Id, Name = Limit(message.Get("name"), 100), Address = session.Address,
                     Port = session.Port, Version = session.Version, Status = message.Get("status"), Online = true,
                     FirstName = Limit(message.Get("firstname"), 100), LastName = Limit(message.Get("lastname"), 100), About = Limit(message.Get("about"), 1000),
-                    PetCode = IsCydLanVersion(session.Version) ? CompanionProfileCodec.SanitizeWireCode(message.Get("cydpet")) : "" });
+                    PetCode = IsCydLanVersion(session.Version) ? CompanionProfileCodec.SanitizeWireCode(message.Get("cydpet")) : "",
+                    ShowcaseCode = IsCydLanVersion(session.Version) ? PeerShowcaseCodec.SanitizeWireCode(message.Get("cydshow")) : "" });
                 if (!session.Introduced)
                 {
                     // LAN Messenger only shares first name, last name and About in reply to a query, and
@@ -609,14 +611,18 @@ public sealed partial class LanService : IAsyncDisposable
                     ["address"] = LocalAddress, ["version"] = WireVersion, ["status"] = settings.Status, ["note"] = "",
                     ["logon"] = Environment.UserName, ["host"] = Environment.MachineName, ["os"] = "Windows",
                     ["firstname"] = settings.FirstName, ["lastname"] = settings.LastName, ["about"] = settings.About,
-                    ["cydpet"] = CompanionProfileCodec.Encode(settings) });
+                    ["cydpet"] = CompanionProfileCodec.Encode(settings),
+                    ["cydshow"] = PeerShowcaseCodec.Encode(settings) });
                 else if (message.Get("queryop") == "result")
                 {
                     // LAN Messenger fills blank fields with "N/A".
                     static string Field(WireMessage m, string name, int max) { var v = m.Get(name).Trim(); return v == "N/A" ? "" : (v.Length > max ? v[..max] : v); }
                     ProfileReceived?.Invoke(session.Id, Field(message, "firstname", 100), Field(message, "lastname", 100), Field(message, "about", 1000));
                     if (IsCydLanVersion(session.Version))
+                    {
                         PetCodeReceived?.Invoke(session.Id, CompanionProfileCodec.SanitizeWireCode(message.Get("cydpet")));
+                        ShowcaseReceived?.Invoke(session.Id, PeerShowcaseCodec.SanitizeWireCode(message.Get("cydshow")));
+                    }
                 }
                 break;
         }
@@ -675,6 +681,7 @@ public sealed partial class LanService : IAsyncDisposable
         {
             await SendAsync(session.Id, "name", new() { ["name"] = settings.DisplayName });
             await SendAsync(session.Id, "status", new() { ["status"] = settings.Status });
+            if (IsCydLanVersion(session.Version)) await SendUserDataAsync(session, "result");
         }
     }
     private async Task HeartbeatLoopAsync()
@@ -727,7 +734,8 @@ public sealed partial class LanService : IAsyncDisposable
         // UC_File | UC_GroupMessage | UC_Folder
         ["version"] = WireVersion, ["status"] = settings.Status, ["note"] = "", ["usercaps"] = "7", ["queryop"] = operation, ["tcpport"] = ListeningPort.ToString(),
         ["firstname"] = settings.FirstName, ["lastname"] = settings.LastName, ["about"] = settings.About,
-        ["cydpet"] = CompanionProfileCodec.Encode(settings) });
+        ["cydpet"] = CompanionProfileCodec.Encode(settings),
+        ["cydshow"] = PeerShowcaseCodec.Encode(settings) });
     private byte[] Encode(string type, string? to, Dictionary<string, string> body, string? id = null) =>
         LegacyProtocol.Encode(type, settings.UserId, to, id ?? Interlocked.Increment(ref sequence).ToString(), body);
     private Task SendAsync(string id, string type, Dictionary<string, string> body, string? messageId = null)

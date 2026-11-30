@@ -32,7 +32,7 @@ public sealed class Peer : Observable
     public string Preview { get => preview; set => Set(ref preview, value); }
     public int Unread { get => unread; set => Set(ref unread, value); }
     public string Typing { get => typing; set => Set(ref typing, value); }
-    private string firstName = "", lastName = "", about = "", avatarPath = "", petCode = "";
+    private string firstName = "", lastName = "", about = "", avatarPath = "", petCode = "", showcaseCode = "";
     public string FirstName { get => firstName; set { Set(ref firstName, value); Changed(nameof(FullName)); Changed(nameof(HasFullName)); } }
     public string LastName { get => lastName; set { Set(ref lastName, value); Changed(nameof(FullName)); Changed(nameof(HasFullName)); } }
     public string About { get => about; set { Set(ref about, value); Changed(nameof(HasAbout)); } }
@@ -43,6 +43,10 @@ public sealed class Peer : Observable
     public string PetCode { get => petCode; set { Set(ref petCode, value); Changed(nameof(HasPetCode)); } }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasPetCode => petCode.Length > 0 && LanService.IsCydLanVersion(Version);
+    /// <summary>Sanitized squad, World/Tournament progress, and read-only theme showcase shared by CydLan peers.</summary>
+    public string ShowcaseCode { get => showcaseCode; set { Set(ref showcaseCode, value); Changed(nameof(HasShowcase)); } }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasShowcase => showcaseCode.Length > 0 && LanService.IsCydLanVersion(Version);
     /// <summary>Local copy of this contact's profile picture; empty when they have not sent one.</summary>
     public string AvatarPath { get => avatarPath; set => Set(ref avatarPath, value); }
     public string Presence => !Online ? "Offline" : Status switch { "busy" => "Busy", "dnd" => "Do not disturb", "brb" or "away" => "Away", _ => "Online" };

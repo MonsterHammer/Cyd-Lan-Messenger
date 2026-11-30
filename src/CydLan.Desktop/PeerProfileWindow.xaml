@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:CydLan.Desktop"
-        Style="{StaticResource {x:Type Window}}" Title="Profile" Width="420" SizeToContent="Height"
+        Style="{StaticResource {x:Type Window}}" Title="Profile" Width="516" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize" WindowStyle="None">
   <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0"/></shell:WindowChrome.WindowChrome>
   <Window.Resources>
@@ -11,77 +11,203 @@
   </Window.Resources>
   <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Canvas}">
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <Grid x:Name="TitleBar" Background="Transparent" Margin="18,0,10,0">
-        <TextBlock Text="Profile" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
-        <Button Style="{StaticResource Icon}" Width="30" Height="30" HorizontalAlignment="Right" ToolTip="Close" Click="Close_Click" AutomationProperties.Name="Close profile"><local:Glyph Data="{DynamicResource IconClose}" Size="15"/></Button>
+      <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid x:Name="TitleBar" Background="Transparent" Margin="16,0,10,0">
+        <TextBlock Text="Profile" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+        <Button Style="{StaticResource Icon}" Width="28" Height="28" HorizontalAlignment="Right" ToolTip="Close" Click="Close_Click" AutomationProperties.Name="Close profile"><local:Glyph Data="{DynamicResource IconClose}" Size="14"/></Button>
       </Grid>
-      <ScrollViewer Grid.Row="1" MaxHeight="560" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="20,4,20,20">
-          <!-- Expanded Avatar + Identity -->
+      <ScrollViewer Grid.Row="1" MaxHeight="620" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="16,2,16,14">
+          <!-- Header: Avatar + Identity -->
           <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                  CornerRadius="{DynamicResource OverlayCorner}" Padding="18,16">
-            <StackPanel HorizontalAlignment="Center">
-              <Grid Width="96" Height="96" HorizontalAlignment="Center" Margin="0,0,0,12">
-                <Border CornerRadius="48" Background="{DynamicResource Avatar}" BorderBrush="{DynamicResource Line}" BorderThickness="1.5">
-                  <TextBlock x:Name="AvatarInitialsText" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  CornerRadius="{DynamicResource OverlayCorner}" Padding="14,10">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Grid Width="56" Height="56" VerticalAlignment="Center" Margin="0,0,12,0">
+                <Border CornerRadius="28" Background="{DynamicResource Avatar}" BorderBrush="{DynamicResource Line}" BorderThickness="1.5">
+                  <TextBlock x:Name="AvatarInitialsText" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-                <Image x:Name="AvatarPhoto" Stretch="UniformToFill" local:Rounded.Radius="48" AutomationProperties.Name="Expanded profile picture"/>
-                <Ellipse x:Name="PresenceDot" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,3"
-                         Stroke="{DynamicResource Surface}" StrokeThickness="2.5"/>
+                <Image x:Name="AvatarPhoto" Stretch="UniformToFill" local:Rounded.Radius="28" AutomationProperties.Name="Expanded profile picture"/>
+                <Ellipse x:Name="PresenceDot" Width="13" Height="13" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1"
+                         Stroke="{DynamicResource Surface}" StrokeThickness="2"/>
               </Grid>
-              <TextBlock x:Name="DisplayNameText" FontSize="19" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
-              <TextBlock x:Name="FullNameText" FontSize="13" Foreground="{DynamicResource Muted}" TextAlignment="Center" Margin="0,3,0,0" TextWrapping="Wrap"/>
-              <Border x:Name="PresencePill" HorizontalAlignment="Center" Margin="0,8,0,0" Padding="10,3" CornerRadius="10"
-                      Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
-                <TextBlock x:Name="PresenceText" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
-              </Border>
-            </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Border x:Name="PresencePill" Padding="9,2" CornerRadius="10"
+                            Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                      <TextBlock x:Name="PresenceText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
+                    </Border>
+                    <Border x:Name="LevelBadge" Margin="6,0,0,0" Padding="9,2" CornerRadius="10"
+                            Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" Visibility="Collapsed">
+                      <TextBlock x:Name="LevelText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
+                    </Border>
+                  </StackPanel>
+                  <TextBlock x:Name="DisplayNameText" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <TextBlock x:Name="FullNameText" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </Grid>
           </Border>
 
           <!-- Bio / About (shown when present) -->
-          <StackPanel x:Name="BioSection" Margin="0,14,0,0">
-            <TextBlock Text="Bio" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="2,0,0,6"/>
+          <StackPanel x:Name="BioSection" Margin="0,9,0,0">
+            <TextBlock Text="Bio" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="2,0,0,4"/>
             <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                    CornerRadius="{DynamicResource PanelCorner}" Padding="13,10">
-              <TextBlock x:Name="BioText" FontSize="13" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/>
+                    CornerRadius="{DynamicResource PanelCorner}" Padding="11,7">
+              <TextBlock x:Name="BioText" FontSize="12.5" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/>
             </Border>
           </StackPanel>
 
-          <!-- Companion created by this CydLan peer (hidden for legacy LAN peers) -->
-          <StackPanel x:Name="CompanionSection" Margin="0,14,0,0" Visibility="Collapsed">
-            <DockPanel Margin="2,0,0,6">
-              <Button x:Name="UseCompanionButton" DockPanel.Dock="Right" Content="Use companion" Style="{StaticResource Secondary}"
-                      Padding="10,4" FontSize="11.5" Click="UseCompanion_Click" AutomationProperties.Name="Use peer companion"/>
-              <Button x:Name="BattleButton" DockPanel.Dock="Right" Content="Battle" Style="{StaticResource Primary}" Margin="0,0,6,0"
-                      Padding="12,4" FontSize="11.5" Click="Battle_Click" AutomationProperties.Name="Battle this companion" Visibility="Collapsed"/>
-              <TextBlock Text="Companion" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
-            </DockPanel>
-            <Border x:Name="CompanionStage" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                    CornerRadius="{DynamicResource PanelCorner}" Height="138" ClipToBounds="True" Cursor="Hand"
-                    MouseLeftButtonDown="CompanionStage_Click" MouseEnter="CompanionStage_MouseEnter" MouseLeave="CompanionStage_MouseLeave">
+          <!-- Pets shared by this CydLan peer (hidden for legacy LAN peers) -->
+          <StackPanel x:Name="CompanionSection" Margin="0,9,0,0" Visibility="Collapsed">
+            <TextBlock x:Name="PetsSectionTitle" Text="Pets" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="2,0,0,4"/>
+            <Grid x:Name="SquadPetsGrid">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <Border x:Name="PetCard0" Grid.Column="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                      CornerRadius="{DynamicResource PanelCorner}" Padding="8,6,8,7" ClipToBounds="True" Cursor="Hand"
+                      Tag="0" MouseLeftButtonDown="CompanionStage_Click" MouseEnter="CompanionStage_MouseEnter" MouseLeave="CompanionStage_MouseLeave">
+                <StackPanel>
+                  <DockPanel>
+                    <Border x:Name="PetSlot0ElementBadge" DockPanel.Dock="Right" Padding="6,1" CornerRadius="8" VerticalAlignment="Center">
+                      <TextBlock x:Name="PetSlot0ElementText" FontSize="10" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock x:Name="PetSlot0RoleText" Text="Front" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <Grid Height="72" Margin="0,2,0,0">
+                    <Border Background="{DynamicResource ChatColorFinishBrush}" CornerRadius="8" IsHitTestVisible="False"/>
+                    <local:FloatingPetVisual x:Name="PeerPetVisual" Width="88" Height="70" SizeFromBounds="True" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
+                  </Grid>
+                  <TextBlock x:Name="PetSlot0NameText" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
+                             TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border x:Name="PetCard1" Grid.Column="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                      CornerRadius="{DynamicResource PanelCorner}" Padding="8,6,8,7" ClipToBounds="True" Cursor="Hand"
+                      Tag="1" MouseLeftButtonDown="CompanionStage_Click" MouseEnter="CompanionStage_MouseEnter" MouseLeave="CompanionStage_MouseLeave">
+                <StackPanel>
+                  <DockPanel>
+                    <Border x:Name="PetSlot1ElementBadge" DockPanel.Dock="Right" Padding="6,1" CornerRadius="8" VerticalAlignment="Center">
+                      <TextBlock x:Name="PetSlot1ElementText" FontSize="10" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="Mid" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <Grid Height="72" Margin="0,2,0,0">
+                    <Border Background="{DynamicResource ChatColorFinishBrush}" CornerRadius="8" IsHitTestVisible="False"/>
+                    <local:FloatingPetVisual x:Name="PetSlot1Visual" Width="88" Height="70" SizeFromBounds="True" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
+                  </Grid>
+                  <TextBlock x:Name="PetSlot1NameText" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
+                             TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border x:Name="PetCard2" Grid.Column="4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                      CornerRadius="{DynamicResource PanelCorner}" Padding="8,6,8,7" ClipToBounds="True" Cursor="Hand"
+                      Tag="2" MouseLeftButtonDown="CompanionStage_Click" MouseEnter="CompanionStage_MouseEnter" MouseLeave="CompanionStage_MouseLeave">
+                <StackPanel>
+                  <DockPanel>
+                    <Border x:Name="PetSlot2ElementBadge" DockPanel.Dock="Right" Padding="6,1" CornerRadius="8" VerticalAlignment="Center">
+                      <TextBlock x:Name="PetSlot2ElementText" FontSize="10" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="Back" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <Grid Height="72" Margin="0,2,0,0">
+                    <Border Background="{DynamicResource ChatColorFinishBrush}" CornerRadius="8" IsHitTestVisible="False"/>
+                    <local:FloatingPetVisual x:Name="PetSlot2Visual" Width="88" Height="70" SizeFromBounds="True" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
+                  </Grid>
+                  <TextBlock x:Name="PetSlot2NameText" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
+                             TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </StackPanel>
+
+          <!-- World and Tournament progress (shown when CydLan showcase is shared) -->
+          <StackPanel x:Name="ProgressSection" Margin="0,9,0,0" Visibility="Collapsed">
+            <TextBlock Text="Progress" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="2,0,0,4"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Border x:Name="WorldProgressCard" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                      CornerRadius="{DynamicResource PanelCorner}" Padding="10,7">
+                <StackPanel>
+                  <DockPanel>
+                    <Border x:Name="WorldElementBadge" DockPanel.Dock="Right" Padding="6,1" CornerRadius="8" VerticalAlignment="Center">
+                      <TextBlock x:Name="WorldElementText" FontSize="10" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="World" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock x:Name="WorldStageText" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" Margin="0,3,0,0"/>
+                  <TextBlock x:Name="WorldDetailText" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                  <UniformGrid Columns="3" Margin="0,6,0,0">
+                    <Border x:Name="WorldPip0" Height="3.5" CornerRadius="1.75" Margin="0,0,4,0"/>
+                    <Border x:Name="WorldPip1" Height="3.5" CornerRadius="1.75" Margin="0,0,4,0"/>
+                    <Border x:Name="WorldPip2" Height="3.5" CornerRadius="1.75"/>
+                  </UniformGrid>
+                </StackPanel>
+              </Border>
+              <Border x:Name="TourneyProgressCard" Grid.Column="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                      CornerRadius="{DynamicResource PanelCorner}" Padding="10,7">
+                <StackPanel>
+                  <DockPanel>
+                    <Border x:Name="TourneyElementBadge" DockPanel.Dock="Right" Padding="6,1" CornerRadius="8" VerticalAlignment="Center">
+                      <TextBlock x:Name="TourneyElementText" FontSize="10" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="Tournament" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock x:Name="TourneyStageText" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" Margin="0,3,0,0"/>
+                  <TextBlock x:Name="TourneyDetailText" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                  <UniformGrid Columns="3" Margin="0,6,0,0">
+                    <Border x:Name="TourneyPip0" Height="3.5" CornerRadius="1.75" Margin="0,0,4,0"/>
+                    <Border x:Name="TourneyPip1" Height="3.5" CornerRadius="1.75" Margin="0,0,4,0"/>
+                    <Border x:Name="TourneyPip2" Height="3.5" CornerRadius="1.75"/>
+                  </UniformGrid>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </StackPanel>
+
+          <!-- Active theme (read-only) -->
+          <StackPanel x:Name="ThemeSection" Margin="0,9,0,0" Visibility="Collapsed">
+            <TextBlock Text="Theme" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="2,0,0,4"/>
+            <Border x:Name="ThemePreviewCard" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                    CornerRadius="{DynamicResource PanelCorner}" Padding="10,7">
               <Grid>
-                <Border Background="{DynamicResource ChatColorFinishBrush}" IsHitTestVisible="False"/>
-                <local:FloatingPetVisual x:Name="PeerPetVisual" Width="160" Height="124" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                         RenderTransformOrigin="0.5,0.92">
-                  <local:FloatingPetVisual.RenderTransform>
-                    <ScaleTransform ScaleX="1.22" ScaleY="1.22"/>
-                  </local:FloatingPetVisual.RenderTransform>
-                </local:FloatingPetVisual>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border x:Name="ThemeSwatchFrame" Width="64" Height="38" CornerRadius="6" BorderThickness="1" ClipToBounds="True">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="8"/><ColumnDefinition Width="15"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border x:Name="ThemeSwatchRail"/>
+                    <Border x:Name="ThemeSwatchSidebar" Grid.Column="1"/>
+                    <Grid Grid.Column="2" Margin="3">
+                      <Border x:Name="ThemeSwatchInBubble" Width="15" Height="6" CornerRadius="3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                      <Border x:Name="ThemeSwatchOutBubble" Width="17" Height="6" CornerRadius="3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
+                      <Ellipse x:Name="ThemeSwatchAccent" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                    </Grid>
+                  </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="11,0,0,0">
+                  <TextBlock x:Name="ThemeNameText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="ThemeMetaText" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                </StackPanel>
               </Grid>
             </Border>
           </StackPanel>
 
           <!-- Available technical details -->
-          <Grid x:Name="DetailsGrid" Margin="2,14,2,0">
+          <Grid x:Name="DetailsGrid" Margin="2,9,2,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <StackPanel x:Name="AddressGroup">
-              <TextBlock Text="Device address" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="0,0,0,4"/>
-              <TextBlock x:Name="AddressText" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="Device address" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+              <TextBlock x:Name="AddressText" FontSize="12" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <StackPanel x:Name="ClientGroup" Grid.Column="2">
-              <TextBlock Text="Client" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="0,0,0,4"/>
-              <TextBlock x:Name="ClientText" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="Client" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+              <TextBlock x:Name="ClientText" FontSize="12" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
           </Grid>
         </StackPanel>
