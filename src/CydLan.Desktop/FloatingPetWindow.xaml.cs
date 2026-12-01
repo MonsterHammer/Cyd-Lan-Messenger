@@ -121,6 +121,7 @@ public partial class FloatingPetWindow : Window
         speechTimer.Tick += (_, _) => HideSpeech();
         mindTimer.Tick += (_, _) => TickAction();
         mindTimer.Tick += (_, _) => ApplyMind(mind.Tick(1.0, DateTime.Now, hovered, model.Settings.Status == "dnd"));
+        mindTimer.Tick += (_, _) => MaybeTriggerIdleInteraction();
         gentleReminderTimer.Tick += (_, _) => { gentleReminderTimer.Stop(); if (currentReminder?.Reminder.Priority == "gentle") CollapseReminder(); };
         PetContextMenu.Opened += (_, _) => SyncContextMenu();
         model.PropertyChanged += ModelChanged;
@@ -219,9 +220,11 @@ public partial class FloatingPetWindow : Window
 
     // ── Actions ──────────────────────────────────────────────────────────
 
-    private string actionName = "", actionFood = "", actionGesture = "";
+    private string actionName = "", actionFood = "", actionGesture = "", actionMoodOverride = "";
     private double actionTime, actionLength;
     private DateTime actionStartedUtc;
+    private readonly PetInteractionDeck interactionDeck = new();
+    private DateTime nextIdleInteractionUtc = DateTime.UtcNow.AddSeconds(Random.Shared.Next(30, 55));
     private Point? wanderTarget;
     private DateTime lastWanderUtc;
     private int wanderPauseTicks = 30;
@@ -234,31 +237,68 @@ public partial class FloatingPetWindow : Window
 
     public string CurrentAction => actionName;
 
-    /// <summary>Acts something out for a few seconds: laugh, cry, dance, spin, flip, surprise, yawn, eat, fired, nervous, hurt, or gesture:&lt;id&gt;.</summary>
-    public void PlayAction(string action, string? food = null)
+    /// <summary>Acts something out for a few seconds: 36 choreographed motions or gesture:&lt;id&gt;.</summary>
+    public void PlayAction(string action, string? food = null, string? moodOverride = null, bool suppressDefaultLine = false)
     {
         if (action.StartsWith("gesture:", StringComparison.Ordinal))
         {
             string gesture = FloatingPetStyle.NormalizeGesture(action["gesture:".Length..]);
             if (gesture == FloatingPetStyle.None) return;
-            actionName = "gesture"; actionFood = ""; actionGesture = gesture; actionTime = 0; actionLength = 2.8; actionStartedUtc = DateTime.UtcNow;
+            actionName = "gesture"; actionFood = ""; actionGesture = gesture; actionMoodOverride = moodOverride ?? "";
+            actionTime = 0; actionLength = 2.8; actionStartedUtc = DateTime.UtcNow;
             PetVisual.SetActionGesture(gesture);
-            if (gesture is "peace" or "rock" or "salute" or "thumbsup") hopProgress = .02;
+            if (gesture is "peace" or "rock" or "salute" or "thumbsup" or "heart" or "clap") hopProgress = .02;
             UpdateVisual();
             return;
         }
         double length = action switch
         {
             "laugh" => 3.2, "cry" => 4.4, "dance" => 4.2, "spin" => .9, "flip" => 1.1, "surprise" => 1.7,
-            "yawn" => 2.6, "eat" => 3.0, "fired" => 2.6, "nervous" => 2.8, "hurt" => 1.0, _ => 0
+            "yawn" => 2.6, "eat" => 3.0, "fired" => 2.6, "nervous" => 2.8, "hurt" => 1.0,
+            "double_flip" => 1.45, "wiggle" => 2.2, "boing" => 1.8, "moonwalk" => 2.6, "headbang" => 2.4,
+            "vibrate" => 1.6, "melt" => 2.6, "inflate" => 2.0, "peekaboo" => 2.1, "tiptoe" => 2.4,
+            "salute_march" => 2.4, "cartwheel" => 1.35, "levitate" => 3.0, "sneeze" => 1.7, "hiccup" => 2.1,
+            "bow" => 2.0, "shiver" => 1.9, "dizzy_sway" => 2.8, "karate" => 1.6, "ballet" => 2.2,
+            "zoom_dash" => 1.8, "nuzzle" => 2.2, "grumble_stomp" => 2.0, "sleepy_nod" => 2.5, "victory_jump" => 1.7,
+            _ => 0
         };
         if (length == 0) return;
-        actionName = action; actionFood = food ?? ""; actionGesture = ""; PetVisual.SetActionGesture("");
+        actionName = action; actionFood = food ?? ""; actionGesture = ""; actionMoodOverride = moodOverride ?? "";
+        PetVisual.SetActionGesture("");
         actionTime = 0; actionLength = length; actionStartedUtc = DateTime.UtcNow;
-        if (action is "surprise" or "laugh") hopProgress = .02;
-        if (action == "cry") ShowLine(Random.Shared.Next(3) switch { 0 => "Waaah!", 1 => "*sniff*", _ => "It's not fair..." });
-        else if (action == "laugh") ShowLine(Random.Shared.Next(3) switch { 0 => "Hahaha!", 1 => "LOL", _ => "Hehe!" });
+        if (action is "surprise" or "laugh" or "victory_jump") hopProgress = .02;
+        if (!suppressDefaultLine)
+        {
+            if (action == "cry") ShowLine(Random.Shared.Next(3) switch { 0 => "Waaah!", 1 => "*sniff*", _ => "It's not fair..." });
+            else if (action == "laugh") ShowLine(Random.Shared.Next(3) switch { 0 => "Hahaha!", 1 => "LOL", _ => "Hehe!" });
+        }
         UpdateVisual();
+    }
+
+    /// <summary>Plays a non-repeating choreographed interaction (animation, mood, hop/zoomies, and speech line).</summary>
+    public void PlayInteraction(PetInteraction interaction, string? name = null, string? food = null)
+    {
+        if (currentReminder is not null) return;
+        string line = interactionDeck.FormatLine(interaction, name);
+        if (interaction.Hop && hopProgress == 0) hopProgress = .02;
+        if (interaction.Zoomies) zoomiesUntilUtc = DateTime.UtcNow.AddSeconds(4.5);
+        PlayAction(interaction.Action, food, interaction.Mood, suppressDefaultLine: true);
+        ShowLine(line);
+    }
+
+    /// <summary>Triggers a brand-new surprise interaction from the 1,000+ non-repeating deck.</summary>
+    public void TriggerSurpriseInteraction()
+    {
+        if (mindAsleep) mind.Poke(PetPoke.Wake);
+        var next = interactionDeck.NextSurprise(mind.Traits);
+        PlayInteraction(next);
+    }
+
+    /// <summary>Triggers a non-repeating interaction from a specific category.</summary>
+    public void TriggerCategoryInteraction(string category, string? name = null, string? food = null)
+    {
+        var next = interactionDeck.Next(category, mind.Traits);
+        PlayInteraction(next, name, food);
     }
 
     /// <summary>Actions run on wall-clock time so a slow or paused animation timer can't stretch them.</summary>
@@ -268,18 +308,34 @@ public partial class FloatingPetWindow : Window
         actionTime = (DateTime.UtcNow - actionStartedUtc).TotalSeconds;
         if (actionTime >= actionLength)
         {
-            actionName = ""; actionFood = ""; actionGesture = "";
+            actionName = ""; actionFood = ""; actionGesture = ""; actionMoodOverride = "";
             PetVisual.SetActionGesture("");
             PetVisual.SetPose(0, 0);
         }
     }
 
-    private string? ActionMood => actionName switch
+    private string? ActionMood
     {
-        "laugh" => PetMood.Laughing, "cry" => PetMood.Crying, "dance" or "spin" or "flip" => PetMood.Happy, "surprise" => PetMood.Surprised,
-        "yawn" => PetMood.Yawning, "eat" => PetMood.Eating, "fired" => PetMood.Fired, "nervous" => PetMood.Nervous, "hurt" => PetMood.Hurt,
-        _ => null
-    };
+        get
+        {
+            if (actionMoodOverride.Length > 0) return actionMoodOverride;
+            return actionName switch
+            {
+                "laugh" => PetMood.Laughing, "cry" => PetMood.Crying,
+                "dance" or "spin" or "flip" or "double_flip" or "wiggle" or "boing" or "moonwalk" or "headbang" or "cartwheel" or "ballet" or "zoom_dash" or "victory_jump" => PetMood.Happy,
+                "surprise" or "peekaboo" or "sneeze" or "hiccup" => PetMood.Surprised,
+                "yawn" or "sleepy_nod" => PetMood.Yawning, "eat" => PetMood.Eating,
+                "fired" or "karate" or "salute_march" => PetMood.Fired,
+                "nervous" or "shiver" or "tiptoe" => PetMood.Nervous,
+                "hurt" => PetMood.Hurt,
+                "dizzy_sway" => PetMood.Dizzy,
+                "nuzzle" or "melt" or "bow" or "levitate" => PetMood.Love,
+                "grumble_stomp" or "inflate" => PetMood.Angry,
+                "vibrate" => PetMood.Celebrate,
+                _ => null
+            };
+        }
+    }
 
     private void ApplyActionPose()
     {
@@ -293,6 +349,10 @@ public partial class FloatingPetWindow : Window
                 PetVisual.SetPose(-360 * (t < .15 ? 0 : (t - .15) / .85) * facing, Math.Sin(t * Math.PI) * 30,
                     1, t < .15 ? 1 - Math.Sin(t / .15 * Math.PI) * .18 : 1);
                 break;
+            case "double_flip":
+                PetVisual.SetPose(-720 * (t < .12 ? 0 : (t - .12) / .88) * facing, Math.Sin(t * Math.PI) * 38,
+                    1, t < .12 ? 1 - Math.Sin(t / .12 * Math.PI) * .2 : 1.04);
+                break;
             case "dance":
                 PetVisual.SetPose(Math.Sin(actionTime * 9) * 12, Math.Abs(Math.Sin(actionTime * 9)) * 6, 1 + Math.Sin(actionTime * 18) * .04, 1 - Math.Sin(actionTime * 18) * .04);
                 break;
@@ -302,6 +362,119 @@ public partial class FloatingPetWindow : Window
             case "surprise":
                 PetVisual.SetPose(0, 0, t < .2 ? 1 - t : .92, t < .2 ? 1 + t * .8 : 1.08);
                 break;
+            case "wiggle":
+                PetVisual.SetPose(Math.Sin(actionTime * 18) * 14, Math.Abs(Math.Sin(actionTime * 18)) * 3,
+                    1 + Math.Sin(actionTime * 18) * .08, 1 - Math.Sin(actionTime * 18) * .06);
+                break;
+            case "boing":
+            {
+                double b = Math.Abs(Math.Sin(t * Math.PI * 3));
+                double decay = 1 - t * .35;
+                PetVisual.SetPose(Math.Sin(t * Math.PI * 6) * 5, b * 24 * decay, 1 + (1 - b) * .12, 1 + (b - .4) * .16);
+                break;
+            }
+            case "moonwalk":
+                PetVisual.SetPose(-11 * facing + Math.Sin(actionTime * 10) * 4, Math.Abs(Math.Sin(actionTime * 10)) * 5, 1.02, .98);
+                break;
+            case "headbang":
+                PetVisual.SetPose(Math.Sin(actionTime * 20) * 18, Math.Abs(Math.Sin(actionTime * 20)) * 4, 1.05, 1 - Math.Abs(Math.Sin(actionTime * 20)) * .12);
+                break;
+            case "vibrate":
+                PetVisual.SetPose(Math.Sin(actionTime * 55) * 6, Math.Abs(Math.Sin(actionTime * 42)) * 3, 1.04, .97);
+                break;
+            case "melt":
+            {
+                double m = t < .25 ? t / .25 : t < .78 ? 1.0 : (1 - t) / .22;
+                PetVisual.SetPose(0, -m * 5, 1 + m * .28, 1 - m * .32);
+                break;
+            }
+            case "inflate":
+            {
+                double p = t < .65 ? t / .65 : (1 - t) / .35;
+                double s = 1 + Math.Sin(p * Math.PI * .5) * .22;
+                PetVisual.SetPose(Math.Sin(actionTime * 16) * 2 * p, p * 4, s, s);
+                break;
+            }
+            case "peekaboo":
+            {
+                if (t < .45) PetVisual.SetPose(0, -6, 1.16, .72);
+                else if (t < .65) { double u = (t - .45) / .2; PetVisual.SetPose(0, u * 16, .92, 1.16); }
+                else PetVisual.SetPose(Math.Sin(actionTime * 12) * 5, 6 * (1 - t), 1, 1);
+                break;
+            }
+            case "tiptoe":
+                PetVisual.SetPose(Math.Sin(actionTime * 7) * 9, Math.Abs(Math.Sin(actionTime * 7)) * 4, .94, 1.06);
+                break;
+            case "salute_march":
+                PetVisual.SetPose(Math.Sin(actionTime * 11) * 6, Math.Abs(Math.Sin(actionTime * 11)) * 7, .96, 1.05);
+                break;
+            case "cartwheel":
+                PetVisual.SetPose(360 * t * facing, Math.Sin(t * Math.PI) * 20, 1.06, .95);
+                break;
+            case "levitate":
+            {
+                double env = t < .18 ? t / .18 : t > .82 ? (1 - t) / .18 : 1.0;
+                PetVisual.SetPose(Math.Sin(actionTime * 4) * 5 * env, (18 + Math.Sin(actionTime * 5) * 5) * env, 1, 1);
+                break;
+            }
+            case "sneeze":
+            {
+                if (t < .58) { double b = t / .58; PetVisual.SetPose(-18 * b * facing, b * 4, 1 - b * .1, 1 + b * .16); }
+                else { double r = (t - .58) / .42; PetVisual.SetPose(24 * (1 - r) * facing, Math.Sin(r * Math.PI) * 14, 1 + (1 - r) * .18, 1 - (1 - r) * .16); }
+                break;
+            }
+            case "hiccup":
+            {
+                double pulse = Math.Pow(Math.Max(0, Math.Sin(t * Math.PI * 3)), 6);
+                PetVisual.SetPose(pulse * 5 * facing, pulse * 13, 1 - pulse * .08, 1 + pulse * .14);
+                break;
+            }
+            case "bow":
+            {
+                double b = Math.Sin(t * Math.PI);
+                PetVisual.SetPose(24 * b * facing, -b * 3, 1 + b * .05, 1 - b * .08);
+                break;
+            }
+            case "shiver":
+                PetVisual.SetPose(Math.Sin(actionTime * 48) * 7, 0, .96, 1.02);
+                break;
+            case "dizzy_sway":
+                PetVisual.SetPose(Math.Sin(actionTime * 6.5) * 22, Math.Abs(Math.Cos(actionTime * 6.5)) * 4, 1 + Math.Sin(actionTime * 6.5) * .06, 1);
+                break;
+            case "karate":
+            {
+                if (t < .3) PetVisual.SetPose(-15 * facing, 2, .94, 1.06);
+                else if (t < .55) PetVisual.SetPose(26 * facing, 14, 1.14, .92);
+                else PetVisual.SetPose(8 * facing * (1 - t), 4 * (1 - t), 1, 1);
+                break;
+            }
+            case "ballet":
+                PetVisual.SetPose(720 * t * facing, Math.Sin(t * Math.PI) * 18, .92, 1.1);
+                break;
+            case "zoom_dash":
+                PetVisual.SetPose(18 * facing * Math.Sin(t * Math.PI * 2), Math.Abs(Math.Sin(t * Math.PI * 4)) * 12, 1.12, .92);
+                break;
+            case "nuzzle":
+                PetVisual.SetPose(Math.Sin(actionTime * 8) * 13, Math.Abs(Math.Sin(actionTime * 8)) * 2, 1.06, .95);
+                break;
+            case "grumble_stomp":
+            {
+                double s = Math.Abs(Math.Sin(t * Math.PI * 4));
+                PetVisual.SetPose(Math.Sin(t * Math.PI * 4) * 8, s * 9, 1 + (1 - s) * .14, 1 - (1 - s) * .12);
+                break;
+            }
+            case "sleepy_nod":
+            {
+                if (t < .72) { double d = t / .72; PetVisual.SetPose(16 * d * facing, -3 * d, 1.04, 1 - d * .08); }
+                else { double snap = (t - .72) / .28; PetVisual.SetPose(-10 * (1 - snap) * facing, Math.Sin(snap * Math.PI) * 12, .94, 1.1); }
+                break;
+            }
+            case "victory_jump":
+            {
+                double j = Math.Abs(Math.Sin(t * Math.PI * 2));
+                PetVisual.SetPose(Math.Sin(t * Math.PI * 4) * 10, j * 26, 1 + j * .08, 1 + j * .1);
+                break;
+            }
             default:
                 PetVisual.SetPose(0, 0);
                 break;
@@ -345,16 +518,21 @@ public partial class FloatingPetWindow : Window
             stepPhase = 0;
             activelyRoaming = false;
             wanderPauseTicks = zoom ? 0 : Random.Shared.Next(45, 160);
-            if (!zoom && Random.Shared.Next(100) < 30)
+            if (!zoom && Random.Shared.Next(100) < 35)
             {
-                string[] moves = vibe switch
+                if (currentReminder is null && Random.Shared.Next(2) == 0)
+                    TriggerCategoryInteraction(PetInteractionCategory.Idle);
+                else
                 {
-                    "sleepy" => ["yawn", "yawn", "spin"],
-                    "calm" => ["yawn", "dance", "spin"],
-                    "zoomies" => ["flip", "spin", "dance", "laugh"],
-                    _ => ["dance", "spin", "flip", "laugh", "surprise"]
-                };
-                PlayAction(moves[Random.Shared.Next(moves.Length)]);
+                    string[] moves = vibe switch
+                    {
+                        "sleepy" => ["yawn", "sleepy_nod", "melt", "spin"],
+                        "calm" => ["yawn", "dance", "spin", "levitate", "bow"],
+                        "zoomies" => ["flip", "double_flip", "cartwheel", "boing", "zoom_dash", "victory_jump"],
+                        _ => ["dance", "spin", "flip", "wiggle", "boing", "moonwalk", "ballet", "peekaboo", "sneeze", "hiccup"]
+                    };
+                    PlayAction(moves[Random.Shared.Next(moves.Length)]);
+                }
             }
             return;
         }
@@ -631,7 +809,24 @@ public partial class FloatingPetWindow : Window
         _ => "Feeling fine"
     };
 
-    private void PetPet_Click(object sender, RoutedEventArgs e) { mind.Poke(PetPoke.Pet); hopProgress = .02; ApplyMindNow(); }
+    private void MaybeTriggerIdleInteraction()
+    {
+        if (!IsVisible || currentReminder is not null || mindAsleep || Fainted || dragging || isQuickChatOpen() || actionName.Length > 0)
+            return;
+        var now = DateTime.UtcNow;
+        if (now < nextIdleInteractionUtc) return;
+        nextIdleInteractionUtc = now.AddSeconds(Random.Shared.Next(45, 90));
+        if (IsSleepy()) return;
+        TriggerCategoryInteraction(Random.Shared.Next(3) == 0 ? PetInteractionCategory.Trick : PetInteractionCategory.Idle);
+    }
+
+    private void PetPet_Click(object sender, RoutedEventArgs e)
+    {
+        mind.Poke(PetPoke.Pet);
+        hopProgress = .02;
+        ApplyMindNow();
+        TriggerCategoryInteraction(PetInteractionCategory.Pet);
+    }
     private void BuildFeedMenu()
     {
         FeedMenuItem.Items.Clear();
@@ -679,7 +874,15 @@ public partial class FloatingPetWindow : Window
         model.UpdateFloatingState(cursorMode: model.PetCursorMode == "orbit" ? "auto" : "orbit");
     private void MultiScreen_Click(object sender, RoutedEventArgs e) =>
         model.UpdateFloatingState(multiScreenRoam: !model.PetMultiScreenRoam);
-    private void PetPlay_Click(object sender, RoutedEventArgs e) { mind.Poke(PetPoke.Play); zoomiesUntilUtc = DateTime.UtcNow.AddSeconds(5.5); hopProgress = .02; ApplyMindNow(); }
+    private void PetPlay_Click(object sender, RoutedEventArgs e)
+    {
+        mind.Poke(PetPoke.Play);
+        zoomiesUntilUtc = DateTime.UtcNow.AddSeconds(5.5);
+        hopProgress = .02;
+        ApplyMindNow();
+        TriggerCategoryInteraction(PetInteractionCategory.Play);
+    }
+    private void PetInteract_Click(object sender, RoutedEventArgs e) => TriggerSurpriseInteraction();
     private void PetSleep_Click(object sender, RoutedEventArgs e)
     {
         mind.Poke(mindAsleep ? PetPoke.Wake : PetPoke.Tuck);
@@ -764,7 +967,7 @@ public partial class FloatingPetWindow : Window
         if ((DateTime.UtcNow - lastDodgeLineUtc).TotalSeconds >= 7.0 && currentReminder is null && Random.Shared.Next(result.Leaped ? 2 : 12) == 0)
         {
             lastDodgeLineUtc = DateTime.UtcNow;
-            ShowLine(Random.Shared.Next(3) switch { 0 => "Nope!", 1 => "Too slow!", _ => "Can't catch me!" });
+            TriggerCategoryInteraction(PetInteractionCategory.Dodge);
         }
         return true;
     }
@@ -1023,6 +1226,15 @@ public partial class FloatingPetWindow : Window
 
     // ── Mouse ────────────────────────────────────────────────────────────
 
+    private void Pet_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            TriggerSurpriseInteraction();
+            e.Handled = true;
+        }
+    }
+
     private void Pet_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         dragStartCursor = Forms.Cursor.Position;
@@ -1072,6 +1284,7 @@ public partial class FloatingPetWindow : Window
             petDistance = 0;
             mind.Poke(PetPoke.Pet);
             ApplyMindNow();
+            TriggerCategoryInteraction(PetInteractionCategory.Pet);
         }
     }
 
@@ -1090,6 +1303,7 @@ public partial class FloatingPetWindow : Window
                 dragReversals = 0;
                 mind.Poke(PetPoke.Shake);
                 ApplyMindNow();
+                TriggerCategoryInteraction(PetInteractionCategory.Shake);
             }
         }
         lastDragVx = vx;
@@ -1104,6 +1318,7 @@ public partial class FloatingPetWindow : Window
         {
             SavePosition();
             mind.Poke(PetPoke.Drop);
+            if (Random.Shared.Next(2) == 0) TriggerCategoryInteraction(PetInteractionCategory.Drop);
         }
         else
         {

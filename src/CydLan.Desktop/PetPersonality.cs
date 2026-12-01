@@ -1,3 +1,5 @@
+using CydLan.Core;
+
 namespace CydLan.Desktop;
 
 /// <summary>Companion moods the visual knows how to draw.</summary>
@@ -75,6 +77,7 @@ public readonly record struct PetMindOutput(string Mood, bool Asleep, bool Follo
 public sealed class PetMind
 {
     private readonly Random random;
+    private readonly PetInteractionDeck deck;
     private HashSet<string> traits = [];
 
     public double IdleSeconds { get; private set; }
@@ -102,8 +105,12 @@ public sealed class PetMind
     public PetMind(Random? random = null)
     {
         this.random = random ?? Random.Shared;
-        ambientLineIn = 240 + this.random.NextDouble() * 360;
+        deck = new PetInteractionDeck(this.random);
+        ambientLineIn = 180 + this.random.NextDouble() * 240;
     }
+
+    private string FreshLine(string category, string? name = null) =>
+        deck.FormatLine(deck.Next(category, traits), name);
 
     public IReadOnlySet<string> Traits => traits;
     public void SetTraits(IEnumerable<string> value) => traits = PetTraits.Normalize(value).ToHashSet();
@@ -136,7 +143,7 @@ public sealed class PetMind
             case PetPoke.Tuck:
                 Asleep = true;
                 IdleSeconds = 9999;
-                Say(Pick("Goodnight…", "*snuggles in*", "Zzz… finally."), true);
+                Say(FreshLine(PetInteractionCategory.Tuck), true);
                 return;
             default:
                 IdleSeconds = 0;
@@ -148,7 +155,7 @@ public sealed class PetMind
             Asleep = false;
             drowsySaid = false;
             Flash(PetMood.Dizzy, 1.6);
-            Say(Has(PetTraits.Grumpy) ? Pick("I was SLEEPING.", "Five more minutes…", "Rude.") : Pick("Huh?! I'm up!", "*yawn* …hi.", "Was I asleep? No."), true);
+            Say(FreshLine(PetInteractionCategory.Wake), true);
         }
 
         switch (kind)
@@ -159,12 +166,12 @@ public sealed class PetMind
                 if (wasLonely)
                 {
                     Flash(PetMood.Love, 3);
-                    Say(Has(PetTraits.Grumpy) || Has(PetTraits.Sassy) ? Pick("…fine. You're forgiven.", "Took you long enough.") : Pick("You came back!", "There you are!", "Missed you!"), true);
+                    Say(FreshLine(PetInteractionCategory.Hover), true);
                 }
                 else if (Has(PetTraits.Shy) && idleBefore > 45)
                 {
                     Flash(PetMood.Shy, 2.6);
-                    Say(Pick("Eep!", "O-oh, hi…", "*hides*"));
+                    Say(FreshLine(PetInteractionCategory.Hover));
                 }
                 else if (Has(PetTraits.Curious) && random.Next(4) == 0)
                 {
@@ -180,12 +187,12 @@ public sealed class PetMind
                 if (Has(PetTraits.Grumpy) && random.Next(3) == 0)
                 {
                     Flash(PetMood.Shy, 2.2);
-                    Say(Pick("…don't get used to it.", "Hmph. Okay. One more.", "I'm not purring. You're purring."));
+                    Say(FreshLine(PetInteractionCategory.Pet));
                 }
                 else
                 {
                     Flash(PetMood.Love, 2.4);
-                    Say(Has(PetTraits.Dramatic) ? Pick("My hero!", "I feel SO loved!") : Has(PetTraits.Needy) ? Pick("More!", "Don't stop!", "Best human.") : Pick("Hehe~", "♥", "That's nice."));
+                    Say(FreshLine(PetInteractionCategory.Pet));
                 }
                 break;
             case PetPoke.Click:
@@ -196,32 +203,32 @@ public sealed class PetMind
                     recentClicks.Clear();
                     Temper = Math.Min(100, Temper + 40);
                     Flash(Has(PetTraits.Grumpy) || Has(PetTraits.Sassy) ? PetMood.Angry : PetMood.Dizzy, 3);
-                    Say(Has(PetTraits.Grumpy) ? Pick("STOP. POKING.", "Do that again. I dare you.") : Has(PetTraits.Dramatic) ? Pick("Assault! ASSAULT!", "I'm telling IT!") : Pick("Hey! That tickles!", "Okay okay okay!"), true);
+                    Say(FreshLine(PetInteractionCategory.Poke), true);
                 }
                 break;
             case PetPoke.DragStart:
-                if (Has(PetTraits.Dramatic)) Say(Pick("AAAH! I'm flying!", "Wheee— no wait AAAH!", "Put me down gently!!"), true);
-                else if (Has(PetTraits.Grumpy)) { Flash(PetMood.Angry, 2); Say(Pick("Put me down!", "Unhand me.", "Hey!"), true); }
-                else if (Has(PetTraits.Playful)) Say(Pick("Wheee!", "Higher!", "Again!"), true);
+                if (Has(PetTraits.Grumpy)) { Flash(PetMood.Angry, 2); Say(FreshLine(PetInteractionCategory.Drag), true); }
+                else if (Has(PetTraits.Dramatic) || Has(PetTraits.Playful) || random.Next(2) == 0) Say(FreshLine(PetInteractionCategory.Drag), true);
                 break;
             case PetPoke.Shake:
                 Flash(PetMood.Dizzy, 3.5);
-                Say(Pick("@_@ the room is spinning", "Bleh… dizzy…", "Earthquake?!"), true);
+                Say(FreshLine(PetInteractionCategory.Shake), true);
                 break;
             case PetPoke.Drop:
+                if (random.Next(2) == 0) Say(FreshLine(PetInteractionCategory.Drop));
                 break;
             case PetPoke.Feed:
                 Hunger = 0;
                 hungrySaid = false;
                 Affection = Math.Min(100, Affection + 10);
                 Flash(PetMood.Love, 3);
-                Say(Has(PetTraits.Foodie) ? Pick("YUM! More?", "Om nom nom!", "Best. Snack. Ever.") : Pick("Thanks!", "Yum!", "Tasty~"), true);
+                Say(FreshLine(PetInteractionCategory.Feed), true);
                 break;
             case PetPoke.Play:
                 zoomiesLeft = 5.5;
                 Affection = Math.Min(100, Affection + 8);
                 Flash(PetMood.Happy, 5.5);
-                Say(Pick("Zoomies!!", "Catch me!", "Wheee!"), true);
+                Say(FreshLine(PetInteractionCategory.Play), true);
                 break;
             case PetPoke.Wake:
                 break;
@@ -361,21 +368,8 @@ public sealed class PetMind
 
     public string? TakeLine() => lines.Count > 0 ? lines.Dequeue() : null;
 
-    private string? AmbientLine()
-    {
-        var pool = new List<string>();
-        if (Has(PetTraits.Cheerful)) pool.AddRange(["You're doing great!", "Smile! :)", "Proud of you!", "Today's a good day."]);
-        if (Has(PetTraits.Grumpy)) pool.AddRange(["Hmph.", "Mondays. Ugh.", "Don't talk to me.", "*grumbles*"]);
-        if (Has(PetTraits.Bossy)) pool.AddRange(["Back to work.", "Did you reply to that message?", "Posture!", "Hydrate. Now."]);
-        if (Has(PetTraits.Sassy)) pool.AddRange(["I'm the main character.", "Cute screen. Mine's cuter.", "Not now, I'm being adorable."]);
-        if (Has(PetTraits.Zen)) pool.AddRange(["Breathe in… breathe out.", "Be like water.", "Ommm…"]);
-        if (Has(PetTraits.Curious)) pool.AddRange(["What's that tab?", "Ooh, what are you typing?", "What does this button do?"]);
-        if (Has(PetTraits.Chatty)) pool.AddRange(["I could go for a walk.", "Talk to me!", "So… what's new?"]);
-        if (Has(PetTraits.Playful)) pool.AddRange(["Play with me!", "Bet you can't catch me.", "Tag! You're it!"]);
-        if (Has(PetTraits.Dramatic)) pool.AddRange(["Life is SO hard.", "*sighs dramatically*", "Nobody understands me."]);
-        if (Has(PetTraits.Needy)) pool.AddRange(["Pet me?", "Do you love me?", "Notice me!"]);
-        return pool.Count == 0 ? null : pool[random.Next(pool.Count)];
-    }
+    private string? AmbientLine() =>
+        traits.Count == 0 ? null : FreshLine(PetInteractionCategory.Idle);
 
     // ── Reminder & event lines ─────────────────────────────────────────────
 
@@ -442,12 +436,12 @@ public sealed class PetMind
     {
         if (!Has(PetTraits.Chatty) && !Has(PetTraits.Cheerful) && !Has(PetTraits.Curious)) return null;
         Flash(PetMood.Happy, 2);
-        return Has(PetTraits.Curious) ? $"Ooh, {name} is online!" : Pick($"{name} is here!", $"Say hi to {name}!");
+        return FreshLine(PetInteractionCategory.PeerOnline, name);
     }
 
     public string? MessageLine(string sender)
     {
-        if (Has(PetTraits.Needy) && random.Next(3) == 0) return $"{sender} again? What about ME?";
+        if (Has(PetTraits.Needy) && random.Next(3) == 0) return FreshLine(PetInteractionCategory.Incoming, sender);
         if (Has(PetTraits.Curious) && random.Next(2) == 0) return "Ooh, what did they say?";
         return null;
     }

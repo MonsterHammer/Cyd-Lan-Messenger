@@ -71,7 +71,8 @@ var tests = new (string Name, Func<Task> Run)[] {
     ("File offers, approval, binary transfer and empty files", TestFiles),
     ("Active file and folder transfer cancellation and pre-start EOF handling", TestCancelTransfers),
     ("Local persistence, stable identity and corrupt history recovery", TestStore),
-    ("GitHub release parsing, version comparison and SHA-256 verification", TestAppUpdate)
+    ("GitHub release parsing, version comparison and SHA-256 verification", TestAppUpdate),
+    ("Pet interaction catalog (1,000+ unique) and non-repeating shuffle deck", TestPetInteractions)
 };
 int failures = 0;
 foreach (var (name, run) in tests)
@@ -85,6 +86,38 @@ return failures == 0 ? 0 : 1;
 static void Check(bool condition, string description) { if (!condition) throw new Exception(description); }
 static async Task Until(Func<bool> predicate) { using var deadline = new CancellationTokenSource(8000); while (!predicate()) await Task.Delay(15, deadline.Token); }
 static AppSettings Settings(string name) => new() { DisplayName = name, Port = 0 };
+static Task TestPetInteractions()
+{
+    var all = PetInteractionCatalog.All;
+    Console.WriteLine($"      Pet interactions loaded: {all.Count}");
+    Check(all.Count >= 1000, $"Expected at least 1,000 unique pet interactions, got {all.Count}.");
+    int distinctLines = all.Select(i => i.Line).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+    Check(distinctLines == all.Count, $"All interaction lines must be unique ({distinctLines}/{all.Count}).");
+
+    foreach (var cat in PetInteractionCategory.All)
+    {
+        var items = PetInteractionCatalog.ForCategory(cat);
+        Check(items.Count >= 15, $"Category '{cat}' should have rich variety (got {items.Count}).");
+    }
+
+    var deck = new PetInteractionDeck(new Random(42));
+    var tricks = PetInteractionCatalog.ForCategory(PetInteractionCategory.Trick);
+    var seen = new HashSet<int>();
+    int lastId = -1;
+    for (int i = 0; i < tricks.Count; i++)
+    {
+        var pick = deck.Next(PetInteractionCategory.Trick);
+        Check(seen.Add(pick.Id), "Deck never repeats an interaction within a full cycle.");
+        lastId = pick.Id;
+    }
+    var afterReshuffle = deck.Next(PetInteractionCategory.Trick);
+    Check(afterReshuffle.Id != lastId, "Reshuffled deck does not repeat the previous interaction back-to-back.");
+
+    var named = deck.FormatLine(deck.Next(PetInteractionCategory.Incoming), "Alex");
+    Check(!named.Contains("{name}"), "Placeholders are formatted cleanly.");
+    return Task.CompletedTask;
+}
+
 static Task TestAppUpdate()
 {
     var cur = AppUpdate.ParseVersion("0.1.32")!;

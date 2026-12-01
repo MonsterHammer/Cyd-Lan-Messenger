@@ -16,6 +16,7 @@ public sealed class FloatingPetController : IDisposable
     private DateTime lastQuickChatDeactivatedUtc = DateTime.MinValue;
     private int lastQuickChatSlot;
     private int closeAnimCursor = Random.Shared.Next(FloatingQuickChatWindow.CloseAnimationCount);
+    private readonly PetInteractionDeck closeDeck = new();
     private bool disposed;
 
     /// <summary>Primary visible floating pet window (or slot 0 if created), for reminders and backwards compatibility.</summary>
@@ -206,6 +207,7 @@ public sealed class FloatingPetController : IDisposable
         qc.AnimateCloseToward(petRect, style);
 
         // Synchronized pet reaction for each creative close animation!
+        string closeLine = closeDeck.Next(PetInteractionCategory.ChatClose).Line;
         switch (style)
         {
             case 0: // Nom & Burp
@@ -215,14 +217,14 @@ public sealed class FloatingPetController : IDisposable
                     await Task.Delay(900);
                     if (disposed || !pet.IsVisible) return;
                     pet.TriggerHop();
-                    pet.PlayAction("surprise");
-                    pet.ShowLine(sentFiles ? "*burp* Delivered!" : "*burp*");
+                    pet.PlayAction("hiccup", suppressDefaultLine: true);
+                    pet.ShowLine(sentFiles ? closeLine : "*burp*");
                 });
                 break;
             case 1: // Fold & Mailplane
                 pet.TriggerHop();
                 pet.PlayAction("spin");
-                pet.ShowLine(sentFiles ? "Special delivery! ✈" : "Zoom! ✈");
+                pet.ShowLine(sentFiles ? closeLine : "Zoom! ✈");
                 break;
             case 2: // Swallow Vortex & Hiccup
                 pet.PlayAction("eat");
@@ -231,16 +233,17 @@ public sealed class FloatingPetController : IDisposable
                     await Task.Delay(820);
                     if (disposed || !pet.IsVisible) return;
                     pet.TriggerHop();
-                    pet.ShowLine(sentFiles ? "*hic!* All sent!" : "*hic!*");
+                    pet.PlayAction("hiccup", suppressDefaultLine: true);
+                    pet.ShowLine(sentFiles ? closeLine : "*hic!*");
                 });
                 break;
             case 3: // Pop & Poof
-                pet.PlayAction("flip");
-                pet.ShowLine(sentFiles ? "Poof! Sent! ✨" : "Poof! ✨");
+                pet.PlayAction("double_flip");
+                pet.ShowLine(sentFiles ? closeLine : "Poof! ✨");
                 break;
             default: // Stash in Pocket
-                pet.PlayAction("dance");
-                pet.ShowLine(sentFiles ? "Tucked & sent!" : "Tucked away!");
+                pet.PlayAction("wiggle");
+                pet.ShowLine(sentFiles ? closeLine : "Tucked away!");
                 break;
         }
     }
