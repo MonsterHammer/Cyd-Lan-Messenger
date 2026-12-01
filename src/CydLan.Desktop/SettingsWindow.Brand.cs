@@ -154,13 +154,16 @@ public partial class SettingsWindow
         logoStyle = LogoCatalog.Normalize(s.LogoStyle);
         logoEffect = LogoEffects.Normalize(s.LogoEffect);
         logoDotEffect = LogoDotEffects.Normalize(s.LogoDotEffect);
+        iconSet = IconSetCatalog.Normalize(s.IconSet);
         LogoEffectBox.ItemsSource ??= LogoEffects.All;
         LogoDotEffectBox.ItemsSource ??= LogoDotEffects.All;
+        IconSetBox.ItemsSource ??= IconSetCatalog.All;
         bool was = applyingAppearance;
         applyingAppearance = true;
         RefreshLogoPreviews();
         LogoEffectBox.SelectedValue = logoEffect;
         LogoDotEffectBox.SelectedValue = logoDotEffect;
+        IconSetBox.SelectedValue = iconSet;
         applyingAppearance = was;
     }
 
@@ -196,10 +199,19 @@ public partial class SettingsWindow
         ApplyLiveThemeOverrides();
     }
 
+    private string iconSet = IconSetCatalog.Default;
+
     private void LogoDotEffect_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!IsInitialized || closing || applyingAppearance || LogoDotEffectBox.SelectedValue is not string effect) return;
         logoDotEffect = effect;
+        ApplyLiveThemeOverrides();
+    }
+
+    private void IconSet_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || closing || applyingAppearance || IconSetBox.SelectedValue is not string set) return;
+        iconSet = set;
         ApplyLiveThemeOverrides();
     }
 }

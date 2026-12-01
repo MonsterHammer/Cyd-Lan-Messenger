@@ -62,42 +62,49 @@ public partial class PetArenaView
         double w = StageW, h = StageH;
         if (w <= 10 || h <= 10) return;
 
+        // Cache the entire static procedural background as a single GPU texture so 30/60fps combat animations stay silky-smooth.
+        TerrainLayer.CacheMode ??= new BitmapCache { EnableClearType = false, RenderAtScale = 1 };
+
         int tier = stageNumber >= 30 ? 3 : stageNumber >= 15 ? 2 : stageNumber >= 5 ? 1 : 0;
         double horizon = h * .68;
         int seed = (stageNumber * 997) ^ StringComparer.Ordinal.GetHashCode(place + ":" + element);
         var rng = new Random(seed);
+        var accentColor = Hex(PetGame.ElementOf(element).Color);
 
         void Place(UIElement el, double x, double y) { Canvas.SetLeft(el, x); Canvas.SetTop(el, y); TerrainLayer.Children.Add(el); }
 
-        // Horizon atmospheric glow (stronger on higher tiers and bosses)
-        if (tier >= 1 || boss)
+        // Soft upper atmospheric vignette & horizon mist glow
+        Place(new Rectangle
         {
-            var glowColor = Hex(PetGame.ElementOf(element).Color);
-            Place(new Rectangle
-            {
-                Width = w + 20, Height = h * .34,
-                Fill = new LinearGradientBrush(Alpha(glowColor, 0), Alpha(glowColor, (byte)(boss ? 72 : 28 + tier * 14)), 90)
-            }, -10, horizon - h * .34);
-        }
+            Width = w + 20, Height = horizon * .55,
+            Fill = FrozenGrad(Alpha(Colors.Black, (byte)(boss ? 42 : 14 + tier * 8)), Alpha(Colors.Black, 0), 90)
+        }, -10, 0);
 
-        // High-tier sky ribbons (aurora / starfield for Stage 15+ or bosses)
-        if (tier >= 2 || boss)
+        Place(new Rectangle
+        {
+            Width = w + 20, Height = h * .38,
+            Fill = FrozenGrad(Alpha(accentColor, 0), Alpha(accentColor, (byte)(boss ? 86 : 30 + tier * 15)), 90)
+        }, -10, horizon - h * .38);
+
+        // Starfield / twinkling motes in upper sky (always subtle on shadow/volt, stronger on higher tiers and bosses)
+        if (tier >= 1 || boss || element is "shadow" or "volt")
         {
             var starColor = element == "light" ? Hex("#FEF08A") : Colors.White;
-            for (int i = 0; i < (boss ? 18 : 10 + tier * 3); i++)
+            int starCount = boss ? 26 : 12 + tier * 5;
+            for (int i = 0; i < starCount; i++)
             {
-                double sz = 1.8 + rng.NextDouble() * 2.4;
-                Place(new Ellipse { Width = sz, Height = sz, Fill = new SolidColorBrush(Alpha(starColor, 175)) },
-                    rng.NextDouble() * w, rng.NextDouble() * horizon * .72);
+                double sz = 1.5 + rng.NextDouble() * 2.6;
+                Place(new Ellipse { Width = sz, Height = sz, Fill = Solid(Alpha(starColor, (byte)(110 + rng.Next(110)))) },
+                    rng.NextDouble() * w, rng.NextDouble() * horizon * .74);
             }
         }
-        if (tier >= 3)
+        // Flowing aurora ribbon on Stage 15+ or bosses
+        if (tier >= 2 || boss)
         {
-            var ribbonColor = Hex(PetGame.ElementOf(element).Color);
             var aurora = new Path
             {
-                Data = Geometry.Parse($"M -20,{horizon * .35:0} Q {w * .28:0},{horizon * .1:0} {w * .55:0},{horizon * .3:0} T {w + 20:0},{horizon * .2:0}"),
-                Stroke = new SolidColorBrush(Alpha(ribbonColor, 85)), StrokeThickness = 18,
+                Data = Geometry.Parse($"M -20,{horizon * .34:0} Q {w * .28:0},{horizon * .08:0} {w * .55:0},{horizon * .28:0} T {w + 20:0},{horizon * .18:0}"),
+                Stroke = Solid(Alpha(accentColor, (byte)(boss ? 95 : 65))), StrokeThickness = 18,
                 Effect = new BlurEffect { Radius = 14 }
             };
             Place(aurora, 0, 0);
@@ -116,20 +123,100 @@ public partial class PetArenaView
             default: DrawLeafTerrain(w, h, horizon, tier, boss, place, rng, Place); break;
         }
 
-        // Boss arena emblem on the ground under the boss pet
+        // Horizon atmospheric haze blending sky into arena floor
+        Place(new Rectangle
+        {
+            Width = w + 20, Height = 26,
+            Fill = FrozenGrad(Alpha(Colors.White, (byte)(element == "shadow" ? 18 : 42)), Alpha(Colors.White, 0), 90)
+        }, -10, horizon - 6);
+
+        // Arena battle floor: subtle center crest + grounded elliptical pads under each pet formation
+        DrawArenaFloorPads(w, h, horizon, accentColor, boss, cardSession is not null, Place);
+    }
+
+    private static LinearGradientBrush FrozenGrad(Color a, Color b, double angle)
+    {
+        var g = new LinearGradientBrush(a, b, angle);
+        g.Freeze();
+        return g;
+    }
+
+    private static RadialGradientBrush FrozenRadial(Color center, Color edge)
+    {
+        var g = new RadialGradientBrush(center, edge);
+        g.Freeze();
+        return g;
+    }
+
+    private static void DrawArenaFloorPads(double w, double h, double horizon, Color accent, bool boss, bool is3v3, Action<UIElement, double, double> placeEl)
+    {
+        double ground = horizon + 44;
+        // Center duel floor ring
+        placeEl(new Ellipse
+        {
+            Width = 110, Height = 26,
+            Stroke = Solid(Alpha(accent, (byte)(boss ? 120 : 65))), StrokeThickness = 1.6,
+            StrokeDashArray = [6, 4],
+            Fill = FrozenRadial(Alpha(accent, (byte)(boss ? 36 : 18)), Alpha(accent, 0))
+        }, w * .5 - 55, ground - 16);
+
+        if (is3v3)
+        {
+            double[] lx = [w * .34, w * .21, w * .10];
+            double[] rx = [w * .66, w * .79, w * .90];
+            double[] dy = [6, -24, 14];
+            for (int u = 0; u < PetCards.SquadSize; u++)
+            {
+                double pw = u == 0 ? 78 : 68, ph = u == 0 ? 18 : 15;
+                // Left squad soft ground shadow + subtle rim
+                placeEl(new Ellipse
+                {
+                    Width = pw, Height = ph,
+                    Fill = FrozenRadial(Alpha(Colors.Black, 64), Alpha(Colors.Black, 0)),
+                    Stroke = Solid(Alpha(Colors.White, 42)), StrokeThickness = 1
+                }, lx[u] - pw / 2, ground + dy[u] - ph * .65);
+
+                // Right squad soft ground shadow + elemental rim
+                placeEl(new Ellipse
+                {
+                    Width = pw, Height = ph,
+                    Fill = FrozenRadial(Alpha(Colors.Black, 68), Alpha(Colors.Black, 0)),
+                    Stroke = Solid(Alpha(accent, (byte)(boss ? 130 : 58))), StrokeThickness = boss ? 1.5 : 1
+                }, rx[u] - pw / 2, ground + dy[u] - ph * .65);
+            }
+        }
+        else
+        {
+            foreach (double cx in new[] { w * .25, w * .75 })
+            {
+                placeEl(new Ellipse
+                {
+                    Width = 124, Height = 26,
+                    Fill = FrozenRadial(Alpha(Colors.Black, 64), Alpha(Colors.Black, 0)),
+                    Stroke = Solid(Alpha(accent, 55)), StrokeThickness = 1.2
+                }, cx - 62, ground - 14);
+            }
+        }
+
+        // Boss arena emblem under the boss squad
         if (boss)
         {
-            var bossColor = Hex(PetGame.ElementOf(element).Color);
             var ring = new Ellipse
             {
-                Width = 156, Height = 36,
-                Stroke = new SolidColorBrush(Alpha(bossColor, 185)), StrokeThickness = 2.6,
+                Width = 180, Height = 42,
+                Stroke = Solid(Alpha(accent, 195)), StrokeThickness = 2.6,
                 StrokeDashArray = [5, 3],
-                Fill = new RadialGradientBrush(Alpha(bossColor, 65), Alpha(bossColor, 0)),
-                Effect = new DropShadowEffect { Color = bossColor, BlurRadius = 14, ShadowDepth = 0, Opacity = .75 }
+                Fill = FrozenRadial(Alpha(accent, 72), Alpha(accent, 0))
             };
-            Place(ring, w * .75 - 78, horizon + 20);
+            placeEl(ring, w * .76 - 90, horizon + 18);
         }
+
+        // Foreground bottom vignette to frame the arena cleanly
+        placeEl(new Rectangle
+        {
+            Width = w + 20, Height = Math.Max(18, (h - horizon) * .35),
+            Fill = FrozenGrad(Alpha(Colors.Black, 0), Alpha(Colors.Black, 48), 90)
+        }, -10, h - Math.Max(18, (h - horizon) * .35));
     }
 
     private static void DrawBlazeTerrain(double w, double h, double horizon, int tier, bool boss, string place, Random rng, Action<UIElement, double, double> placeEl)
@@ -146,19 +233,35 @@ public partial class PetArenaView
         far.Add(new Point(w, horizon));
         placeEl(new Polygon { Points = far, Fill = new SolidColorBrush(Alpha(Hex("#7C2D12"), 120)) }, 0, 0);
 
-        // Volcano cone with glowing caldera
+        // Volcano cone with glowing caldera & rising ash plume
         double vx = w * (.42 + rng.NextDouble() * .16);
         double vh = 78 + tier * 14 + (boss ? 14 : 0);
+        for (int s = 0; s < 3; s++)
+        {
+            double pw = 34 + s * 22, ph = 18 + s * 8;
+            placeEl(new Ellipse
+            {
+                Width = pw, Height = ph,
+                Fill = FrozenRadial(Alpha(Hex("#7C2D12"), (byte)(95 - s * 24)), Alpha(Hex("#431407"), 0))
+            }, vx - pw / 2 + s * 14, horizon - vh - 16 - s * 14);
+        }
         placeEl(new Polygon
         {
-            Points = [new(vx - 74, horizon), new(vx - 14, horizon - vh), new(vx + 14, horizon - vh), new(vx + 74, horizon)],
-            Fill = new LinearGradientBrush(Hex("#572419"), Hex("#8C3B24"), 90)
+            Points = [new(vx - 78, horizon), new(vx - 15, horizon - vh), new(vx + 15, horizon - vh), new(vx + 78, horizon)],
+            Fill = FrozenGrad(Hex("#572419"), Hex("#8C3B24"), 90)
         }, 0, 0);
         placeEl(new Ellipse
         {
-            Width = 30, Height = 10, Fill = new SolidColorBrush(Hex("#FB923C")),
-            Effect = new DropShadowEffect { Color = Hex("#F97316"), BlurRadius = 16, ShadowDepth = 0 }
-        }, vx - 15, horizon - vh - 4);
+            Width = 36, Height = 14,
+            Fill = FrozenRadial(Hex("#FEF08A"), Alpha(Hex("#F97316"), 0))
+        }, vx - 18, horizon - vh - 7);
+        // Floating ember motes in sky
+        for (int e = 0; e < 7 + tier * 2; e++)
+        {
+            double sz = 2.5 + rng.NextDouble() * 2.5;
+            placeEl(new Ellipse { Width = sz, Height = sz, Fill = Solid(Alpha(Hex("#FACC15"), 190)) },
+                rng.NextDouble() * w, rng.NextDouble() * (horizon - 12));
+        }
 
         // Glowing lava veins & charred rocks on the ground
         int veins = 2 + tier + (boss ? 1 : 0);
@@ -187,11 +290,19 @@ public partial class PetArenaView
 
     private static void DrawTideTerrain(double w, double h, double horizon, int tier, bool boss, string place, Random rng, Action<UIElement, double, double> placeEl)
     {
-        // Clouds
-        for (int i = 0; i < 3; i++)
+        // Soft sun reflection + multi-puff clouds
+        placeEl(new Ellipse
         {
-            double cx = w * (.12 + i * .32 + rng.NextDouble() * .08), cy = 18 + rng.Next(36);
-            placeEl(new Ellipse { Width = 78 + rng.Next(30), Height = 22, Fill = new SolidColorBrush(Alpha(Colors.White, (byte)(boss ? 95 : 155))) }, cx, cy);
+            Width = 84, Height = 84,
+            Fill = FrozenRadial(Alpha(Colors.White, 165), Alpha(Hex("#BAE6FD"), 0))
+        }, w * .5 - 42, horizon * .14);
+        for (int i = 0; i < 4; i++)
+        {
+            double cx = w * (.08 + i * .26 + rng.NextDouble() * .06), cy = 14 + rng.Next(32);
+            double cw = 76 + rng.Next(34);
+            var cloudFill = Solid(Alpha(Colors.White, (byte)(boss ? 85 : 155)));
+            placeEl(new Ellipse { Width = cw, Height = 20, Fill = cloudFill }, cx, cy);
+            placeEl(new Ellipse { Width = cw * .62, Height = 22, Fill = cloudFill }, cx + cw * .18, cy - 8);
         }
         // Distant coastal headlands / island
         placeEl(new Polygon
@@ -273,11 +384,17 @@ public partial class PetArenaView
 
     private static void DrawLeafTerrain(double w, double h, double horizon, int tier, bool boss, string place, Random rng, Action<UIElement, double, double> placeEl)
     {
-        // Rolling emerald hills
+        // Distant sunlit meadow ridge + rolling emerald hills
+        var farHill = new Path
+        {
+            Data = Geometry.Parse($"M 0,{horizon:0} Q {w * .32:0},{horizon - 68 - tier * 8:0} {w * .66:0},{horizon - 28:0} T {w:0},{horizon - 48 - tier * 6:0} L {w:0},{horizon:0} Z"),
+            Fill = Solid(Alpha(Hex("#86EFAC"), 95))
+        };
+        placeEl(farHill, 0, 0);
         var hill = new Path
         {
             Data = Geometry.Parse($"M 0,{horizon:0} Q {w * .25:0},{horizon - 52 - tier * 8:0} {w * .52:0},{horizon - 18:0} T {w:0},{horizon - 36 - tier * 6:0} L {w:0},{horizon:0} Z"),
-            Fill = new SolidColorBrush(Alpha(Hex("#4ADE80"), 115))
+            Fill = FrozenGrad(Alpha(Hex("#4ADE80"), 145), Alpha(Hex("#16A34A"), 120), 90)
         };
         placeEl(hill, 0, 0);
 
@@ -383,22 +500,34 @@ public partial class PetArenaView
                 Fill = new SolidColorBrush(Alpha(Hex("#6366F1"), (byte)(65 + tier * 18)))
             }, w * (i * .26 - .03), 6 + (i % 2) * 12);
 
-        // Distant thunder pylons / neon towers
+        // Distant thunder pylons / neon towers with electric arcs between spires
         int towers = 3 + tier;
+        double prevTx = -1, prevTopY = 0;
         for (int i = 0; i < towers; i++)
         {
             double tx = w * (.12 + i * (.76 / Math.Max(1, towers - 1)));
             double th = 48 + (i % 2) * 22 + tier * 10;
+            double topY = horizon - th;
             placeEl(new Polygon
             {
-                Points = [new(tx - 12, horizon), new(tx - 4, horizon - th), new(tx + 4, horizon - th), new(tx + 12, horizon)],
-                Fill = new SolidColorBrush(Alpha(Hex("#4338CA"), 145))
+                Points = [new(tx - 12, horizon), new(tx - 4, topY), new(tx + 4, topY), new(tx + 12, horizon)],
+                Fill = FrozenGrad(Alpha(Hex("#4338CA"), 175), Alpha(Hex("#312E81"), 155), 90)
             }, 0, 0);
             placeEl(new Ellipse
             {
-                Width = 12, Height = 12, Fill = new SolidColorBrush(Hex("#FDE047")),
-                Effect = new DropShadowEffect { Color = Hex("#FACC15"), BlurRadius = 14, ShadowDepth = 0 }
-            }, tx - 6, horizon - th - 6);
+                Width = 22, Height = 22,
+                Fill = FrozenRadial(Hex("#FEF08A"), Alpha(Hex("#FACC15"), 0))
+            }, tx - 11, topY - 11);
+            if (prevTx >= 0)
+            {
+                double midX = (prevTx + tx) / 2, midY = (prevTopY + topY) / 2 + 8;
+                placeEl(new Polyline
+                {
+                    Points = [new(prevTx, prevTopY), new(midX - 10, midY - 4), new(midX + 10, midY + 4), new(tx, topY)],
+                    Stroke = Solid(Alpha(Hex("#FDE047"), (byte)(95 + tier * 20))), StrokeThickness = 1.6
+                }, 0, 0);
+            }
+            prevTx = tx; prevTopY = topY;
         }
 
         // Glowing circuit traces on the ground

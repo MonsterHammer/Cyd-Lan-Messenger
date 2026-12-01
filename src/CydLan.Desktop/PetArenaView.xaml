@@ -206,16 +206,24 @@
                       <TextBlock x:Name="TourneyNameText" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                   </DockPanel>
-                  <ItemsControl x:Name="TournamentFights" Margin="0,8,0,0">
+                  <ScrollViewer x:Name="TournamentBracketScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,10,0,4">
+                    <Canvas x:Name="TournamentBracketCanvas" Height="274" HorizontalAlignment="Left"/>
+                  </ScrollViewer>
+                  <ItemsControl x:Name="TournamentFights" Margin="0,4,0,0">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <Border CornerRadius="8" Padding="6,4" Margin="0,0,0,4" BorderThickness="1.5" BorderBrush="{Binding Edge}" Opacity="{Binding Fade}">
+                        <Border CornerRadius="8" Padding="6,4" Margin="0,0,6,0" BorderThickness="1.5" BorderBrush="{Binding Edge}" Opacity="{Binding Fade}">
                           <DockPanel>
-                            <local:FloatingPetVisual DockPanel.Dock="Left" Width="40" Height="36" PetStyle="{Binding Look}" Margin="0,0,8,0"/>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Tag}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                            <local:FloatingPetVisual DockPanel.Dock="Left" Width="30" Height="28" PetStyle="{Binding Look}" Margin="0,0,6,0"/>
                             <StackPanel VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                              <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+                              <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Tag}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="4,0,0,0"/>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                              </DockPanel>
+                              <TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                           </DockPanel>
                         </Border>
@@ -456,6 +464,117 @@
               </DockPanel>
             </Border>
 
+            <!-- Lucky arcade -->
+            <DockPanel Margin="0,0,0,6">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <RadioButton x:Name="SlotsTabButton" Content="Slots" GroupName="ArcadeGame" Style="{StaticResource LobbyTab}" IsChecked="True" Checked="ArcadeTab_Checked"/>
+                <RadioButton x:Name="DiceTabButton" Content="Dice" GroupName="ArcadeGame" Style="{StaticResource LobbyTab}" Checked="ArcadeTab_Checked"/>
+                <RadioButton x:Name="ChestsTabButton" Content="Chests" GroupName="ArcadeGame" Style="{StaticResource LobbyTab}" Margin="0" Checked="ArcadeTab_Checked"/>
+              </StackPanel>
+              <TextBlock Text="Lucky arcade" Style="{StaticResource SectionTitle}" VerticalAlignment="Bottom" Margin="2,0,0,0"/>
+            </DockPanel>
+            <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,12">
+              <Grid>
+                <!-- 3-Reel Slots -->
+                <StackPanel x:Name="SlotsPanel">
+                  <UniformGrid Columns="3" Margin="0,0,0,10" MaxWidth="340" HorizontalAlignment="Center">
+                    <Border x:Name="SlotReelBox0" CornerRadius="10" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1.8" Width="88" Height="74" Margin="0,0,8,0" RenderTransformOrigin=".5,.5">
+                      <Border.RenderTransform><ScaleTransform x:Name="SlotReelScale0"/></Border.RenderTransform>
+                      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock x:Name="SlotReelGlyph0" Text="🍒" FontSize="30" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="SlotReelName0" Text="Berry" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+                      </StackPanel>
+                    </Border>
+                    <Border x:Name="SlotReelBox1" CornerRadius="10" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1.8" Width="88" Height="74" Margin="0,0,8,0" RenderTransformOrigin=".5,.5">
+                      <Border.RenderTransform><ScaleTransform x:Name="SlotReelScale1"/></Border.RenderTransform>
+                      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock x:Name="SlotReelGlyph1" Text="⚡" FontSize="30" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="SlotReelName1" Text="Volt" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+                      </StackPanel>
+                    </Border>
+                    <Border x:Name="SlotReelBox2" CornerRadius="10" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1.8" Width="88" Height="74" RenderTransformOrigin=".5,.5">
+                      <Border.RenderTransform><ScaleTransform x:Name="SlotReelScale2"/></Border.RenderTransform>
+                      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock x:Name="SlotReelGlyph2" Text="👑" FontSize="30" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="SlotReelName2" Text="Crown" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+                      </StackPanel>
+                    </Border>
+                  </UniformGrid>
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                      <RadioButton x:Name="SlotBet25" Content="25" GroupName="SlotBet" Style="{StaticResource LobbyTab}" IsChecked="True" Tag="25" Checked="SlotBet_Checked"/>
+                      <RadioButton x:Name="SlotBet50" Content="50" GroupName="SlotBet" Style="{StaticResource LobbyTab}" Tag="50" Checked="SlotBet_Checked"/>
+                      <RadioButton x:Name="SlotBet100" Content="100" GroupName="SlotBet" Style="{StaticResource LobbyTab}" Tag="100" Checked="SlotBet_Checked"/>
+                    </StackPanel>
+                    <Button x:Name="SlotSpinButton" DockPanel.Dock="Right" Content="Spin · 25" Style="{StaticResource Primary}" Padding="16,5" FontSize="11.5" Click="SlotSpin_Click" AutomationProperties.Name="Spin slot machine"/>
+                    <TextBlock x:Name="SlotResultText" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0"/>
+                  </DockPanel>
+                </StackPanel>
+
+                <!-- Over / 7 / Under Dice -->
+                <StackPanel x:Name="DicePanel" Visibility="Collapsed">
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
+                    <Border x:Name="DieBox0" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1.8" Margin="0,0,12,0" RenderTransformOrigin=".5,.5">
+                      <Border.RenderTransform>
+                        <TransformGroup><ScaleTransform x:Name="DieScale0"/><RotateTransform x:Name="DieRot0"/></TransformGroup>
+                      </Border.RenderTransform>
+                      <TextBlock x:Name="DieGlyph0" Text="⚃" FontSize="38" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <Border x:Name="DieBox1" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1.8" Margin="0,0,12,0" RenderTransformOrigin=".5,.5">
+                      <Border.RenderTransform>
+                        <TransformGroup><ScaleTransform x:Name="DieScale1"/><RotateTransform x:Name="DieRot1"/></TransformGroup>
+                      </Border.RenderTransform>
+                      <TextBlock x:Name="DieGlyph1" Text="⚂" FontSize="38" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <Border x:Name="DiceSumBadge" MinWidth="46" Height="46" CornerRadius="23" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" VerticalAlignment="Center" Padding="8,0">
+                      <TextBlock x:Name="DiceSumText" Text="7" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                  </StackPanel>
+                  <DockPanel Margin="0,0,0,8">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                      <RadioButton x:Name="DiceBet25" Content="25" GroupName="DiceBet" Style="{StaticResource LobbyTab}" IsChecked="True" Tag="25" Checked="DiceBet_Checked"/>
+                      <RadioButton x:Name="DiceBet50" Content="50" GroupName="DiceBet" Style="{StaticResource LobbyTab}" Tag="50" Checked="DiceBet_Checked"/>
+                      <RadioButton x:Name="DiceBet100" Content="100" GroupName="DiceBet" Style="{StaticResource LobbyTab}" Tag="100" Checked="DiceBet_Checked"/>
+                    </StackPanel>
+                    <TextBlock x:Name="DiceResultText" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
+                  <UniformGrid Columns="3">
+                    <Button x:Name="DiceUnderButton" Content="Under 7 · 2×" Style="{StaticResource Secondary}" Padding="8,6" Margin="0,0,6,0" FontSize="11.5" Tag="under" Click="DicePlay_Click"/>
+                    <Button x:Name="DiceSevenButton" Content="Lucky 7 · 5×" Style="{StaticResource Primary}" Padding="8,6" Margin="0,0,6,0" FontSize="11.5" Tag="seven" Click="DicePlay_Click"/>
+                    <Button x:Name="DiceOverButton" Content="Over 7 · 2×" Style="{StaticResource Secondary}" Padding="8,6" FontSize="11.5" Tag="over" Click="DicePlay_Click"/>
+                  </UniformGrid>
+                </StackPanel>
+
+                <!-- 3-Chest Mystery Pick -->
+                <StackPanel x:Name="ChestsPanel" Visibility="Collapsed">
+                  <UniformGrid Columns="3" Margin="0,0,0,8">
+                    <Button x:Name="ChestButton0" Style="{StaticResource Secondary}" Padding="8,10" Margin="0,0,8,0" Tag="0" Click="ChestPick_Click" AutomationProperties.Name="Mystery chest 1">
+                      <StackPanel HorizontalAlignment="Center">
+                        <TextBlock x:Name="ChestIcon0" Text="🎁" FontSize="28" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="ChestLabel0" Text="60" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="ChestButton1" Style="{StaticResource Secondary}" Padding="8,10" Margin="0,0,8,0" Tag="1" Click="ChestPick_Click" AutomationProperties.Name="Mystery chest 2">
+                      <StackPanel HorizontalAlignment="Center">
+                        <TextBlock x:Name="ChestIcon1" Text="🎁" FontSize="28" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="ChestLabel1" Text="60" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="ChestButton2" Style="{StaticResource Secondary}" Padding="8,10" Tag="2" Click="ChestPick_Click" AutomationProperties.Name="Mystery chest 3">
+                      <StackPanel HorizontalAlignment="Center">
+                        <TextBlock x:Name="ChestIcon2" Text="🎁" FontSize="28" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="ChestLabel2" Text="60" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                      </StackPanel>
+                    </Button>
+                  </UniformGrid>
+                  <DockPanel>
+                    <Button x:Name="ChestResetButton" DockPanel.Dock="Right" Content="New round" Style="{StaticResource Primary}" Padding="12,4" FontSize="11" Click="ChestReset_Click" Visibility="Collapsed"/>
+                    <TextBlock x:Name="ChestResultText" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
+
             <!-- Daily shop -->
             <DockPanel Margin="0,0,0,6">
               <Button x:Name="DailyButton" DockPanel.Dock="Right" Content="Daily bonus" Style="{StaticResource Primary}" Padding="10,3" FontSize="11.5" Click="Daily_Click"/>
@@ -581,6 +700,7 @@
               <local:FloatingPetVisual.RenderTransform><TranslateTransform x:Name="RightMove"/></local:FloatingPetVisual.RenderTransform>
             </local:FloatingPetVisual>
             <Canvas x:Name="UnitHudLayer" IsHitTestVisible="False"/>
+            <Canvas x:Name="TargetPreviewLayer" IsHitTestVisible="False"/>
             <Canvas x:Name="FxLayer" IsHitTestVisible="False"/>
             </Canvas>
             <Border x:Name="ResultCard" Visibility="Collapsed" Style="{StaticResource Card}" Padding="20,12" MinWidth="250" SizeChanged="ResultCard_SizeChanged">
@@ -605,7 +725,7 @@
 
         <TextBlock x:Name="LogText" Grid.Row="3" FontSize="12.5" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" Margin="2,0,0,6" MinHeight="18"/>
 
-        <DockPanel Grid.Row="4" x:Name="CardBar" Visibility="Collapsed" SizeChanged="HandPanel_SizeChanged">
+        <DockPanel Grid.Row="4" x:Name="CardBar" Visibility="Collapsed" SizeChanged="HandPanel_SizeChanged" ClipToBounds="False" Panel.ZIndex="20">
           <StackPanel x:Name="CardActions" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="8,0,0,0">
             <Button x:Name="FightButton" Content="Fight" Style="{StaticResource Primary}" Padding="22,10" FontSize="13" Click="Fight_Click" Margin="0,0,0,8" AutomationProperties.Name="Play chosen cards"/>
             <Button x:Name="CardLeaveButton" Content="Leave" Style="{StaticResource Secondary}" Padding="12,5" Click="CardLeave_Click" AutomationProperties.Name="Leave battle"/>
@@ -617,7 +737,7 @@
               <TextBlock Text="energy" FontSize="9.5" Foreground="{DynamicResource AccentInk}" HorizontalAlignment="Center" Margin="0,-3,0,0"/>
             </StackPanel>
           </Border>
-          <StackPanel x:Name="HandPanel" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,4,0,0"/>
+          <StackPanel x:Name="HandPanel" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,4,0,0" ClipToBounds="False"/>
         </DockPanel>
 
         <DockPanel Grid.Row="4" x:Name="MoveRow">

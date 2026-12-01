@@ -37,7 +37,8 @@ public sealed record AppearanceOverrides(
     string LogoStyle = LogoCatalog.Classic,
     string LogoEffect = LogoEffects.None,
     string LogoDotColor = "",
-    string LogoDotEffect = LogoDotEffects.None)
+    string LogoDotEffect = LogoDotEffects.None,
+    string IconSet = IconSetCatalog.Default)
 {
     public static AppearanceOverrides Default { get; } = new(
         "", "", "", "",
@@ -79,7 +80,8 @@ public sealed record AppearanceOverrides(
         LogoCatalog.Normalize(s.LogoStyle),
         LogoEffects.Normalize(s.LogoEffect),
         AppearanceOptions.NormalizeHex(s.LogoDotColor),
-        LogoDotEffects.Normalize(s.LogoDotEffect));
+        LogoDotEffects.Normalize(s.LogoDotEffect),
+        IconSetCatalog.Normalize(s.IconSet));
 }
 
 /// <summary>Normalization, curated swatch catalogs, and Win32 layered window opacity support.</summary>

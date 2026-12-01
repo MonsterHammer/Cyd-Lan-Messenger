@@ -1622,11 +1622,14 @@ public sealed partial class FloatingPetVisual
         switch (outfit)
         {
             case "kimono":
-                dc.DrawPolygon(FrozenBrush(accent), outline, new Point(-bodyW * .38, neckY - 2), new Point(bodyW * .38, neckY - 2), new Point(bodyW * .34, bodyBottom - 1), new Point(-bodyW * .34, bodyBottom - 1));
-                dc.DrawLine(FrozenPen(Colors.White, 2.2), new Point(-bodyW * .26, neckY - 2), new Point(bodyW * .12, bodyBottom - 3));
-                dc.DrawLine(FrozenPen(Colors.White, 2.2), new Point(bodyW * .26, neckY - 2), new Point(-bodyW * .12, bodyBottom - 3));
-                dc.DrawRoundedRectangle(FrozenBrush(detail), outline, new Rect(-bodyW * .34, neckY + 3, bodyW * .68, 4.2), 1.5, 1.5);
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                dc.DrawLine(FrozenPen(Colors.White, 2.2), new Point(-bodyW * .32, neckY - 2), new Point(bodyW * .14, bodyBottom - 1));
+                dc.DrawLine(FrozenPen(Colors.White, 2.2), new Point(bodyW * .32, neckY - 2), new Point(-bodyW * .14, bodyBottom - 1));
+                dc.DrawRectangle(FrozenBrush(detail), outline, new Rect(-bodyW * .56, neckY + 3, bodyW * 1.12, 4.4));
                 return true;
+            }
             case "bandana":
                 dc.DrawPolygon(FrozenBrush(accent), outline, new Point(-bodyW * .36, neckY - 2.5), new Point(bodyW * .36, neckY - 2.5), new Point(facing * 3, neckY + 9));
                 dc.DrawEllipse(FrozenBrush(Colors.White), null, new Point(facing * 2, neckY + 2.5), 1.6, 1.6);
@@ -1646,71 +1649,95 @@ public sealed partial class FloatingPetVisual
                 return true;
             }
             case "sweater":
-                dc.DrawRoundedRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .38, neckY - 2, bodyW * .76, 11), 4, 4);
-                dc.DrawLine(FrozenPen(detail, 2.2), new Point(-bodyW * .34, neckY + 3.5), new Point(bodyW * .34, neckY + 3.5));
-                dc.DrawLine(FrozenPen(Colors.White, 1.2), new Point(-bodyW * .34, neckY + 6.5), new Point(bodyW * .34, neckY + 6.5));
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                dc.DrawLine(FrozenPen(detail, 2.4), new Point(-bodyW * .56, neckY + 3.5), new Point(bodyW * .56, neckY + 3.5));
+                dc.DrawLine(FrozenPen(Colors.White, 1.3), new Point(-bodyW * .56, neckY + 6.8), new Point(bodyW * .56, neckY + 6.8));
                 return true;
+            }
             case "collar":
             {
+                double h = bodyBottom - neckY + 5;
                 Brush dark = FrozenBrush(Color.FromRgb(0x1F, 0x21, 0x2A));
                 Brush red = FrozenBrush(Color.FromRgb(0xDC, 0x26, 0x26));
-                dc.DrawPolygon(red, outline, new Point(-bodyW * .42, neckY + 1), new Point(-bodyW * .48, neckY - 12), new Point(-bodyW * .16, neckY));
-                dc.DrawPolygon(red, outline, new Point(bodyW * .42, neckY + 1), new Point(bodyW * .48, neckY - 12), new Point(bodyW * .16, neckY));
-                dc.DrawRoundedRectangle(dark, outline, new Rect(-bodyW * .36, neckY, bodyW * .72, 10), 3, 3);
+                dc.DrawPolygon(red, outline, new Point(-bodyW * .42, neckY + 1), new Point(-bodyW * .52, neckY - 12), new Point(-bodyW * .16, neckY));
+                dc.DrawPolygon(red, outline, new Point(bodyW * .42, neckY + 1), new Point(bodyW * .52, neckY - 12), new Point(bodyW * .16, neckY));
+                dc.DrawRectangle(dark, outline, new Rect(-bodyW * .56, neckY, bodyW * 1.12, h));
                 return true;
             }
             case "overalls":
             {
+                double h = bodyBottom - neckY + 5;
                 Brush denim = FrozenBrush(Color.FromRgb(0x25, 0x63, 0xEB));
-                dc.DrawRoundedRectangle(denim, outline, new Rect(-bodyW * .34, neckY, bodyW * .68, 12), 2, 2);
-                dc.DrawRectangle(denim, outline, new Rect(-bodyW * .28, neckY - 5, 4, 6));
-                dc.DrawRectangle(denim, outline, new Rect(bodyW * .28 - 4, neckY - 5, 4, 6));
-                dc.DrawEllipse(FrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15)), null, new Point(-bodyW * .24, neckY + 1), 1.4, 1.4);
-                dc.DrawEllipse(FrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15)), null, new Point(bodyW * .24, neckY + 1), 1.4, 1.4);
+                dc.DrawRectangle(denim, outline, new Rect(-bodyW * .56, neckY, bodyW * 1.12, h));
+                dc.DrawRectangle(denim, outline, new Rect(-bodyW * .28, neckY - 6, 4.2, 7));
+                dc.DrawRectangle(denim, outline, new Rect(bodyW * .28 - 4.2, neckY - 6, 4.2, 7));
+                dc.DrawEllipse(FrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15)), null, new Point(-bodyW * .24, neckY + 1.5), 1.5, 1.5);
+                dc.DrawEllipse(FrozenBrush(Color.FromRgb(0xFA, 0xCC, 0x15)), null, new Point(bodyW * .24, neckY + 1.5), 1.5, 1.5);
                 return true;
             }
             case "suit":
             {
+                double h = bodyBottom - neckY + 5;
                 Brush tux = FrozenBrush(Color.FromRgb(0x18, 0x18, 0x1B));
-                dc.DrawRoundedRectangle(tux, outline, new Rect(-bodyW * .38, neckY - 1, bodyW * .76, 12), 3, 3);
-                dc.DrawPolygon(FrozenBrush(Colors.White), null, new Point(-6, neckY - 1), new Point(6, neckY - 1), new Point(0, neckY + 9));
-                dc.DrawPolygon(FrozenBrush(accent), null, new Point(-2, neckY), new Point(2, neckY), new Point(0, neckY + 9));
+                dc.DrawRectangle(tux, outline, new Rect(-bodyW * .56, neckY - 1, bodyW * 1.12, h));
+                dc.DrawPolygon(FrozenBrush(Colors.White), null, new Point(-6.5, neckY - 1), new Point(6.5, neckY - 1), new Point(0, neckY + 9.5));
+                dc.DrawPolygon(FrozenBrush(accent), null, new Point(-2.1, neckY), new Point(2.1, neckY), new Point(0, neckY + 9.5));
                 return true;
             }
             case "jersey":
-                dc.DrawRoundedRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .38, neckY - 2, bodyW * .76, 12), 3, 3);
-                dc.DrawLine(FrozenPen(Colors.White, 2), new Point(-bodyW * .34, neckY + 1.5), new Point(bodyW * .34, neckY + 1.5));
-                dc.DrawRoundedRectangle(FrozenBrush(detail), null, new Rect(-4, neckY + 3.5, 8, 5), 1, 1);
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                dc.DrawLine(FrozenPen(Colors.White, 2), new Point(-bodyW * .56, neckY + 1.5), new Point(bodyW * .56, neckY + 1.5));
+                dc.DrawRoundedRectangle(FrozenBrush(detail), null, new Rect(-4.5, neckY + 3.5, 9, 5.5), 1.2, 1.2);
                 return true;
+            }
             case "sailor":
-                dc.DrawPolygon(FrozenBrush(Color.FromRgb(0x1E, 0x3A, 0x8A)), outline, new Point(-bodyW * .36, neckY - 2), new Point(bodyW * .36, neckY - 2), new Point(bodyW * .24, neckY + 8), new Point(-bodyW * .24, neckY + 8));
-                dc.DrawPolygon(FrozenBrush(Colors.White), null, new Point(-6, neckY - 2), new Point(6, neckY - 2), new Point(0, neckY + 8));
-                dc.DrawPolygon(FrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44)), outline, new Point(-4.5, neckY + 2), new Point(0, neckY + 4), new Point(-4.5, neckY + 6));
-                dc.DrawPolygon(FrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44)), outline, new Point(4.5, neckY + 2), new Point(0, neckY + 4), new Point(4.5, neckY + 6));
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(Color.FromRgb(0x1E, 0x3A, 0x8A)), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                dc.DrawPolygon(FrozenBrush(Colors.White), null, new Point(-7, neckY - 2), new Point(7, neckY - 2), new Point(0, neckY + 8.5));
+                dc.DrawPolygon(FrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44)), outline, new Point(-4.8, neckY + 2), new Point(0, neckY + 4), new Point(-4.8, neckY + 6));
+                dc.DrawPolygon(FrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44)), outline, new Point(4.8, neckY + 2), new Point(0, neckY + 4), new Point(4.8, neckY + 6));
                 return true;
+            }
             case "cloak":
-                dc.DrawPolygon(FrozenBrush(accent), outline, new Point(-bodyW * .42, neckY - 2), new Point(bodyW * .42, neckY - 2), new Point(bodyW * .38, bodyBottom), new Point(-bodyW * .38, bodyBottom));
-                dc.DrawLine(FrozenPen(Color.FromRgb(0xFA, 0xCC, 0x15), 1.6), new Point(-8, neckY), new Point(8, neckY));
-                dc.DrawEllipse(FrozenBrush(detail), outline, new Point(0, neckY + 1), 2.8, 2.8);
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                dc.DrawLine(FrozenPen(Color.FromRgb(0xFA, 0xCC, 0x15), 1.7), new Point(-10, neckY), new Point(10, neckY));
+                dc.DrawEllipse(FrozenBrush(detail), outline, new Point(0, neckY + 1), 3.0, 3.0);
                 return true;
+            }
             case "frill":
-                dc.DrawRoundedRectangle(FrozenBrush(Colors.White), outline, new Rect(-bodyW * .38, neckY - 2, bodyW * .76, 6.5), 3, 3);
-                for (int i = -3; i <= 3; i++)
-                    dc.DrawEllipse(FrozenBrush(Colors.White), outline, new Point(i * 4.4, neckY + 4), 2.6, 2.6);
-                DrawHeartShape(dc, 0, neckY + 1, 2.4, FrozenBrush(detail), null);
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(Colors.White), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                for (int i = -4; i <= 4; i++)
+                    dc.DrawEllipse(FrozenBrush(Colors.White), outline, new Point(i * 4.6, neckY + 4.5), 2.7, 2.7);
+                DrawHeartShape(dc, 0, neckY + 1, 2.5, FrozenBrush(detail), null);
                 return true;
+            }
             case "track":
-                dc.DrawRoundedRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .38, neckY - 2, bodyW * .76, 12), 3, 3);
-                dc.DrawLine(FrozenPen(Colors.White, 1.8), new Point(0, neckY - 2), new Point(0, neckY + 10));
-                dc.DrawLine(FrozenPen(detail, 1.8), new Point(-bodyW * .32, neckY + 2), new Point(-6, neckY + 2));
-                dc.DrawLine(FrozenPen(detail, 1.8), new Point(6, neckY + 2), new Point(bodyW * .32, neckY + 2));
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(accent), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                dc.DrawLine(FrozenPen(Colors.White, 1.9), new Point(0, neckY - 2), new Point(0, bodyBottom + 2));
+                dc.DrawLine(FrozenPen(detail, 1.9), new Point(-bodyW * .56, neckY + 2), new Point(-6, neckY + 2));
+                dc.DrawLine(FrozenPen(detail, 1.9), new Point(6, neckY + 2), new Point(bodyW * .56, neckY + 2));
                 return true;
+            }
             case "labcoat":
-                dc.DrawRoundedRectangle(FrozenBrush(Colors.White), outline, new Rect(-bodyW * .40, neckY - 2, bodyW * .80, 12), 2.5, 2.5);
-                dc.DrawPolygon(FrozenBrush(accent), null, new Point(-7, neckY - 2), new Point(-2, neckY + 8), new Point(-9, neckY + 5));
-                dc.DrawPolygon(FrozenBrush(accent), null, new Point(7, neckY - 2), new Point(2, neckY + 8), new Point(9, neckY + 5));
-                dc.DrawLine(FrozenPen(detail, 1.8), new Point(6, neckY + 2), new Point(6, neckY + 6));
+            {
+                double h = bodyBottom - neckY + 5;
+                dc.DrawRectangle(FrozenBrush(Colors.White), outline, new Rect(-bodyW * .56, neckY - 2, bodyW * 1.12, h));
+                dc.DrawPolygon(FrozenBrush(accent), null, new Point(-7.5, neckY - 2), new Point(-2, neckY + 8.5), new Point(-9.5, neckY + 5.5));
+                dc.DrawPolygon(FrozenBrush(accent), null, new Point(7.5, neckY - 2), new Point(2, neckY + 8.5), new Point(9.5, neckY + 5.5));
+                dc.DrawLine(FrozenPen(detail, 1.8), new Point(6, neckY + 2), new Point(6, neckY + 6.5));
                 return true;
+            }
             default:
                 return false;
         }

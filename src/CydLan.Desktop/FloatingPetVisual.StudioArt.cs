@@ -35,6 +35,14 @@ public sealed partial class FloatingPetVisual
         ["jellybean"] = Part("M-23,-3 Q-19,-19 -7,-18 Q1,-19 7,-9 Q14,-4 20,-13 Q29,-7 21,9 Q11,23 -7,17 Q-26,14 -23,-3Z"),
         ["snowball"] = Part("M0,-22 Q10,-24 15,-17 Q24,-17 23,-7 Q28,0 21,8 Q24,17 14,17 Q8,24 0,21 Q-9,24 -15,17 Q-24,17 -21,8 Q-28,0 -23,-7 Q-24,-17 -15,-17 Q-10,-24 0,-22Z"),
         ["muffin"] = Part("M-21,0 Q-29,-9 -19,-16 Q-12,-22 -7,-20 Q1,-27 8,-20 Q20,-22 24,-11 Q27,-5 20,0 L15,18 H-15Z"),
+        ["boba"] = Part("M-18,-17 H18 L15,19 Q0,22 -15,19Z M-19,-17 Q0,-23 19,-17Z"),
+        ["hexagon"] = Part("M-12,-20 H12 L24,0 L12,20 H-12 L-24,0Z"),
+        ["crownbody"] = Part("M-21,18 L-23,-14 L-10,-4 L0,-21 L10,-4 L23,-14 L21,18 Q0,22 -21,18Z"),
+        ["cactus"] = Part("M-14,20 V-14 Q-14,-23 0,-23 Q14,-23 14,-14 V-3 H20 Q25,-3 25,-10 V-14 Q25,-18 21,-18 Q18,-18 18,-14 V-9 H14 V20 Q0,22 -14,20Z M-14,-1 H-20 Q-25,-1 -25,-8 V-12 Q-25,-16 -21,-16 Q-18,-16 -18,-12 V-7 H-14Z"),
+        ["teapotbody"] = Part("M-19,16 Q-25,2 -18,-12 Q-10,-21 0,-21 Q10,-21 18,-12 Q25,2 19,16 Q0,22 -19,16Z"),
+        ["cloudpuff"] = Part("M-22,10 Q-28,2 -21,-6 Q-20,-19 -7,-19 Q0,-26 10,-19 Q23,-18 22,-5 Q29,3 21,12 Q10,21 -10,20 Q-21,19 -22,10Z"),
+        ["bellbody"] = Part("M-15,-12 Q-15,-22 0,-22 Q15,-22 15,-12 L22,14 Q23,20 16,20 H-16 Q-23,20 -22,14Z"),
+        ["diamondbody"] = Part("M0,-23 L23,-3 L14,19 H-14 L-23,-3Z"),
     };
 
     private static readonly Dictionary<string, PartDrawing> FeetArtwork = new(StringComparer.Ordinal)
@@ -63,6 +71,12 @@ public sealed partial class FloatingPetVisual
         ["robotdish"] = Part("M-2,7 L-4,-4 L-10,-9 Q-1,-16 7,-10 L0,-4 L2,7Z", "M-6,-8 Q0,-12 3,-9"),
         ["petalears"] = Part("M0,7 Q-12,0 -8,-10 Q1,-12 5,-5 Q10,2 0,7Z", "M-4,-6 Q-4,0 2,4"),
         ["lynx"] = Part("M-7,6 L-8,-7 L-10,-14 L-5,-9 L-4,-13 L-1,-7 L7,4Z", "M-4,-5 L2,3"),
+        ["dragonhorns"] = Part("M-5,6 Q-12,-4 -9,-15 Q-4,-18 -2,-11 Q-3,-3 5,5Z", "M-8,-10 L-3,-8 M-7,-5 L-2,-3"),
+        ["sharkears"] = Part("M-6,6 Q-10,-6 1,-14 Q2,-4 6,5Z", "M-3,-4 L2,2"),
+        ["butterflyears"] = Part("M-2,6 Q-14,0 -11,-11 Q-2,-15 3,-5 Q8,-1 4,6Z", "M-7,-6 Q-2,-5 1,1"),
+        ["leafsprout"] = Part("M0,7 Q-11,1 -10,-10 Q0,-13 5,-3 Q7,3 0,7Z", "M-6,-7 L2,3"),
+        ["crystale"] = Part("M-5,6 L-9,-7 L-1,-15 L5,-4 L4,6Z", "M-1,-15 L0,4"),
+        ["crownpoints"] = Part("M-7,6 L-8,-9 L-2,-3 L2,-12 L6,-2 L6,6Z", "M-6,3 H5"),
     };
 
     private static readonly Dictionary<string, PartDrawing> EyesArtwork = new(StringComparer.Ordinal)
@@ -77,6 +91,12 @@ public sealed partial class FloatingPetVisual
         ["checkeriris"] = Part("M-4,-4 H0 V0 H4 V4 H0 V0 H-4Z", "M1,-3 H4 M-4,3 H-1"),
         ["wavyeye"] = Part("M-4,1 Q-2,-4 0,0 T4,-1", "M-4,2 Q-2,-3 0,1 T4,0"),
         ["frosteye"] = Part("M0,-5 V5 M-4,-2 L4,2 M-4,2 L4,-2", "M-2,-4 L0,-2 L2,-4 M-2,4 L0,2 L2,4"),
+        ["heartspark"] = Part("M0,4 L-4,0 A2.5,2.5 0 0 1 0,-3 A2.5,2.5 0 0 1 4,0Z", "M-1,-1 H1"),
+        ["lightningeye"] = Part("M1,-5 L-3,0 H0 L-1,5 L3,0 H0Z"),
+        ["spiralgalaxy"] = Part("M-4,0 A4,4 0 1 1 4,0 A4,4 0 1 1 -4,0Z", "M-2,-1 Q0,-3 2,-1 Q0,2 -1,1"),
+        ["catwink"] = Part("M-4,0 Q0,-5 4,0 Q0,3 -4,0Z", "M0,-2 V2"),
+        ["diamondiris"] = Part("M0,-5 L4,0 L0,5 L-4,0Z", "M-1,0 H1"),
+        ["sleepyline"] = Part("M-4,1 Q0,4 4,1", "M-3,2 H3"),
     };
 
     private static readonly Dictionary<string, PartDrawing> MouthsArtwork = new(StringComparer.Ordinal)
@@ -91,6 +111,12 @@ public sealed partial class FloatingPetVisual
         ["gasp"] = Part("M0,-4 Q4,-5 4,0 Q4,5 0,6 Q-4,5 -4,0 Q-4,-5 0,-4Z", "M-2,3 Q0,1 2,3"),
         ["tinyfang"] = Part("M-5,-1 Q0,3 5,-2", "M2,0 L3,4 L5,-1"),
         ["fishkiss"] = Part("M-3,1 Q-5,-3 -1,-2 Q2,-5 4,-2 Q6,1 2,3 Q-1,5 -3,1Z", "M-2,1 H3"),
+        ["foxgrin"] = Part("M-6,0 Q-2,4 2,2 L6,-2", "M3,0 L4,3"),
+        ["sharkteeth"] = Part("M-6,-2 H6 Q5,5 0,5 Q-5,5 -6,-2Z", "M-4,-2 L-2,2 L0,-2 L2,2 L4,-2"),
+        ["heartlip"] = Part("M-4,0 Q-2,-3 0,-1 Q2,-3 4,0 Q0,4 -4,0Z"),
+        ["whistling"] = Part("M-2,0 A2.5,2.5 0 1 0 3,0 A2.5,2.5 0 1 0 -2,0Z"),
+        ["bigblep"] = Part("M-5,-1 Q0,2 5,-1", "M-3,1 V5 Q0,8 3,5 V1"),
+        ["tinybeak"] = Part("M-3,0 L0,-3 L3,0 L0,3Z", "M-2,0 H2"),
     };
 
     private static readonly Dictionary<string, PartDrawing> BrowsArtwork = new(StringComparer.Ordinal)
@@ -161,6 +187,14 @@ public sealed partial class FloatingPetVisual
         ["paperboat"] = Part("M-22,-5 L-11,-5 L0,-17 L11,-5 H22 L13,4 H-13Z", "M-11,-5 H11 M0,-17 V-5"),
         ["citruscap"] = Part("M-19,1 A19,17 0 0 1 19,1Z", "M0,0 L-12,-11 M0,0 V-14 M0,0 L12,-11"),
         ["candlehat"] = Part("M-11,3 H11 L8,-3 H3 V-15 H-3 V-3 H-8Z", "M0,-17 Q-6,-20 0,-25 Q6,-19 0,-17"),
+        ["thiefhood"] = Part("M-21,6 Q-22,-18 0,-21 Q22,-18 21,6 L14,4 Q12,-11 0,-12 Q-12,-11 -14,4Z", "M-13,-3 H13"),
+        ["crown_mini"] = Part("M-13,2 L-15,-12 L-6,-5 L0,-16 L6,-5 L15,-12 L13,2Z", "M-11,-1 H11 M0,-11 V-6"),
+        ["sakurahair"] = Part("M0,-4 Q-9,-14 -14,-5 Q-14,3 -4,1 Q-8,10 0,7 Q8,10 4,1 Q14,3 14,-5 Q9,-14 0,-4Z", "M-2,-2 H2"),
+        ["demon_halo"] = Part("M-16,-12 A16,5 0 1 0 16,-12 A16,5 0 1 0 -16,-12Z", "M-12,-15 L-17,-21 M12,-15 L17,-21"),
+        ["detective"] = Part("M-23,1 L-17,-5 Q-12,-17 0,-17 Q12,-17 17,-5 L23,1 Q0,6 -23,1Z", "M-15,-4 H15 M0,-17 V-5"),
+        ["headphones_cat"] = Part("M-19,4 Q-19,-18 0,-18 Q19,-18 19,4 H14 Q14,-12 0,-12 Q-14,-12 -14,4Z M-14,-11 L-17,-20 L-8,-14Z M14,-11 L17,-20 L8,-14Z"),
+        ["mushroom_cap"] = Part("M-23,2 Q-22,-18 0,-19 Q22,-18 23,2 Q0,6 -23,2Z", "M-10,-8 A3,3 0 1 0 -4,-8 A3,3 0 1 0 -10,-8Z M5,-10 A3,3 0 1 0 11,-10 A3,3 0 1 0 5,-10Z"),
+        ["sleepcap"] = Part("M-18,3 Q-14,-17 6,-18 Q21,-18 22,-5 L16,-2 Q13,-10 3,-9 Q-9,-8 -14,3Z", "M22,-5 A4,4 0 1 0 22,-4.9Z"),
     };
 
     private static readonly Dictionary<string, PartDrawing> OutfitsArtwork = new(StringComparer.Ordinal)
@@ -175,6 +209,14 @@ public sealed partial class FloatingPetVisual
         ["quilted"] = Part("M-18,7 L-16,-6 L-7,-9 L0,-4 L7,-9 L16,-6 L18,7Z", "M-14,0 L-9,6 L-4,0 L1,6 L6,0 L11,6 L16,0"),
         ["tunic"] = Part("M-21,2 L-16,-7 L-7,-10 L0,-5 L7,-10 L16,-7 L21,2 L13,5 V10 H-13 V5Z", "M-12,3 H12"),
         ["lifesaver"] = Part("M-18,8 L-18,-3 L-10,-9 L-4,-6 L0,1 L4,-6 L10,-9 L18,-3 V8Z", "M-16,1 H-4 M4,1 H16"),
+        ["thief_vest"] = Part("M-24,12 L-22,-8 L-8,-10 L0,-1 L8,-10 L22,-8 L24,12Z", "M-16,2 H16 M0,-1 V12 M-10,-4 L-5,1 M10,-4 L5,1"),
+        ["cyber_suit"] = Part("M-24,12 L-22,-8 H22 L24,12Z", "M-16,-4 L-8,2 H8 L16,-4 M0,2 V11 M-14,6 H-6 M6,6 H14"),
+        ["royal_coat"] = Part("M-24,12 L-22,-9 L-9,-9 L0,-2 L9,-9 L22,-9 L24,12Z", "M-12,-6 V11 M12,-6 V11 M-6,2 H6 M-6,7 H6"),
+        ["maid_apron"] = Part("M-24,12 L-22,-8 H22 L24,12Z", "M-10,-8 V10 H10 V-8 M-14,4 Q-10,9 -6,4 Q-2,9 2,4 Q6,9 10,4 Q14,9 18,4"),
+        ["chef_coat"] = Part("M-24,12 L-22,-8 H22 L24,12Z", "M-4,-8 V11 M4,-8 V11 M-4,-2 H-3 M4,-2 H5 M-4,4 H-3 M4,4 H5"),
+        ["wizard_robe"] = Part("M-24,12 L-22,-9 L-8,-9 L0,0 L8,-9 L22,-9 L24,12Z", "M0,0 V11 M-12,4 L-9,1 L-6,4 L-9,7Z M12,4 L9,1 L6,4 L9,7Z"),
+        ["ninja_wrap"] = Part("M-24,12 L-22,-8 H22 L24,12Z", "M-20,-6 L20,10 M20,-6 L-20,10 M-20,3 H20"),
+        ["heart_sweater"] = Part("M-24,12 L-22,-8 H22 L24,12Z", "M0,7 L-6,1 A3.5,3.5 0 0 1 0,-3 A3.5,3.5 0 0 1 6,1Z"),
     };
 
     private static readonly Dictionary<string, PartDrawing> TailsArtwork = new(StringComparer.Ordinal)
@@ -189,6 +231,12 @@ public sealed partial class FloatingPetVisual
         ["arrowtail"] = Part("M0,1 L16,-6 L13,-11 L28,-9 L21,4 L19,-1 L0,6Z"),
         ["swallowtail"] = Part("M0,1 L25,-17 L20,-4 L29,-1 L18,3 L0,6Z", "M5,2 L20,-4"),
         ["lanterntail"] = Part("M0,3 Q12,2 17,-9 L21,-8 Q15,5 0,7Z M14,-18 H24 L27,-11 L24,-6 H14 L11,-11Z", "M16,-16 V-8 M22,-16 V-8"),
+        ["crystal_tail"] = Part("M0,2 L12,-5 L20,-14 L27,-8 L19,2 L8,6Z", "M8,2 L20,-14"),
+        ["cloud_tail"] = Part("M0,3 Q6,-5 13,-4 Q18,-11 25,-6 Q31,-2 25,4 Q19,9 11,6 Q5,8 0,6Z"),
+        ["lightning_tail"] = Part("M0,2 L12,-5 L9,-10 L26,-16 L17,-5 L21,0 L7,6Z"),
+        ["petal_tail"] = Part("M0,3 Q10,-4 19,-11 Q28,-7 22,1 Q14,8 0,6Z", "M6,2 Q15,-4 21,-6"),
+        ["cyber_tail"] = Part("M0,2 L10,-2 L14,-9 L26,-11 L24,-5 L15,-4 L11,3 L0,6Z", "M17,-9 H23"),
+        ["heart_tail"] = Part("M0,3 Q10,0 16,-8 Q19,-15 24,-12 Q29,-8 22,-2 Q15,3 0,6Z"),
     };
 
     private static readonly Dictionary<string, PartDrawing> BacksArtwork = new(StringComparer.Ordinal)
@@ -203,6 +251,12 @@ public sealed partial class FloatingPetVisual
         ["kiteback"] = Part("M-3,5 L12,-19 L29,-6 L18,13Z", "M12,-19 L18,13 M-3,5 L29,-6"),
         ["parachute"] = Part("M-8,-6 Q9,-24 31,-8 L27,-4 Q12,-9 -5,-2Z", "M-4,-3 L6,12 M25,-4 L6,12"),
         ["scallopback"] = Part("M-1,6 Q-3,-7 5,-10 Q7,-18 15,-14 Q22,-18 26,-11 Q34,-7 27,2 Q19,13 2,13Z", "M3,10 L9,-8 M3,10 L18,-10 M3,10 L25,-4"),
+        ["bat_cape"] = Part("M-2,-8 Q14,-14 28,-4 L23,14 L15,8 L7,15 L-2,9Z", "M6,-6 L15,8 M14,-8 L23,14"),
+        ["sakura_wings"] = Part("M-2,2 Q6,-20 26,-18 Q30,-4 17,2 Q22,12 9,14Z", "M6,0 Q15,-12 22,-13 M8,3 L15,8"),
+        ["crystal_wings"] = Part("M-2,4 L9,-20 L26,-13 L18,0 L25,10 L8,14Z", "M9,-20 L12,6 M26,-13 L10,4"),
+        ["rocket_pack"] = Part("M2,-13 H14 Q19,-13 19,-6 V10 H2Z M6,10 L3,19 L10,15 L15,19 L13,10Z", "M6,-8 H14 M6,-2 H14"),
+        ["halo_rings"] = Part("M2,-14 A14,14 0 1 1 2,14 A14,14 0 1 1 2,-14Z", "M6,-8 A8,8 0 1 1 6,8 A8,8 0 1 1 6,-8Z"),
+        ["thief_bag"] = Part("M3,-12 L10,-16 L16,-11 Q25,-6 24,6 Q22,16 11,16 Q2,15 1,5 Q1,-5 3,-12Z", "M6,-10 H16 M9,2 H15"),
     };
 
     private static readonly Dictionary<string, PartDrawing> PropsArtwork = new(StringComparer.Ordinal)
@@ -217,6 +271,14 @@ public sealed partial class FloatingPetVisual
         ["keyprop"] = Part("M-11,-4 A5,5 0 1 1 -1,-4 L11,5 L9,9 L6,7 L7,5 L4,3 L3,5 L0,3 L-3,0 A5,5 0 0 1 -11,-4Z M-8,-4 A2,2 0 1 0 -4,-4 A2,2 0 1 0 -8,-4Z"),
         ["cassette"] = Part("M-12,-7 H12 V7 H-12Z", "M-8,-4 H8 V2 H-8Z M-7,6 L-4,3 H4 L7,6 M-5,-2 H-3 M3,-2 H5"),
         ["pie"] = Part("M-9,7 L-4,-9 Q8,-9 11,0 L10,4Z", "M-4,-9 L-4,-6 Q5,-6 8,0 L-9,7"),
+        ["boba_prop"] = Part("M-7,-6 H7 L5,9 H-5Z M-2,-6 V-12 H2 V-6Z", "M-3,4 A1,1 0 1 0 -1,4 M2,5 A1,1 0 1 0 4,5 M0,1 A1,1 0 1 0 2,1"),
+        ["dagger_prop"] = Part("M-9,9 L-5,5 L-8,2 L-5,-1 L-2,2 L9,-9 L11,-7 L0,4 L3,7 L0,10 L-3,7 L-7,11Z"),
+        ["rose_prop"] = Part("M0,10 V-2 M0,-2 Q-6,-7 0,-11 Q6,-7 0,-2Z M0,3 Q-6,1 -5,6 Q-1,7 0,3Z", "M-2,-7 Q0,-5 2,-7"),
+        ["katana_prop"] = Part("M-10,10 L-6,6 L-9,3 L-7,1 L-4,4 L10,-10 L12,-8 L-2,6 L1,9 L-1,11 L-4,8 L-8,12Z"),
+        ["gamepad_prop"] = Part("M-10,-4 H10 Q14,-4 13,4 Q12,9 7,6 L4,3 H-4 L-7,6 Q-12,9 -13,4 Q-14,-4 -10,-4Z", "M-8,0 H-4 M-6,-2 V2 M6,-1 H7 M8,1 H9"),
+        ["potion_prop"] = Part("M-3,-10 H3 V-5 L9,4 Q10,9 5,9 H-5 Q-10,9 -9,4 L-3,-5Z", "M-6,3 H6 M-3,-7 H3"),
+        ["lantern_prop"] = Part("M-6,-7 H6 L9,0 L6,8 H-6 L-9,0Z M-4,-10 H4 V-7 H-4Z", "M-3,-6 V7 M3,-6 V7 M0,-6 V7"),
+        ["crystal_prop"] = Part("M0,-11 L7,-2 L4,10 H-4 L-7,-2Z", "M0,-11 V10 M-7,-2 H7"),
     };
 
     private static readonly Dictionary<string, PartDrawing> GesturesArtwork = new(StringComparer.Ordinal)
@@ -245,6 +307,12 @@ public sealed partial class FloatingPetVisual
         ["wavegrid"] = Part("M-6,-3 Q-3,-7 0,-3 T6,-3 M-6,3 Q-3,-1 0,3 T6,3"),
         ["crosshatch"] = Part("M-5,-2 L2,5 M-2,-5 L5,2 M-5,2 L2,-5 M-2,5 L5,-2"),
         ["terrazzo"] = Part("M-5,-4 L-1,-5 L0,-1 L-5,0Z M2,-1 L6,0 L5,4 L1,5Z"),
+        ["heartprint"] = Part("M0,4 L-4,0 A2.2,2.2 0 0 1 0,-3 A2.2,2.2 0 0 1 4,0Z"),
+        ["starprint"] = Part("M0,-5 L1.5,-1.5 L5,0 L1.5,1.5 L0,5 L-1.5,1.5 L-5,0 L-1.5,-1.5Z"),
+        ["boltprint"] = Part("M1,-5 L-3,0 H0 L-1,5 L3,0 H0Z"),
+        ["sakuraprint"] = Part("M0,-4 Q4,-4 3,0 Q0,4 -3,0 Q-4,-4 0,-4Z", "M0,-2 V1"),
+        ["circuitprint"] = Part("M-6,-3 H-1 V3 H6 M-3,3 H-1 M2,-3 H6"),
+        ["camoprint"] = Part("M-6,-2 Q-3,-6 1,-3 Q5,-5 6,0 Q3,4 -2,3 Q-6,4 -6,-2Z"),
     };
 
     private static readonly Dictionary<string, PartDrawing> AurasArtwork = new(StringComparer.Ordinal)

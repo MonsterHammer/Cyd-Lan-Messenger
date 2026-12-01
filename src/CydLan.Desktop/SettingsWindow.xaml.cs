@@ -73,6 +73,9 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent(); this.model = model; DataContext = model;
         VersionText.Text = $"Version {typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3)}";
+        AppUpdater.Shared.PropertyChanged += OnUpdaterChanged;
+        Closed += (_, _) => AppUpdater.Shared.PropertyChanged -= OnUpdaterChanged;
+        SyncUpdateUi();
         PopupHost.EnableDrag(this, TitleBar); PopupHost.EnableDrag(this, DragArea);
         var s = model.Settings;
         // General
@@ -533,6 +536,7 @@ public partial class SettingsWindow : Window
         s.WordPopColor = wordPopHex;
         s.LogoDotEffect = logoDotEffect;
         s.IconColor = iconHex;
+        s.IconSet = iconSet;
         s.ChatSurfaceMode = SelectedChatSurfaceMode;
         s.CustomChatBackgroundColor = chatBackgroundHex;
         s.BubbleStyle = AppearanceOptions.NormalizeBubbleStyle(BubbleStyleBox.SelectedValue as string);
@@ -753,7 +757,8 @@ public partial class SettingsWindow : Window
         logoStyle,
         logoEffect,
         logoDotHex,
-        logoDotEffect);
+        logoDotEffect,
+        iconSet);
 
     private void ApplyLiveThemeOverrides()
     {
@@ -1428,7 +1433,28 @@ public partial class SettingsWindow : Window
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { model.Toast = ex.Message; }
     }
     private void OpenGitHub_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubRepoUrl);
-    private void OpenReleases_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubReleasesUrl);
+    private async void OpenReleases_Click(object sender, RoutedEventArgs e) => await AppUpdater.Shared.CheckForUpdatesAsync(silent: false);
+    private async void InstallUpdate_Click(object sender, RoutedEventArgs e) => await AppUpdater.Shared.DownloadAndInstallAsync();
+
+    private void SyncUpdateUi()
+    {
+        if (InstallUpdateButton is null) return;
+        var u = AppUpdater.Shared;
+        ReleasesButton.IsEnabled = u.CanCheck;
+        InstallUpdateButton.Visibility = u.HasUpdate || u.IsDownloading ? Visibility.Visible : Visibility.Collapsed;
+        InstallUpdateButton.IsEnabled = u.CanInstall;
+        InstallUpdateText.Text = u.UpdateButtonLabel;
+        UpdateStatusText.Text = u.StatusText;
+        UpdateStatusText.Visibility = u.HasStatus ? Visibility.Visible : Visibility.Collapsed;
+        UpdateProgressBar.Value = u.DownloadProgress;
+        UpdateProgressBar.IsIndeterminate = u.IsDownloading && u.DownloadProgress == 0;
+        UpdateProgressBar.Visibility = u.IsDownloading ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNotesText.Text = u.ReleaseNotes;
+        UpdateNotesCard.Visibility = u.HasReleaseNotes ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnUpdaterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(SyncUpdateUi);
 
     private void OpenExternalUrl(string url)
     {

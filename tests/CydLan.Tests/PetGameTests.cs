@@ -140,14 +140,14 @@ internal static class PetGameTests
     {
         // The catalog has unique IDs and icons, with all four rarities in each element.
         Check(PetCards.Cards.Select(c => c.Id).Distinct().Count() == PetCards.Cards.Count, "Card ids are unique.");
-        Check(PetCards.Cards.Count == 260 && PetCards.Cards.Count(c => c.Element.Length == 0) == 29,
-            "Catalog has 260 cards, including 29 neutral cards.");
+        Check(PetCards.Cards.Count == 300 && PetCards.Cards.Count(c => c.Element.Length == 0) == 34,
+            "Catalog has 300 cards, including 34 neutral cards.");
         Check(PetCards.Cards.All(c => c.ArtCell.Index is >= 0 and < 48 && c.ArtCell.Sheet.Length > 0), "Every card has an icon.");
         Check(PetCards.Cards.Select(c => c.Art).Distinct().Count() == PetCards.Cards.Count, "No two cards share an icon.");
         foreach (var e in PetGame.Wheel)
         {
             var mine = PetCards.Cards.Where(c => c.Element == e).ToList();
-            Check(mine.Count == 33 && PetCards.CardRarities.All(r => mine.Any(c => c.Rarity == r)), $"{e} has 33 cards across every rarity.");
+            Check(mine.Count == 38 && PetCards.CardRarities.All(r => mine.Any(c => c.Rarity == r)), $"{e} has 38 cards across every rarity.");
             Check(mine.Any(c => c.Parry > 0) && mine.Any(c => c.Interrupt) && mine.Any(c => c.Stun || c.Feint || c.Punish > 0), $"{e} has parry, interrupt and counter-attack cards.");
         }
         Check(PetCards.CardOf("hoodup").Id == "strike" && PetCards.CardOf("thornhide").Text == "Block 10 · Thorns 8", "Unknown ids fall back; text is built from numbers.");
@@ -503,6 +503,17 @@ internal static class PetGameTests
         Check(ev.Any(e => e.Kind == "stealenergy" && e.Actor == 0) && thief.Sides[0].Energy == PetCards.EnergyPerRound + 1 && thief.Sides[1].Energy == PetCards.EnergyPerRound,
             "Energy steal drains the foe and adds energy next round.");
 
+        // StealEnergy still triggers when the attack connects into Block; Weak applied after a faster unit acted persists into next round.
+        var blockedThief = Duel(["sap"], ["ironwall"], mySpeed: 1, theirSpeed: 9);
+        blockedThief.Sides[0].Energy = 2; blockedThief.Sides[1].Energy = 3;
+        ev = blockedThief.PlayRound([0], [0]);
+        Check(ev.Any(e => e.Kind == "stealenergy" && e.Actor == 0) && blockedThief.Sides[0].Energy == PetCards.EnergyPerRound + 1,
+            "Energy steal triggers even when enemy Block absorbs the damage.");
+
+        var lateWeak = Duel(["strike"], ["pollen"], mySpeed: 9, theirSpeed: 1);
+        lateWeak.PlayRound([0], [0]);
+        Check(lateWeak.Sides[0].Units[0].Weak == 1, "Weak applied after a faster unit already acted persists into the next round.");
+
         var comboDuel = Duel(["focus", "sparkleshot"], [], mySpeed: 9, theirSpeed: 1);
         ev = comboDuel.PlayRound([0, 1], []);
         Check(ev.Any(e => e.Kind == "combo" && e.Actor == 0 && e.Amount == PetCards.Scale(3, 9)), "Playing 2+ cards on the same pet triggers combo bonus.");
@@ -620,6 +631,36 @@ internal static class PetGameTests
         var champReward = PetTournament.Reward(tProg, 1, 2, champion: true, firstClear: true, DateTime.UtcNow);
         Check(champReward.Coins > 70 && champReward.Xp > 45 && PetTournament.RollChampionCard(tProg, rnd, true) is not null,
             "Tournament champion pays bonus coins, XP and a card.");
+
+        // 8-team bracket tree reflects QF -> SF -> Final -> Champion progression.
+        var treeChamp = PetTournament.BuildTree(evMorning, tProg, "Tester");
+        Check(treeChamp.Quarterfinals.Count == 4 && treeChamp.Semifinals.Count == 2 && treeChamp.Champion is { IsPlayer: true },
+            "Cleared tournament builds an 8-team bracket tree with the player crowned champion.");
+        var freshTree = PetTournament.BuildTree(evEvening, tProg, "Tester");
+        Check(freshTree.Quarterfinals[0].IsCurrent && freshTree.Quarterfinals[0].WinnerIndex == -1 && freshTree.Champion is null,
+            "Fresh hourly tournament starts at Quarterfinal match 0 with no champion yet.");
+
+        // Lucky Arcade gambling games: Slots, Dice, Mystery Chests.
+        var aProg = new PetProgress { Coins = 2000 };
+        PetCards.EnsureStarted(aProg, rnd);
+        int slotWins = 0, diceWins = 0, chestWins = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            if (PetArcade.PlaySlots(aProg, 25, rnd) is { Payout: > 0 }) slotWins++;
+            if (PetArcade.PlayDice(aProg, 25, (PetArcade.DicePick)(i % 3), rnd) is { Won: true }) diceWins++;
+        }
+        aProg.Coins = 1000;
+        for (int i = 0; i < 15; i++)
+        {
+            var cr = PetArcade.PlayChest(aProg, i % 3, rnd);
+            Check(cr is not null && cr.Chests.Count == 3 && cr.Chests.Count(c => c.Kind == "jackpot") == 1 && cr.Chests.Count(c => c.Kind == "mimic") == 1,
+                "Mystery chests always shuffle 1 jackpot, 1 good prize, and 1 mimic.");
+            if (cr!.Picked.Kind != "mimic") chestWins++;
+        }
+        Check(slotWins > 0 && diceWins > 0 && chestWins > 0, "Slots, Dice and Mystery Chests all produce wins and payouts.");
+        aProg.Coins = 10;
+        Check(PetArcade.PlaySlots(aProg, 25, rnd) is null && PetArcade.PlayDice(aProg, 25, PetArcade.DicePick.Over, rnd) is null && PetArcade.PlayChest(aProg, 0, rnd) is null,
+            "Arcade games reject bets when the player does not have enough coins.");
     }
 
     /// <summary>Heal fatigue, the enemy's healing sense, heal-light enemy decks, replayable stages and a stable tournament bracket.</summary>

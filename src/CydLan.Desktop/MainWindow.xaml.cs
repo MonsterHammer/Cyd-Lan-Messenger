@@ -74,7 +74,33 @@ public partial class MainWindow : Window
             if (args.PropertyName == nameof(model.SelectedPeer)) ConversationFileScroller.ScrollToTop();
             if (args.PropertyName == nameof(model.SelectedPeer) || args.PropertyName == nameof(model.Broadcasting)) { typingTimer.Stop(); await StopTypingAsync(); }
         };
+        AppUpdater.Shared.PropertyChanged += OnAppUpdaterChanged;
+        Closed += (_, _) => AppUpdater.Shared.PropertyChanged -= OnAppUpdaterChanged;
+        Loaded += async (_, _) =>
+        {
+            SyncTitleUpdateButton();
+            if (!model.Preview && string.Equals(Path.GetFileName(Environment.ProcessPath), "CydLan.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(4000);
+                await AppUpdater.Shared.CheckForUpdatesAsync(silent: true);
+            }
+        };
     }
+
+    private void OnAppUpdaterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(SyncTitleUpdateButton);
+
+    private void SyncTitleUpdateButton()
+    {
+        if (UpdateAppButton is null) return;
+        var u = AppUpdater.Shared;
+        UpdateAppButton.Visibility = u.HasUpdate || u.IsDownloading ? Visibility.Visible : Visibility.Collapsed;
+        UpdateAppButton.IsEnabled = u.CanInstall;
+        UpdateAppText.Text = u.UpdateButtonLabel;
+    }
+
+    private async void UpdateApp_Click(object sender, RoutedEventArgs e) =>
+        await AppUpdater.Shared.DownloadAndInstallAsync();
     private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e) { if (e.ClickCount == 2) ToggleMaximize(); else if (e.LeftButton == MouseButtonState.Pressed) DragMove(); }
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void Maximize_Click(object sender, RoutedEventArgs e) => ToggleMaximize();

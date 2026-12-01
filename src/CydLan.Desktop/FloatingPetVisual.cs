@@ -355,6 +355,11 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         if (style.Outline == "sticker")
             dc.DrawGeometry(null, FrozenPen(Colors.White, 5.4), bodyGeo);
 
+        string effectiveOutfit = style.Outfit == FloatingPetStyle.Auto
+            ? (themeDesign == DecorationDesign.ArcReactor ? "arc" : FloatingPetStyle.None)
+            : style.Outfit;
+        bool outfitClipsToBody = effectiveOutfit != FloatingPetStyle.None && IsBodyClippedOutfit(effectiveOutfit);
+
         dc.PushClip(bodyGeo);
         dc.DrawGeometry(bodyFill, null, bodyGeo);
         DrawPatternOverlay(dc, style.Pattern, bodyTop, bodyBottom, bodyW, bodyH, surface, accent, accentSoft, detail, topFill, darkBody);
@@ -363,6 +368,9 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         dc.DrawRoundedRectangle(
             FrozenBrush(Color.FromArgb((byte)(darkBody ? 32 : 54), 255, 255, 255)), null,
             new Rect(-bodyW * .34, bodyTop + 4, bodyW * .56, 6.2), 3.1, 3.1);
+
+        if (outfitClipsToBody)
+            DrawOutfit(dc, effectiveOutfit, bodyBottom, bodyW, bodyH, surface, accent, accentSoft, detail, featureInk, outlinePen, facing);
         dc.Pop();
 
         if (style.Outline == "neon")
@@ -370,10 +378,7 @@ public sealed partial class FloatingPetVisual : FrameworkElement
         if (bodyBorderPen is not null)
             dc.DrawGeometry(null, bodyBorderPen, bodyGeo);
 
-        string effectiveOutfit = style.Outfit == FloatingPetStyle.Auto
-            ? (themeDesign == DecorationDesign.ArcReactor ? "arc" : FloatingPetStyle.None)
-            : style.Outfit;
-        if (effectiveOutfit != FloatingPetStyle.None)
+        if (effectiveOutfit != FloatingPetStyle.None && !outfitClipsToBody)
             DrawOutfit(dc, effectiveOutfit, bodyBottom, bodyW, bodyH, surface, accent, accentSoft, detail, featureInk, outlinePen, facing);
 
         double lookX = facing * 2.3;

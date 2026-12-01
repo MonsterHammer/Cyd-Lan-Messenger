@@ -70,7 +70,8 @@ var tests = new (string Name, Func<Task> Run)[] {
     ("Separate-process peers: Unicode replies and binary files both ways", NetworkExperiment.RunAsync),
     ("File offers, approval, binary transfer and empty files", TestFiles),
     ("Active file and folder transfer cancellation and pre-start EOF handling", TestCancelTransfers),
-    ("Local persistence, stable identity and corrupt history recovery", TestStore)
+    ("Local persistence, stable identity and corrupt history recovery", TestStore),
+    ("GitHub release parsing, version comparison and SHA-256 verification", TestAppUpdate)
 };
 int failures = 0;
 foreach (var (name, run) in tests)
@@ -84,6 +85,40 @@ return failures == 0 ? 0 : 1;
 static void Check(bool condition, string description) { if (!condition) throw new Exception(description); }
 static async Task Until(Func<bool> predicate) { using var deadline = new CancellationTokenSource(8000); while (!predicate()) await Task.Delay(15, deadline.Token); }
 static AppSettings Settings(string name) => new() { DisplayName = name, Port = 0 };
+static Task TestAppUpdate()
+{
+    var cur = AppUpdate.ParseVersion("0.1.32")!;
+    Check(AppUpdate.IsNewer(AppUpdate.ParseVersion("v0.1.33")!, cur), "v0.1.33 is newer than 0.1.32.");
+    Check(!AppUpdate.IsNewer(AppUpdate.ParseVersion("0.1.32")!, cur), "Same version is not newer.");
+    Check(!AppUpdate.IsNewer(AppUpdate.ParseVersion("v0.1.31")!, cur), "Older version is not newer.");
+
+    const string json = """
+    {
+      "tag_name": "v0.1.33",
+      "html_url": "https://github.com/MonsterHammer/Cyd-Lan-Messenger/releases/tag/v0.1.33",
+      "body": "- Added 30 icon sets\n- Fixed card hover clipping",
+      "draft": false,
+      "prerelease": false,
+      "assets": [
+        { "name": "CydLan-0.1.33-Setup-x64.exe", "size": 52428800, "browser_download_url": "https://example.invalid/CydLan-0.1.33-Setup-x64.exe" },
+        { "name": "CydLan-0.1.33-Setup-x64.exe.sha256", "size": 96, "browser_download_url": "https://example.invalid/CydLan-0.1.33-Setup-x64.exe.sha256" }
+      ]
+    }
+    """;
+    var info = AppUpdate.ParseReleaseJson(json, cur);
+    Check(info is { IsNewer: true } && info.Version == AppUpdate.ParseVersion("0.1.33")
+        && info.InstallerName == "CydLan-0.1.33-Setup-x64.exe"
+        && info.Sha256Url == "https://example.invalid/CydLan-0.1.33-Setup-x64.exe.sha256"
+        && info.ReleaseNotes.Contains("30 icon sets"),
+        "Parses GitHub latest release JSON, patch notes, setup exe and matching sha256 asset.");
+
+    Check(AppUpdate.ParseReleaseJson("""{"tag_name":"v0.2.0","draft":true,"assets":[]}""", cur) is null, "Draft releases are ignored.");
+    Check(AppUpdate.ParseSha256("AA8FA9938A78BDB4923223B8B373305D537A1014E941AAA855FF76BF7123851B  CydLan-0.1.33-Setup-x64.exe")
+        == "aa8fa9938a78bdb4923223b8b373305d537a1014e941aaa855ff76bf7123851b", "Parses standard sha256 sidecar text.");
+    Check(AppUpdate.ParseSha256("not-a-hash") is null, "Rejects malformed sha256 text.");
+    return Task.CompletedTask;
+}
+
 static Task TestSmileys()
 {
     string Render(string text) => string.Concat(Smileys.Split(text).Select(s => s.Picture > 0 ? $"[{s.Picture}]" : s.Text));

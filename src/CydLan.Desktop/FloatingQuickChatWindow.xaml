@@ -5,7 +5,8 @@
         xmlns:core="clr-namespace:CydLan.Core;assembly=CydLan.Core"
         Style="{StaticResource {x:Type Window}}" Title="CydLan Quick Chat"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
-        ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual" Width="320" Height="412">
+        ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual" Width="320" Height="412"
+        AllowDrop="True" PreviewDragOver="QuickWindow_DragOver" Drop="QuickWindow_Drop">
   <Window.Resources>
     <BooleanToVisibilityConverter x:Key="Bool"/>
     <local:ImagePathConverter x:Key="ImageFile"/>
@@ -37,8 +38,15 @@
       </Setter>
     </Style>
   </Window.Resources>
-  <Border CornerRadius="{DynamicResource OverlayCorner}" Background="{DynamicResource Canvas}"
-          BorderBrush="{DynamicResource Line}" BorderThickness="1" ClipToBounds="True">
+  <Border x:Name="ChatShell" CornerRadius="{DynamicResource OverlayCorner}" Background="{DynamicResource Canvas}"
+          BorderBrush="{DynamicResource Line}" BorderThickness="1" ClipToBounds="True" RenderTransformOrigin="0.5,0.5">
+    <Border.RenderTransform>
+      <TransformGroup>
+        <ScaleTransform x:Name="ShellScale" ScaleX="1" ScaleY="1"/>
+        <RotateTransform x:Name="ShellRotate" Angle="0"/>
+        <TranslateTransform x:Name="ShellMove" X="0" Y="0"/>
+      </TransformGroup>
+    </Border.RenderTransform>
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
@@ -51,14 +59,18 @@
       <Border Background="{DynamicResource HeaderBackground}" Grid.Row="0" Grid.RowSpan="2" IsHitTestVisible="False"/>
       <Border Background="{DynamicResource ChromeColorFinishBrush}" Grid.Row="0" Grid.RowSpan="2" IsHitTestVisible="False"/>
       <Border Background="{DynamicResource ChatSurfaceBackground}" Grid.Row="2" Grid.RowSpan="2" IsHitTestVisible="False"/>
-      <Grid Grid.Row="2" Grid.RowSpan="{Binding ChatBackdropRowSpan}" ClipToBounds="True" IsHitTestVisible="False">
+      <Border Background="{DynamicResource ChatColorFinishBrush}" Grid.Row="2" Grid.RowSpan="2" IsHitTestVisible="False"/>
+      <Grid Grid.Row="2" Grid.RowSpan="2" ClipToBounds="True" IsHitTestVisible="False">
+        <local:ChatCanvasOverlay Gradient="{Binding ChatCanvasGradient}" Intensity="{Binding ChatCanvasGradientIntensity}"
+                                 Visibility="{Binding ChatCanvasGradientEnabled, Converter={StaticResource Bool}}"/>
         <Grid OpacityMask="{Binding ChatBackgroundHorizontalMask}" IsHitTestVisible="False">
           <Grid OpacityMask="{Binding ChatBackgroundVerticalMask}" IsHitTestVisible="False">
             <local:BackgroundImageViewport Fit="{Binding ChatBackgroundFit}"
                                            Anchor="{Binding ChatBackgroundAnchor}"
                                            ImageScale="{Binding ChatBackgroundScale}"
                                            IsHitTestVisible="False">
-              <Image local:AnimatedGifBehavior.FallbackSource="{Binding ChatBackground}"
+              <Image x:Name="QuickChatBackgroundImage"
+                     local:AnimatedGifBehavior.FallbackSource="{Binding ChatBackground}"
                      local:AnimatedGifBehavior.Sequence="{Binding ChatBackgroundGif}"
                      Opacity="{Binding ChatBackgroundOpacity}" Effect="{Binding ChatBackgroundBlurEffect}"
                      Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
@@ -77,8 +89,9 @@
             </Border>
           </Grid>
         </Grid>
+        <local:SakuraPetals Intensity="{Binding PetalIntensity}" Visibility="{Binding SakuraPetalsEnabled, Converter={StaticResource Bool}}"/>
+        <local:AmbientFxLayer Kinds="{Binding AmbientFx}" Intensity="{Binding AmbientFxIntensity}"/>
       </Grid>
-      <Border Background="{DynamicResource ChatColorFinishBrush}" Grid.Row="2" Grid.RowSpan="2" IsHitTestVisible="False"/>
 
       <!-- Compact Header -->
       <Grid Grid.Row="0" Margin="12,8,8,6">
@@ -196,9 +209,26 @@
                     </Style>
                   </Border.Style>
                   <StackPanel>
-                    <StackPanel Orientation="Horizontal" Visibility="{Binding HasFile, Converter={StaticResource Bool}}">
-                      <local:Glyph Data="{DynamicResource IconFile}" Size="13" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                      <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="182"/>
+                    <StackPanel Visibility="{Binding HasFile, Converter={StaticResource Bool}}">
+                      <StackPanel Orientation="Horizontal">
+                        <local:Glyph Size="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                          <local:Glyph.Style>
+                            <Style TargetType="local:Glyph">
+                              <Setter Property="Data" Value="{DynamicResource IconFile}"/>
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding FolderAttachment}" Value="True">
+                                  <Setter Property="Data" Value="{DynamicResource IconFolder}"/>
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </local:Glyph.Style>
+                        </local:Glyph>
+                        <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="182"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0" Visibility="{Binding AwaitingFileAnswer, Converter={StaticResource Bool}}">
+                        <Button Content="Decline" Style="{StaticResource Secondary}" Padding="7,2" FontSize="10.5" Margin="0,0,4,0" Click="DeclineFile_Click"/>
+                        <Button Content="Accept" Style="{StaticResource Primary}" Padding="8,2" FontSize="10.5" Click="AcceptFile_Click"/>
+                      </StackPanel>
                     </StackPanel>
                     <StackPanel Visibility="{Binding HasCard, Converter={StaticResource Bool}}">
                       <Border DataContext="{Binding CardId, Converter={StaticResource CardMessage}}"
@@ -271,32 +301,85 @@
 
       <!-- Compact Message Composer -->
       <Border Grid.Row="3" Background="{DynamicResource Input}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-              CornerRadius="{DynamicResource ControlCorner}" Margin="10,4,10,10" Padding="6,4">
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Grid VerticalAlignment="Center">
-            <TextBox x:Name="QuickComposer" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}"
-                     Background="Transparent" BorderThickness="0" Padding="4,5" FontSize="12.5" FontFamily="{DynamicResource MessageFontFamily}"
-                     AcceptsReturn="True" TextWrapping="Wrap" MaxLength="14000000" MinHeight="28" MaxHeight="74"
-                     VerticalScrollBarVisibility="Auto" IsEnabled="{Binding CanCompose}"
-                     PreviewKeyDown="QuickComposer_KeyDown" GotKeyboardFocus="QuickComposer_GotFocus"
-                     AutomationProperties.Name="Quick message"/>
-            <TextBlock Text="Message…" FontSize="12.5" Foreground="{DynamicResource Faint}" Margin="6,0,0,0"
-                       VerticalAlignment="Center" IsHitTestVisible="False">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Visibility" Value="Collapsed"/>
-                  <Style.Triggers><DataTrigger Binding="{Binding Draft}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
+              CornerRadius="{DynamicResource ControlCorner}" Margin="10,4,10,10" Padding="5,4">
+        <StackPanel>
+          <ItemsControl ItemsSource="{Binding Attachments}" Margin="3,2,3,4"
+                        Visibility="{Binding HasAttachments, Converter={StaticResource Bool}}"
+                        AutomationProperties.Name="Attachments">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,2,6,2" ToolTip="{Binding Name}">
+                  <Border Width="42" Height="42" CornerRadius="6" Background="{DynamicResource Surface}" Visibility="{Binding IsImage, Converter={StaticResource Bool}}">
+                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" local:Rounded.Radius="6"/>
+                  </Border>
+                  <Border Height="34" MaxWidth="154" CornerRadius="6" Background="{DynamicResource Surface}" Padding="7,0,18,0">
+                    <Border.Style>
+                      <Style TargetType="Border">
+                        <Style.Triggers><DataTrigger Binding="{Binding IsImage}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                      </Style>
+                    </Border.Style>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <local:Glyph Size="14" Foreground="{DynamicResource Accent}" Margin="0,0,6,0">
+                        <local:Glyph.Style>
+                          <Style TargetType="local:Glyph">
+                            <Setter Property="Data" Value="{DynamicResource IconFile}"/>
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsFolder}" Value="True">
+                                <Setter Property="Data" Value="{DynamicResource IconFolder}"/>
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </local:Glyph.Style>
+                      </local:Glyph>
+                      <TextBlock Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="104" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Border>
+                  <Button Width="16" Height="16" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-4,0"
+                          Background="{DynamicResource Ink}" Foreground="{DynamicResource Canvas}" Click="RemoveAttachment_Click"
+                          ToolTip="Remove" AutomationProperties.Name="Remove attachment">
+                    <local:Glyph Data="{DynamicResource IconClose}" Size="9" StrokeThickness="2.2"/>
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button x:Name="QuickAttachButton" Grid.Column="0" Style="{StaticResource Icon}" Width="30" Height="30" VerticalAlignment="Bottom"
+                    IsEnabled="{Binding CanAttach}" Click="AttachMenu_Click" ToolTip="Attachments" AutomationProperties.Name="Add attachment">
+              <local:Glyph Data="{DynamicResource IconPlus}" Size="16"/>
+              <Button.ContextMenu>
+                <ContextMenu Closed="AttachMenu_Closed">
+                  <MenuItem Header="Attach files" Click="AttachFiles_Click"/>
+                  <MenuItem Header="Attach folder" Click="AttachFolder_Click"/>
+                </ContextMenu>
+              </Button.ContextMenu>
+            </Button>
+            <Grid Grid.Column="1" VerticalAlignment="Center">
+              <TextBox x:Name="QuickComposer" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}"
+                       Background="Transparent" BorderThickness="0" Padding="4,5" FontSize="12.5" FontFamily="{DynamicResource MessageFontFamily}"
+                       AcceptsReturn="True" TextWrapping="Wrap" MaxLength="14000000" MinHeight="28" MaxHeight="74"
+                       VerticalScrollBarVisibility="Auto" IsEnabled="{Binding CanCompose}"
+                       PreviewKeyDown="QuickComposer_KeyDown" GotKeyboardFocus="QuickComposer_GotFocus"
+                       AutomationProperties.Name="Quick message"/>
+              <TextBlock Text="Message…" FontSize="12.5" Foreground="{DynamicResource Faint}" Margin="6,0,0,0"
+                         VerticalAlignment="Center" IsHitTestVisible="False">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding Draft}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
+            <Button x:Name="QuickSendButton" Grid.Column="2" Style="{StaticResource SendIcon}" Width="30" Height="30"
+                    VerticalAlignment="Bottom" IsEnabled="{Binding CanSend}" Click="Send_Click"
+                    ToolTip="Send" AutomationProperties.Name="Send message">
+              <local:Glyph Data="{DynamicResource IconSend}" Size="15" StrokeThickness="2.2"/>
+            </Button>
           </Grid>
-          <Button x:Name="QuickSendButton" Grid.Column="1" Style="{StaticResource SendIcon}" Width="30" Height="30"
-                  VerticalAlignment="Bottom" IsEnabled="{Binding CanSend}" Click="Send_Click"
-                  ToolTip="Send" AutomationProperties.Name="Send message">
-            <local:Glyph Data="{DynamicResource IconSend}" Size="15" StrokeThickness="2.2"/>
-          </Button>
-        </Grid>
+        </StackPanel>
       </Border>
     </Grid>
   </Border>

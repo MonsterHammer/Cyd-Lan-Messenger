@@ -72,7 +72,7 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     private readonly DispatcherTimer anim = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer slow = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly StagePet left, right;
-    private readonly StagePet[] leftTeam, rightTeam;
+    private readonly StagePet[] leftTeam, rightTeam, allSixPets, duoPets;
     private int selectedPetIndex;
     private double breath, blink, blinkClock, nextBlink = 2.8;
     private bool blinkDown;
@@ -107,6 +107,8 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         ];
         left = leftTeam[0];
         right = rightTeam[0];
+        allSixPets = [leftTeam[0], leftTeam[1], leftTeam[2], rightTeam[0], rightTeam[1], rightTeam[2]];
+        duoPets = [left, right];
         for (int i = 0; i < PetCards.SquadSize; i++)
         {
             int slot = i;
@@ -163,7 +165,7 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         };
     }
 
-    private IEnumerable<StagePet> ActiveStagePets() => cardSession is not null ? leftTeam.Concat(rightTeam) : [left, right];
+    private StagePet[] ActiveStagePets() => cardSession is not null ? allSixPets : duoPets;
 
     private void OnPetAppearanceUpdated(int slot) { if (LobbyPanel.Visibility == Visibility.Visible) RefreshLobby(); }
     private void OnFloatingStateUpdated() { if (LobbyPanel.Visibility == Visibility.Visible) RefreshLobby(); }

@@ -13,6 +13,19 @@ public static class PetTournament
     public sealed record Contender(int Round, string RoundName, string Name, string Element, IReadOnlyList<PetWorld.EnemyUnit> Units, int LookSeed);
     public sealed record Event(string Slot, string Name, string Element, DateTime EndsLocal, IReadOnlyList<Contender> Bracket);
 
+    /// <summary>One participant slot inside the visual 8-team single-elimination bracket.</summary>
+    public sealed record BracketEntrant(string Name, string Element, int LookSeed, bool IsPlayer, bool Known = true);
+
+    /// <summary>One match pairing in the 8-team bracket (WinnerIndex: 0 = Top, 1 = Bottom, -1 = undecided).</summary>
+    public sealed record BracketMatch(int Round, int MatchIndex, BracketEntrant Top, BracketEntrant Bottom, int WinnerIndex, bool IsPlayerMatch, bool IsCurrent);
+
+    /// <summary>Full 8-team single-elimination bracket: 4 Quarterfinals, 2 Semifinals, 1 Final, and Champion.</summary>
+    public sealed record BracketTree(
+        IReadOnlyList<BracketMatch> Quarterfinals,
+        IReadOnlyList<BracketMatch> Semifinals,
+        BracketMatch Final,
+        BracketEntrant? Champion);
+
     private static readonly string[] RoundNames = ["Quarterfinal", "Semifinal", "Final"];
     private static readonly string[] Names = ["Ace", "Rookie", "Scout", "Spark", "Pip", "Clover", "Dash", "Pebble", "Mochi", "Breeze", "Comet", "Echo"];
 
@@ -181,5 +194,76 @@ public static class PetTournament
         var tier = pool.Where(c => c.Rarity == rarity).ToList();
         if (tier.Count == 0) tier = pool;
         return tier[random.Next(tier.Count)];
+    }
+
+    /// <summary>
+    /// Builds an 8-team single-elimination bracket around the player's 3-round cup path.
+    /// The 4 other seeded rivals are deterministic per hourly cup slot and advance cleanly alongside the player.
+    /// </summary>
+    public static BracketTree BuildTree(Event ev, PetProgress p, string playerName, int playerLookSeed = 0)
+    {
+        var rng = new BattleRng(Hash(p.Seed, $"tourney-tree:{ev.Slot}"));
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { playerName };
+        foreach (var c in ev.Bracket) used.Add(c.Name);
+
+        BracketEntrant MakeRival()
+        {
+            string name = Names[rng.Below(Names.Length)];
+            for (int tries = 0; tries < 24 && used.Contains(name); tries++)
+                name = Names[rng.Below(Names.Length)];
+            used.Add(name);
+            string el = rng.Below(100) < 45 ? ev.Element : PetGame.Wheel[rng.Below(PetGame.Wheel.Count)];
+            int look = (int)(rng.Next() & 0x7FFFFFFF);
+            return new BracketEntrant(name, el, look, IsPlayer: false);
+        }
+
+        string playerEl = PetCards.PetAt(p, 0).Element;
+        var player = new BracketEntrant(string.IsNullOrWhiteSpace(playerName) ? "You" : playerName, playerEl, playerLookSeed, IsPlayer: true);
+        var qfFoe = new BracketEntrant(ev.Bracket[0].Name, ev.Bracket[0].Element, ev.Bracket[0].LookSeed, IsPlayer: false);
+        var sfFoe = new BracketEntrant(ev.Bracket[1].Name, ev.Bracket[1].Element, ev.Bracket[1].LookSeed, IsPlayer: false);
+        var finFoe = new BracketEntrant(ev.Bracket[2].Name, ev.Bracket[2].Element, ev.Bracket[2].LookSeed, IsPlayer: false);
+
+        var rA = MakeRival();
+        var rB = MakeRival();
+        var rC = MakeRival();
+        var rD = MakeRival();
+        var tbd = new BracketEntrant("TBD", ev.Element, 0, IsPlayer: false, Known: false);
+
+        bool cleared = p.TournamentWonSlot == ev.Slot && p.TournamentRound == 0;
+        int progress = cleared ? RoundsPerTournament : (p.TournamentSlot == ev.Slot ? Math.Clamp(p.TournamentRound, 0, RoundsPerTournament) : 0);
+
+        // Quarterfinals:
+        // QF0: Player vs qfFoe
+        // QF1: sfFoe vs rA (sfFoe advances when QF resolves)
+        // QF2: finFoe vs rB (finFoe advances when QF resolves)
+        // QF3: rC vs rD (rC advances when QF resolves)
+        int qfResolved = progress >= 1 ? 0 : -1;
+        var qf = new BracketMatch[]
+        {
+            new(0, 0, player, qfFoe, progress >= 1 ? 0 : -1, IsPlayerMatch: true, IsCurrent: progress == 0),
+            new(0, 1, sfFoe, rA, qfResolved, IsPlayerMatch: false, IsCurrent: false),
+            new(0, 2, finFoe, rB, qfResolved, IsPlayerMatch: false, IsCurrent: false),
+            new(0, 3, rC, rD, qfResolved, IsPlayerMatch: false, IsCurrent: false)
+        };
+
+        // Semifinals:
+        // SF0: Winner(QF0) vs Winner(QF1) -> Player vs sfFoe
+        // SF1: Winner(QF2) vs Winner(QF3) -> finFoe vs rC
+        var sf0Top = progress >= 1 ? player : tbd;
+        var sf0Bot = progress >= 1 ? sfFoe : tbd;
+        var sf1Top = progress >= 1 ? finFoe : tbd;
+        var sf1Bot = progress >= 1 ? rC : tbd;
+        var sf = new BracketMatch[]
+        {
+            new(1, 0, sf0Top, sf0Bot, progress >= 2 ? 0 : -1, IsPlayerMatch: progress >= 1, IsCurrent: progress == 1),
+            new(1, 1, sf1Top, sf1Bot, progress >= 2 ? 0 : -1, IsPlayerMatch: false, IsCurrent: false)
+        };
+
+        // Final:
+        var finTop = progress >= 2 ? player : tbd;
+        var finBot = progress >= 2 ? finFoe : tbd;
+        var final = new BracketMatch(2, 0, finTop, finBot, progress >= 3 ? 0 : -1, IsPlayerMatch: progress >= 2, IsCurrent: progress == 2);
+
+        return new BracketTree(qf, sf, final, progress >= 3 ? player : null);
     }
 }

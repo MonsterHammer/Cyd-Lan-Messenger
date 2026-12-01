@@ -68,17 +68,34 @@ public partial class PetArenaView
     private int selectedDeckPetIndex;
     /// <summary>Picked hand indexes in the exact order they were picked; each pet executes its own queued cards strictly in this order.</summary>
     private readonly List<int> picked = [];
-    private readonly Queue<(IReadOnlyList<CardEvent> Events, IReadOnlyList<CardBattle.HandCard> Mine, IReadOnlyList<CardBattle.HandCard> Theirs)> cardQueue = new();
+    private readonly Queue<(IReadOnlyList<CardEvent> Events, IReadOnlyList<CardBattle.HandCard> Mine, IReadOnlyList<CardBattle.HandCard> Theirs, CardBattle.RoundSnapshot? Snapshot)> cardQueue = new();
+    private CardBattle.RoundSnapshot? liveSnapshot;
     private bool cardPlaying;
     /// <summary>Set when a fresh hand should slide in from below.</summary>
     private bool dealPending;
     private int toggledIndex = -1;
     private readonly List<BoardCard> board = [];
+    private readonly UnitHudSlot[,] unitHuds = new UnitHudSlot[2, PetCards.SquadSize];
     private Border? dragSource;
     private FrameworkElement? dragGhost;
     private int dragIndex = -1;
     private bool dragFromQueue, dragMoved;
     private Point dragStart, dragOffset;
+
+    /// <summary>Cached per-pet overhead HUD so HP/block/status updates never rebuild the visual tree mid-fight.</summary>
+    private sealed class UnitHudSlot
+    {
+        public required Border Pill { get; init; }
+        public required Border BarFill { get; init; }
+        public required TextBlock HpText { get; init; }
+        public required Border BlockBadge { get; init; }
+        public required TextBlock BlockText { get; init; }
+        public required TextBlock StatusText { get; init; }
+        public required Border SlotTag { get; init; }
+        public required TextBlock OrderTag { get; init; }
+        public required Border OrderPill { get; init; }
+        public double BarTrackWidth { get; init; }
+    }
 
     /// <summary>A played card shown above its pet while the round plays out.</summary>
     private sealed class BoardCard
@@ -123,6 +140,54 @@ public partial class PetArenaView
         var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
         b.Freeze();
         return b;
+    }
+
+    private static readonly Dictionary<string, Geometry> ElementGlyphs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["blaze"] = FrozenGeo("M8,1 C10.6,4.2 13,6.6 13,9.9 C13,12.8 10.8,15 8,15 C5.2,15 3,12.8 3,9.9 C3,7.3 4.8,5.1 6.2,3.5 C6.1,5.2 7,6.2 7.6,6.4 C7.3,4.2 8.2,2.4 8,1 Z"),
+        ["tide"] = FrozenGeo("M8,1.2 C8,1.2 13,7 13,10.2 C13,12.9 10.8,15 8,15 C5.2,15 3,12.9 3,10.2 C3,7 8,1.2 8,1.2 Z"),
+        ["leaf"] = FrozenGeo("M13.5,2.5 C8.2,2.5 3.8,5.6 3,11.2 L2.5,14 L4.5,14 L5.4,11.6 C9.8,11.8 13.5,8.2 13.5,2.5 Z"),
+        ["volt"] = FrozenGeo("M9.6,1 L3.4,9 L7.8,9 L6.4,15 L12.6,7 L8.2,7 Z"),
+        ["frost"] = FrozenGeo("M8,1 L9.2,4.5 L12.8,3.2 L11.1,6.6 L14.8,8 L11.1,9.4 L12.8,12.8 L9.2,11.5 L8,15 L6.8,11.5 L3.2,12.8 L4.9,9.4 L1.2,8 L4.9,6.6 L3.2,3.2 L6.8,4.5 Z"),
+        ["shadow"] = FrozenGeo("M11.8,11.4 C9.1,11.4 6.9,9.2 6.9,6.5 C6.9,4.7 7.9,3.1 9.4,2.2 C8.9,2.1 8.4,2 7.8,2 C4.5,2 1.8,4.7 1.8,8 C1.8,11.3 4.5,14 7.8,14 C10.3,14 12.4,12.5 13.3,10.4 C12.8,11.0 12.3,11.4 11.8,11.4 Z"),
+        ["light"] = FrozenGeo("M8,0.8 L9.7,6.3 L15.2,8 L9.7,9.7 L8,15.2 L6.3,9.7 L0.8,8 L6.3,6.3 Z")
+    };
+
+    private static Geometry FrozenGeo(string data)
+    {
+        var g = Geometry.Parse(data);
+        g.Freeze();
+        return g;
+    }
+
+    private static Brush ElementInk(string elementId) => elementId is "volt" or "frost" or "light" ? Frozen("#0F172A") : Brushes.White;
+
+    /// <summary>Circular element emblem with a crisp vector icon for pet HUDs, turn order, and cards.</summary>
+    private static Border ElementBadgeVisual(string elementId, double size)
+    {
+        var el = PetGame.ElementOf(elementId);
+        var geo = ElementGlyphs.TryGetValue(el.Id, out var g) ? g : ElementGlyphs["blaze"];
+        var glyph = new System.Windows.Shapes.Path
+        {
+            Data = geo,
+            Fill = ElementInk(el.Id),
+            Stretch = Stretch.Uniform,
+            Width = size * .62,
+            Height = size * .62,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        return new Border
+        {
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(size / 2),
+            Background = Frozen(el.Color),
+            BorderBrush = Brushes.White,
+            BorderThickness = new Thickness(size >= 16 ? 1.3 : 1),
+            Child = glyph,
+            ToolTip = el.Name
+        };
     }
 
     // ── Lobby: deck, collection, world, shop ─────────────────────────────
@@ -229,6 +294,7 @@ public partial class PetArenaView
         TourneyBadgeText.Text = tourneyElement.Name;
         TourneyBadge.Background = BrushOf(tourneyElement.Color);
         RefreshTournamentTimer();
+        RenderTournamentBracket(tourney);
         TournamentFights.ItemsSource = tourney.Bracket.Select(c =>
         {
             var look = PetArena.ContenderLook(c, out string kind);
@@ -243,6 +309,7 @@ public partial class PetArenaView
         EnsureRaffleWheel();
         SpinButton.Content = $"Spin · {PetCards.SpinPrice}";
         SpinButton.IsEnabled = !busy && !raffleSpinning && p.Coins >= PetCards.SpinPrice;
+        RefreshArcade(busy);
 
         ShopList.ItemsSource = arena.ShopOffers.Select(o => new ShopRow(o.Slot, o.Card.Id, o.Card.Name,
             $"{RarityName(o.Card.Rarity)} · {ElementName(o.Card)} · {o.Card.Text}", o.Price, CardArt.For(o.Card), KindBrush(o.Card.Kind), RarityBrush(o.Card.Rarity),
@@ -466,6 +533,7 @@ public partial class PetArenaView
         MoveRow.Visibility = Visibility.Collapsed;
         LeftChargeTrack.Visibility = RightChargeTrack.Visibility = Visibility.Collapsed;
         ResultCard.Visibility = Visibility.Collapsed;
+        TargetPreviewLayer.Children.Clear();
         FxLayer.Children.Clear();
 
         for (int u = 0; u < PetCards.SquadSize; u++)
@@ -518,6 +586,7 @@ public partial class PetArenaView
         cardSession.Ended -= OnCardEnded;
         cardSession.StateChanged -= OnCardState;
         cardSession = null;
+        liveSnapshot = null;
         cardQueue.Clear();
         picked.Clear();
         QueuePanel.Children.Clear();
@@ -525,6 +594,25 @@ public partial class PetArenaView
         TurnOrderPanel.Children.Clear();
         TurnOrderStrip.Visibility = Visibility.Collapsed;
         UnitHudLayer.Children.Clear();
+        TargetPreviewLayer.Children.Clear();
+        Array.Clear(unitHuds);
+    }
+
+    private IReadOnlyList<(int Side, int Unit)> ActiveTurnOrder(CardBattleSession s) =>
+        liveSnapshot?.TurnOrder ?? s.Battle.TurnOrder;
+
+    private int TurnRankOf(CardBattleSession s, int side, int unit)
+    {
+        var order = ActiveTurnOrder(s);
+        int rank = 1;
+        foreach (var (sd, u) in order)
+        {
+            bool alive = liveSnapshot is { } snap ? snap.Sides[sd].Units[u].Alive : s.Battle.Sides[sd].Units[u].Alive;
+            if (!alive) continue;
+            if (sd == side && u == unit) return rank;
+            rank++;
+        }
+        return rank;
     }
 
     private void RefreshTurnOrder((int Side, int Unit)? active = null, string? activeCardId = null)
@@ -540,7 +628,7 @@ public partial class PetArenaView
 
         if (cardPlaying && cardQueue.Count > 0)
         {
-            var (_, mineCards, theirCards) = cardQueue.Peek();
+            var (_, mineCards, theirCards, _) = cardQueue.Peek();
             foreach (var hc in mineCards) queued[s.MySide, hc.Unit].Add(hc.CardId);
             foreach (var hc in theirCards) queued[1 - s.MySide, hc.Unit].Add(hc.CardId);
         }
@@ -555,10 +643,12 @@ public partial class PetArenaView
         }
 
         int pos = 1;
-        foreach (var (side, u) in s.Battle.TurnOrder)
+        foreach (var (side, u) in ActiveTurnOrder(s))
         {
             var unit = s.Battle.Sides[side].Units[u];
-            if (!unit.Alive) continue;
+            var snapUnit = liveSnapshot?.Sides[side].Units[u];
+            bool alive = snapUnit?.Alive ?? unit.Alive;
+            if (!alive) continue;
             if (pos > 1)
             {
                 TurnOrderPanel.Children.Add(new TextBlock
@@ -572,24 +662,45 @@ public partial class PetArenaView
 
             bool mine = side == s.MySide;
             bool isNow = active is { } a && a.Side == side && a.Unit == u;
+            bool isFirst = pos == 1;
             var look = mine ? s.MyLooks[u] : s.TheirLooks[u];
             var skills = queued[side, u];
+            int slowVal = snapUnit?.Slow ?? unit.Slow;
+            int sleepVal = snapUnit?.Sleep ?? unit.Sleep;
 
             var badge = new Border
             {
                 Padding = new Thickness(5, 2, 6, 2),
                 Margin = new Thickness(0, 0, 4, 0),
                 CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(isNow ? 2.2 : 1.2),
-                BorderBrush = mine ? PetSlotBrush(u) : Frozen("#EF4444"),
+                BorderThickness = new Thickness(isNow ? 2.4 : isFirst ? 2 : 1.2),
+                BorderBrush = isNow ? Frozen("#FACC15") : isFirst ? Frozen("#F59E0B") : (mine ? PetSlotBrush(u) : Frozen("#EF4444")),
                 Background = isNow ? (Brush)FindResource("AccentSoft") : (Brush)FindResource("Canvas"),
-                Opacity = isNow ? 1 : (skills.Count > 0 ? 1 : .85),
+                Opacity = isNow ? 1 : (skills.Count > 0 || isFirst ? 1 : .85),
                 Cursor = System.Windows.Input.Cursors.Hand
             };
             var row = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-            row.Children.Add(new TextBlock { Text = pos.ToString(), FontSize = 10, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 0) });
+            if (isFirst)
+            {
+                row.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(4), Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(0, 0, 3, 0),
+                    Background = Frozen("#F59E0B"), VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = "1ST", FontSize = 8, FontWeight = FontWeights.Black, Foreground = Brushes.White }
+                });
+            }
+            else
+            {
+                row.Children.Add(new TextBlock { Text = pos.ToString(), FontSize = 10, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 0) });
+            }
             row.Children.Add(new FloatingPetVisual { Width = 20, Height = 18, PetStyle = look, Margin = new Thickness(0, 0, 3, 0) });
+            var elemBadge = ElementBadgeVisual(unit.Loadout.Element, 14);
+            elemBadge.VerticalAlignment = VerticalAlignment.Center;
+            elemBadge.Margin = new Thickness(0, 0, 3, 0);
+            row.Children.Add(elemBadge);
             row.Children.Add(new TextBlock { Text = $"{unit.Loadout.Speed}", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = mine ? PetSlotBrush(u) : Frozen("#EF4444"), VerticalAlignment = VerticalAlignment.Center });
+            if (slowVal > 0) row.Children.Add(new TextBlock { Text = "❄", FontSize = 9, Foreground = Frozen("#38BDF8"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0) });
+            if (sleepVal > 0) row.Children.Add(new TextBlock { Text = "💤", FontSize = 8.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0) });
 
             if (skills.Count > 0)
             {
@@ -624,105 +735,213 @@ public partial class PetArenaView
 
             badge.Child = row;
             string skillSummary = skills.Count > 0 ? " · " + string.Join(" → ", skills.Select(id => PetCards.CardOf(id).Name)) : "";
-            badge.ToolTip = $"#{pos} {unit.Loadout.Name} ({PetGame.RoleLabel(u)}) · SPD {unit.Loadout.Speed}{skillSummary}";
+            badge.ToolTip = $"#{pos} {unit.Loadout.Name} ({PetGame.RoleLabel(u)} · {PetGame.ElementOf(unit.Loadout.Element).Name}) · SPD {unit.Loadout.Speed}{skillSummary}";
             int capturedSide = side, capturedUnit = u;
             badge.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowPetDetail(capturedSide, capturedUnit, badge); };
             badge.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowPetDetail(capturedSide, capturedUnit, badge); };
             TurnOrderPanel.Children.Add(badge);
             pos++;
         }
+        UpdateUnitHudOrders();
+    }
+
+    private void EnsureUnitHuds()
+    {
+        if (cardSession is not { } s) return;
+        for (int isEnemyIdx = 0; isEnemyIdx < 2; isEnemyIdx++)
+        {
+            bool isEnemy = isEnemyIdx == 1;
+            for (int u = 0; u < PetCards.SquadSize; u++)
+            {
+                if (unitHuds[isEnemyIdx, u] is not null) continue;
+                var unit = isEnemy ? s.Them.Units[u] : s.Me.Units[u];
+                const double hudW = 112;
+                double trackW = hudW - 10;
+
+                var barFill = new Border
+                {
+                    Width = trackW, Height = 6, CornerRadius = new CornerRadius(3),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                    Background = isEnemy ? Frozen("#EF4444") : Frozen("#22C55E")
+                };
+                var barTrack = new Border
+                {
+                    Width = trackW, Height = 6, CornerRadius = new CornerRadius(3),
+                    Background = Frozen("#1E293B"),
+                    Child = barFill
+                };
+
+                var header = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+                var elemIcon = ElementBadgeVisual(unit.Loadout.Element, 16);
+                elemIcon.Margin = new Thickness(0, 0, 3, 0);
+                elemIcon.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(elemIcon, Dock.Left);
+                header.Children.Add(elemIcon);
+
+                var slotTag = new Border
+                {
+                    Width = 14, Height = 14, CornerRadius = new CornerRadius(7),
+                    Background = isEnemy ? Frozen("#EF4444") : PetSlotBrush(u),
+                    Margin = new Thickness(0, 0, 3, 0),
+                    Child = new TextBlock { Text = (u + 1).ToString(), FontSize = 8.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                };
+                DockPanel.SetDock(slotTag, Dock.Left);
+                header.Children.Add(slotTag);
+
+                var orderTag = new TextBlock { Text = "", FontSize = 7.5, FontWeight = FontWeights.Black, Foreground = Brushes.White, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                var orderPill = new Border
+                {
+                    CornerRadius = new CornerRadius(5), Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(0, 0, 3, 0),
+                    Background = Frozen("#F59E0B"), Visibility = Visibility.Collapsed,
+                    Child = orderTag
+                };
+                DockPanel.SetDock(orderPill, Dock.Left);
+                header.Children.Add(orderPill);
+
+                var blockText = new TextBlock { Text = "", FontSize = 8.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
+                var blockBadge = new Border
+                {
+                    CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(3, 0, 0, 0),
+                    Background = Frozen("#2563EB"), Visibility = Visibility.Collapsed,
+                    Child = blockText
+                };
+                DockPanel.SetDock(blockBadge, Dock.Right);
+                header.Children.Add(blockBadge);
+
+                var hpText = new TextBlock
+                {
+                    Text = "", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                header.Children.Add(hpText);
+
+                var statusText = new TextBlock
+                {
+                    Text = "", FontSize = 8.5, Foreground = Brushes.White,
+                    Margin = new Thickness(0, 1, 0, 0), HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    Visibility = Visibility.Collapsed
+                };
+
+                var stack = new StackPanel();
+                stack.Children.Add(header);
+                stack.Children.Add(barTrack);
+                stack.Children.Add(statusText);
+
+                var pill = new Border
+                {
+                    Width = hudW, Padding = new Thickness(5, 3, 5, 3), CornerRadius = new CornerRadius(7),
+                    Background = Frozen("#B80F172A"), BorderBrush = Frozen(PetGame.ElementOf(unit.Loadout.Element).Color), BorderThickness = new Thickness(1),
+                    Child = stack
+                };
+                UnitHudLayer.Children.Add(pill);
+                unitHuds[isEnemyIdx, u] = new UnitHudSlot
+                {
+                    Pill = pill, BarFill = barFill, HpText = hpText, BlockBadge = blockBadge, BlockText = blockText,
+                    StatusText = statusText, SlotTag = slotTag, OrderTag = orderTag, OrderPill = orderPill, BarTrackWidth = trackW
+                };
+            }
+        }
     }
 
     private void LayoutUnitHuds()
     {
-        UnitHudLayer.Children.Clear();
         if (cardSession is not { } s) return;
+        EnsureUnitHuds();
         for (int u = 0; u < PetCards.SquadSize; u++)
         {
-            AddUnitHud(leftTeam[u], s.Me.Units[u], isEnemy: false, u);
-            AddUnitHud(rightTeam[u], s.Them.Units[u], isEnemy: true, u);
+            PositionAndUpdateUnitHud(leftTeam[u], s.MySide, u, isEnemy: false);
+            PositionAndUpdateUnitHud(rightTeam[u], 1 - s.MySide, u, isEnemy: true);
         }
+        UpdateUnitHudOrders();
     }
 
-    private void AddUnitHud(StagePet pet, CardBattle.UnitState unit, bool isEnemy, int slot)
+    private void PositionAndUpdateUnitHud(StagePet pet, int side, int slot, bool isEnemy)
     {
+        var hud = unitHuds[isEnemy ? 1 : 0, slot];
+        if (hud is null || cardSession is not { } s) return;
         double leftX = Canvas.GetLeft(pet.Visual);
         double topY = Canvas.GetTop(pet.Visual);
-        if (double.IsNaN(leftX) || double.IsNaN(topY)) return;
-        const double hudW = 92;
-        double x = leftX + (pet.Visual.Width - hudW) / 2;
-        double y = Math.Max(4, topY - 12);
-
-        var barTrack = new Border
+        if (!double.IsNaN(leftX) && !double.IsNaN(topY))
         {
-            Width = hudW - 10, Height = 6, CornerRadius = new CornerRadius(3),
-            Background = Frozen("#1E293B")
-        };
-        double frac = pet.MaxHp > 0 ? Math.Clamp(pet.ShownHp / (double)pet.MaxHp, 0, 1) : 0;
-        barTrack.Child = new Border
-        {
-            Width = (hudW - 10) * frac, Height = 6, CornerRadius = new CornerRadius(3),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            Background = isEnemy ? Frozen("#EF4444") : (frac > .5 ? Frozen("#22C55E") : frac > .25 ? Frozen("#F59E0B") : Frozen("#EF4444"))
-        };
-
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-        var slotTag = new Border
-        {
-            Width = 14, Height = 14, CornerRadius = new CornerRadius(7),
-            Background = isEnemy ? Frozen("#EF4444") : PetSlotBrush(slot),
-            Margin = new Thickness(0, 0, 4, 0),
-            Child = new TextBlock { Text = (slot + 1).ToString(), FontSize = 8.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-        };
-        DockPanel.SetDock(slotTag, Dock.Left);
-        header.Children.Add(slotTag);
-
-        if (unit.Block > 0)
-        {
-            var blk = new Border
-            {
-                CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(3, 0, 0, 0),
-                Background = Frozen("#2563EB"),
-                Child = new TextBlock { Text = unit.Block.ToString(), FontSize = 8.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White }
-            };
-            DockPanel.SetDock(blk, Dock.Right);
-            header.Children.Add(blk);
+            Canvas.SetLeft(hud.Pill, leftX + (pet.Visual.Width - hud.Pill.Width) / 2);
+            Canvas.SetTop(hud.Pill, Math.Max(4, topY - 12));
         }
 
-        header.Children.Add(new TextBlock
+        var unit = s.Battle.Sides[side].Units[slot];
+        var snap = liveSnapshot?.Sides[side].Units[slot];
+        int block = snap?.Block ?? unit.Block;
+        int burn = snap?.Burn ?? unit.Burn;
+        int poison = snap?.Poison ?? unit.Poison;
+        int regen = snap?.Regen ?? unit.Regen;
+        int rage = snap?.Rage ?? unit.Rage;
+        int sleep = snap?.Sleep ?? unit.Sleep;
+        int slow = snap?.Slow ?? unit.Slow;
+        int weak = snap?.Weak ?? unit.Weak;
+        int fear = snap?.Fear ?? unit.Fear;
+        int parries = snap?.ParryCount ?? unit.Parries.Count;
+
+        double frac = pet.MaxHp > 0 ? Math.Clamp(pet.ShownHp / (double)pet.MaxHp, 0, 1) : 0;
+        hud.BarFill.Width = hud.BarTrackWidth * frac;
+        hud.BarFill.Background = isEnemy ? Frozen("#EF4444") : (frac > .5 ? Frozen("#22C55E") : frac > .25 ? Frozen("#F59E0B") : Frozen("#EF4444"));
+        hud.HpText.Text = $"{pet.ShownHp}/{pet.MaxHp}";
+        hud.Pill.Opacity = pet.Fainted ? .4 : 1;
+
+        if (block > 0)
         {
-            Text = $"{pet.ShownHp}/{pet.MaxHp}",
-            FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
-            VerticalAlignment = VerticalAlignment.Center
-        });
+            hud.BlockText.Text = block.ToString();
+            hud.BlockBadge.Visibility = Visibility.Visible;
+        }
+        else hud.BlockBadge.Visibility = Visibility.Collapsed;
 
-        var stack = new StackPanel();
-        stack.Children.Add(header);
-        stack.Children.Add(barTrack);
-
-        var tags = new List<string>();
-        if (unit.Burn > 0) tags.Add($"🔥{unit.Burn}");
-        if (unit.Poison > 0) tags.Add($"☠{unit.Poison}");
-        if (unit.Regen > 0) tags.Add($"✚{unit.Regen}");
-        if (unit.Rage > 0) tags.Add("⚡");
-        if (unit.Sleep > 0) tags.Add("💤");
-        if (unit.Slow > 0) tags.Add("❄");
-        if (unit.Weak > 0) tags.Add("▼");
-        if (unit.Fear > 0) tags.Add("!");
-        if (unit.Parries.Count > 0) tags.Add("🛡");
+        var tags = new List<string>(8);
+        if (burn > 0) tags.Add($"🔥{burn}");
+        if (poison > 0) tags.Add($"☠{poison}");
+        if (regen > 0) tags.Add($"✚{regen}");
+        if (rage > 0) tags.Add("⚡");
+        if (sleep > 0) tags.Add("💤");
+        if (slow > 0) tags.Add("❄");
+        if (weak > 0) tags.Add("▼");
+        if (fear > 0) tags.Add("!");
+        if (parries > 0) tags.Add("🛡");
         if (tags.Count > 0)
-            stack.Children.Add(new TextBlock { Text = string.Join(" ", tags), FontSize = 8.5, Foreground = Brushes.White, Margin = new Thickness(0, 1, 0, 0), HorizontalAlignment = System.Windows.HorizontalAlignment.Center });
-
-        var pill = new Border
         {
-            Width = hudW, Padding = new Thickness(5, 3, 5, 3), CornerRadius = new CornerRadius(7),
-            Background = Frozen("#B80F172A"), BorderBrush = Frozen(PetGame.ElementOf(unit.Loadout.Element).Color), BorderThickness = new Thickness(1),
-            Opacity = pet.Fainted ? .4 : 1,
-            Child = stack
-        };
-        Canvas.SetLeft(pill, x);
-        Canvas.SetTop(pill, y);
-        UnitHudLayer.Children.Add(pill);
+            hud.StatusText.Text = string.Join(" ", tags);
+            hud.StatusText.Visibility = Visibility.Visible;
+        }
+        else hud.StatusText.Visibility = Visibility.Collapsed;
+    }
+
+    private void UpdateUnitHudOrders()
+    {
+        if (cardSession is not { } s) return;
+        var order = ActiveTurnOrder(s);
+        int rank = 1;
+        for (int isEnemyIdx = 0; isEnemyIdx < 2; isEnemyIdx++)
+            for (int u = 0; u < PetCards.SquadSize; u++)
+                if (unitHuds[isEnemyIdx, u] is { } h) h.OrderPill.Visibility = Visibility.Collapsed;
+
+        foreach (var (side, u) in order)
+        {
+            bool alive = liveSnapshot is { } snap ? snap.Sides[side].Units[u].Alive : s.Battle.Sides[side].Units[u].Alive;
+            if (!alive) continue;
+            int idx = side == s.MySide ? 0 : 1;
+            if (unitHuds[idx, u] is { } hud)
+            {
+                if (rank == 1)
+                {
+                    hud.OrderTag.Text = "1ST";
+                    hud.OrderPill.Background = Frozen("#F59E0B");
+                    hud.OrderPill.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    hud.OrderTag.Text = $"#{rank}";
+                    hud.OrderPill.Background = Frozen("#334155");
+                    hud.OrderPill.Visibility = Visibility.Visible;
+                }
+            }
+            rank++;
+        }
     }
 
     private void OnCardState()
@@ -744,11 +963,12 @@ public partial class PetArenaView
     private void RefreshHand()
     {
         CancelDrag();
+        ClearTargetPreview();
         HandPanel.Children.Clear();
         QueuePanel.Children.Clear();
         HandPanel.MinHeight = CardHeight + CardLift;
         if (cardSession is not { } s) { QueueTray.Visibility = Visibility.Collapsed; return; }
-        int leftEnergy = s.Me.Energy - PickedCost;
+        int leftEnergy = liveSnapshot is not null ? liveSnapshot.Sides[s.MySide].Energy : s.Me.Energy - PickedCost;
         EnergyText.Text = leftEnergy.ToString();
         bool canPlay = !cardPlaying && !s.Finished && !s.WaitingForThem;
         if (!cardPlaying && !s.WaitingForThem)
@@ -760,7 +980,8 @@ public partial class PetArenaView
                 if (handIdx < 0 || handIdx >= s.Me.Hand.Count) continue;
                 var hc = s.Me.Hand[handIdx];
                 int orderOnPet = ++unitCount[hc.Unit];
-                QueuePanel.Children.Add(QueueCardFace(PetCards.CardOf(hc.CardId), hc.Unit, handIdx, orderOnPet, canPlay));
+                int turnRank = TurnRankOf(s, s.MySide, hc.Unit);
+                QueuePanel.Children.Add(QueueCardFace(PetCards.CardOf(hc.CardId), hc.Unit, handIdx, orderOnPet, turnRank, canPlay));
             }
             SetQueueTrayStyle(dragging: false, hovering: false);
             QueueTray.Visibility = QueuePanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -830,7 +1051,9 @@ public partial class PetArenaView
         return gem;
     }
 
-    private static readonly IEasingFunction Spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .5 };
+    private static readonly IEasingFunction Spring = FrozenEase(new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .5 });
+
+    private static IEasingFunction FrozenEase(EasingFunctionBase ease) { ease.Freeze(); return ease; }
 
     private FrameworkElement CardFace(PetCard card, int unitIndex, int index, bool enabled, bool deal, int slot)
     {
@@ -844,12 +1067,13 @@ public partial class PetArenaView
         ownerGem.HorizontalAlignment = System.Windows.HorizontalAlignment.Right; ownerGem.VerticalAlignment = VerticalAlignment.Top; ownerGem.Margin = new Thickness(0, -3, -3, 0);
         artBox.Children.Add(ownerGem);
         if (card.Element.Length > 0)
-            artBox.Children.Add(new Border
-            {
-                Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = Frozen(PetGame.ElementOf(card.Element).Color),
-                BorderBrush = Brushes.White, BorderThickness = new Thickness(1.2),
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 3)
-            });
+        {
+            var cardElem = ElementBadgeVisual(card.Element, compactHand ? 15 : 16);
+            cardElem.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+            cardElem.VerticalAlignment = VerticalAlignment.Bottom;
+            cardElem.Margin = new Thickness(0, 0, 2, 2);
+            artBox.Children.Add(cardElem);
+        }
         var name = new TextBlock { Text = card.Name, FontWeight = FontWeights.Bold, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
         var text = new TextBlock { Text = card.Text, FontSize = 10, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) };
         text.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
@@ -860,8 +1084,7 @@ public partial class PetArenaView
             CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1.6),
             BorderBrush = kind, Cursor = enabled ? System.Windows.Input.Cursors.Hand : null,
             Opacity = enabled ? 1 : .45, Tag = index, ToolTip = $"{petName} · {card.Name} · {card.Text}",
-            Child = new StackPanel { Children = { artBox, name, text } },
-            Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = .18 }
+            Child = new StackPanel { Children = { artBox, name, text } }
         };
         face.SetResourceReference(Border.BackgroundProperty, "Surface");
         System.Windows.Automation.AutomationProperties.SetName(face, $"{petName}, {card.Name}, {card.Cost} energy, {card.Text}");
@@ -888,15 +1111,19 @@ public partial class PetArenaView
             if (dragMoved) return;
             System.Windows.Controls.Panel.SetZIndex(face, 100);
             if (!leftTeam[unitIndex].Fainted && leftTeam[unitIndex].Hop == 0) leftTeam[unitIndex].Hop = .02;
+            ShowTargetPreview(card, unitIndex);
             if (!enabled) return;
-            var to = new DoubleAnimation(1.07, TimeSpan.FromMilliseconds(130)) { EasingFunction = Spring };
+            double hoverScale = compactHand ? 1.045 : 1.07;
+            double hoverNudge = compactHand ? -3 : -6;
+            var to = new DoubleAnimation(hoverScale, TimeSpan.FromMilliseconds(130)) { EasingFunction = Spring };
             zoom.BeginAnimation(ScaleTransform.ScaleXProperty, to);
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, to);
-            nudge.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, TimeSpan.FromMilliseconds(130)));
+            nudge.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(hoverNudge, TimeSpan.FromMilliseconds(130)));
         };
         face.MouseLeave += (_, _) =>
         {
             System.Windows.Controls.Panel.SetZIndex(face, slot);
+            if (!dragMoved) ClearTargetPreview();
             var back = new DoubleAnimation(1, TimeSpan.FromMilliseconds(150));
             zoom.BeginAnimation(ScaleTransform.ScaleXProperty, back);
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, back);
@@ -906,7 +1133,7 @@ public partial class PetArenaView
         return face;
     }
 
-    private FrameworkElement QueueCardFace(PetCard card, int unitIndex, int index, int order, bool enabled)
+    private FrameworkElement QueueCardFace(PetCard card, int unitIndex, int index, int order, int turnRank, bool enabled)
     {
         Brush kind = KindBrush(card.Kind);
         var artBox = new Grid { Margin = new Thickness(0, 0, 0, 3) };
@@ -917,6 +1144,14 @@ public partial class PetArenaView
         var ownerGem = Gem($"P{unitIndex + 1}", 17, PetSlotBrush(unitIndex));
         ownerGem.HorizontalAlignment = System.Windows.HorizontalAlignment.Right; ownerGem.VerticalAlignment = VerticalAlignment.Top; ownerGem.Margin = new Thickness(0, -3, -3, 0);
         artBox.Children.Add(ownerGem);
+        var rankBadge = new Border
+        {
+            CornerRadius = new CornerRadius(5), Padding = new Thickness(3, 0, 3, 0),
+            Background = turnRank == 1 ? Frozen("#F59E0B") : Frozen("#334155"),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(-2, 0, 0, -2),
+            Child = new TextBlock { Text = turnRank == 1 ? "1ST" : $"#{turnRank}", FontSize = 7.5, FontWeight = FontWeights.Black, Foreground = Brushes.White }
+        };
+        artBox.Children.Add(rankBadge);
         var badge = Gem(order.ToString(), 18, kind);
         badge.HorizontalAlignment = System.Windows.HorizontalAlignment.Right; badge.VerticalAlignment = VerticalAlignment.Bottom; badge.Margin = new Thickness(0, 0, -3, -3);
         artBox.Children.Add(badge);
@@ -933,10 +1168,9 @@ public partial class PetArenaView
         {
             Width = QueueCardWidth, Height = QueueCardHeight, Padding = new Thickness(5), Margin = new Thickness(0, 0, 6, 0),
             CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(2),
-            BorderBrush = PetSlotBrush(unitIndex), Cursor = enabled ? System.Windows.Input.Cursors.Hand : null,
-            Tag = index, ToolTip = $"{petName} #{order} · {card.Name} · {card.Text}",
-            Child = stack, RenderTransformOrigin = new Point(.5, .5), RenderTransform = zoom,
-            Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = .25 }
+            BorderBrush = turnRank == 1 ? Frozen("#F59E0B") : PetSlotBrush(unitIndex), Cursor = enabled ? System.Windows.Input.Cursors.Hand : null,
+            Tag = index, ToolTip = $"Turn #{turnRank} · {petName} card #{order} · {card.Name} · {card.Text}",
+            Child = stack, RenderTransformOrigin = new Point(.5, .5), RenderTransform = zoom
         };
         face.SetResourceReference(Border.BackgroundProperty, "Surface");
         System.Windows.Automation.AutomationProperties.SetName(face, $"{petName} #{order} {card.Name}, {card.Cost} energy, {card.Text}");
@@ -953,6 +1187,7 @@ public partial class PetArenaView
         {
             if (dragMoved || !enabled) return;
             System.Windows.Controls.Panel.SetZIndex(face, 50);
+            ShowTargetPreview(card, unitIndex);
             var up = new DoubleAnimation(1.06, TimeSpan.FromMilliseconds(120)) { EasingFunction = Spring };
             zoom.BeginAnimation(ScaleTransform.ScaleXProperty, up);
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, up);
@@ -960,6 +1195,7 @@ public partial class PetArenaView
         face.MouseLeave += (_, _) =>
         {
             System.Windows.Controls.Panel.SetZIndex(face, order);
+            if (!dragMoved) ClearTargetPreview();
             var back = new DoubleAnimation(1, TimeSpan.FromMilliseconds(130));
             zoom.BeginAnimation(ScaleTransform.ScaleXProperty, back);
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, back);
@@ -999,7 +1235,9 @@ public partial class PetArenaView
             if ((pos - dragStart).Length < 8) return;
             dragMoved = true;
             face.Opacity = .25;
-            var card = PetCards.CardOf(s.Me.Hand[dragIndex].CardId);
+            var hc = s.Me.Hand[dragIndex];
+            var card = PetCards.CardOf(hc.CardId);
+            ShowTargetPreview(card, hc.Unit);
             dragGhost = DragCardPreview(card, dragFromQueue);
             DragLayer.Children.Add(dragGhost);
             if (!dragFromQueue) QueueTray.Visibility = Visibility.Visible;
@@ -1073,7 +1311,7 @@ public partial class PetArenaView
         int slot = 0;
         foreach (FrameworkElement child in QueuePanel.Children)
         {
-            if (child.Tag is int idx && idx == excludeIndex) continue;
+            if (child is not Border || child.Tag is not int idx || idx == excludeIndex) continue;
             double midX = child.TranslatePoint(new Point(child.ActualWidth / 2, 0), BattlePanel).X;
             if (posInBattlePanel.X > midX) slot++;
         }
@@ -1152,13 +1390,199 @@ public partial class PetArenaView
             SetQueueTrayStyle(dragging: false, hovering: false);
             QueueTray.Visibility = !cardPlaying && QueuePanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
+        ClearTargetPreview();
+    }
+
+    private void ClearTargetPreview()
+    {
+        if (TargetPreviewLayer is not null) TargetPreviewLayer.Children.Clear();
+    }
+
+    /// <summary>Highlights where a hovered or dragged card will land, including Strong/Weak element matchup on enemy targets.</summary>
+    private void ShowTargetPreview(PetCard card, int casterUnit)
+    {
+        if (TargetPreviewLayer is null) return;
+        TargetPreviewLayer.Children.Clear();
+        if (cardSession is not { Finished: false } s || cardPlaying || s.WaitingForThem) return;
+        if (casterUnit < 0 || casterUnit >= PetCards.SquadSize || !s.Me.Units[casterUnit].Alive) return;
+
+        var casterPet = leftTeam[casterUnit];
+        var casterCenter = CenterOf(casterPet);
+        AddGroundTargetRing(casterPet, PetSlotBrush(casterUnit), dashed: true, pulse: false);
+
+        bool hitsEnemy = card.TargetsEnemy || card.EffectiveTarget is PetCards.TargetFront or PetCards.TargetBack or PetCards.TargetFastest or PetCards.TargetLowest or PetCards.TargetAll;
+        if (hitsEnemy)
+        {
+            var targets = s.Battle.ResolveEnemyTargets(1 - s.MySide, card.EffectiveTarget);
+            string tgtPrefix = card.EffectiveTarget switch
+            {
+                PetCards.TargetAll => "ALL",
+                PetCards.TargetFastest => "FASTEST",
+                PetCards.TargetLowest => "LOWEST",
+                PetCards.TargetBack => "BACK",
+                _ => ""
+            };
+            bool checkElement = card.Damage > 0 && card.Element.Length > 0;
+            foreach (var t in targets)
+            {
+                var targetPet = rightTeam[t.Index];
+                bool strong = checkElement && PetGame.Beats(card.Element, t.Loadout.Element);
+                bool weak = checkElement && PetGame.Beats(t.Loadout.Element, card.Element);
+                Brush stroke = strong ? Frozen("#22C55E") : weak ? Frozen("#F87171") : Frozen("#FACC15");
+                Brush pillBg = strong ? Frozen("#15803D") : weak ? Frozen("#B91C1C") : Frozen("#B45309");
+                string matchup = strong ? "▲ STRONG" : weak ? "▼ WEAK" : "";
+                string label = (tgtPrefix, matchup) switch
+                {
+                    ("", "") => "TARGET",
+                    (_, "") => tgtPrefix,
+                    ("", _) => matchup,
+                    _ => $"{tgtPrefix} · {matchup}"
+                };
+
+                AddTargetArc(casterCenter, CenterOf(targetPet), stroke);
+                AddGroundTargetRing(targetPet, stroke, dashed: false, pulse: true);
+                AddTargetBadge(targetPet, label, pillBg, stroke);
+            }
+        }
+        else
+        {
+            var allies = s.Battle.ResolveAllyTargets(s.MySide, casterUnit, card.EffectiveTarget);
+            bool healing = card.Heal > 0 || card.Regen > 0 || card.Cleanse;
+            Brush stroke = healing ? Frozen("#22C55E") : Frozen("#38BDF8");
+            Brush pillBg = healing ? Frozen("#15803D") : Frozen("#0369A1");
+            string label = card.EffectiveTarget switch
+            {
+                PetCards.TargetAllAllies => "ALL ALLIES",
+                PetCards.TargetAllyLowest => "ALLY",
+                _ => "SELF"
+            };
+            foreach (var ally in allies)
+            {
+                var allyPet = leftTeam[ally.Index];
+                if (ally.Index != casterUnit) AddTargetArc(casterCenter, CenterOf(allyPet), stroke);
+                AddGroundTargetRing(allyPet, stroke, dashed: false, pulse: true);
+                AddTargetBadge(allyPet, label, pillBg, stroke);
+            }
+        }
+    }
+
+    private void AddGroundTargetRing(StagePet pet, Brush stroke, bool dashed, bool pulse)
+    {
+        var at = CenterOf(pet);
+        double w = pet.Visual.Width * .86;
+        double h = 34;
+        var color = stroke is SolidColorBrush sb ? sb.Color : Colors.Gold;
+        var ring = new System.Windows.Shapes.Ellipse
+        {
+            Width = w,
+            Height = h,
+            Stroke = stroke,
+            StrokeThickness = pulse ? 2.6 : 2,
+            Fill = new SolidColorBrush(Color.FromArgb(pulse ? (byte)0x30 : (byte)0x1A, color.R, color.G, color.B)),
+            RenderTransformOrigin = new Point(.5, .5)
+        };
+        if (dashed) ring.StrokeDashArray = [4, 3];
+        Canvas.SetLeft(ring, at.X - w / 2);
+        Canvas.SetTop(ring, Canvas.GetTop(pet.Visual) + pet.Visual.Height - h * .65);
+        TargetPreviewLayer.Children.Add(ring);
+
+        if (pulse)
+        {
+            var sc = new ScaleTransform(1, 1);
+            ring.RenderTransform = sc;
+            var anim = new DoubleAnimation(0.95, 1.07, TimeSpan.FromMilliseconds(520))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever
+            };
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
+            sc.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+        }
+    }
+
+    private void AddTargetArc(Point from, Point to, Brush stroke)
+    {
+        double dx = to.X - from.X, dy = to.Y - from.Y;
+        double dist = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+        double pull = Math.Min(36, dist * .25);
+        var start = new Point(from.X + dx / dist * 24, from.Y + dy / dist * 16 - 10);
+        var end = new Point(to.X - dx / dist * pull, to.Y - dy / dist * pull - 12);
+        double lift = Math.Clamp(Math.Abs(dx) * .22, 34, 92);
+        var ctrl = new Point((start.X + end.X) / 2, Math.Min(start.Y, end.Y) - lift);
+
+        var fig = new PathFigure { StartPoint = start };
+        fig.Segments.Add(new QuadraticBezierSegment(ctrl, end, true));
+        var geo = new PathGeometry([fig]);
+
+        var line = new System.Windows.Shapes.Path
+        {
+            Data = geo,
+            Stroke = stroke,
+            StrokeThickness = 2.6,
+            StrokeDashArray = [5, 3],
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            Opacity = .9
+        };
+        TargetPreviewLayer.Children.Add(line);
+
+        // Tangent at t=1 of quadratic Bezier is (end - ctrl).
+        double tx = end.X - ctrl.X, ty = end.Y - ctrl.Y;
+        double tlen = Math.Max(1, Math.Sqrt(tx * tx + ty * ty));
+        double ux = tx / tlen, uy = ty / tlen;
+        double px = -uy, py = ux;
+        var tip = new Point(end.X + ux * 6, end.Y + uy * 6);
+        var leftPt = new Point(end.X - ux * 6 + px * 5.5, end.Y - uy * 6 + py * 5.5);
+        var rightPt = new Point(end.X - ux * 6 - px * 5.5, end.Y - uy * 6 - py * 5.5);
+        var head = new System.Windows.Shapes.Polygon
+        {
+            Points = [tip, leftPt, rightPt],
+            Fill = stroke,
+            Stroke = Brushes.White,
+            StrokeThickness = .9
+        };
+        TargetPreviewLayer.Children.Add(head);
+    }
+
+    private void AddTargetBadge(StagePet pet, string text, Brush bg, Brush border)
+    {
+        var pill = new Border
+        {
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(7, 2, 7, 2),
+            Background = bg,
+            BorderBrush = Brushes.White,
+            BorderThickness = new Thickness(1.3),
+            RenderTransformOrigin = new Point(.5, .5),
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 9.5,
+                FontWeight = FontWeights.Black,
+                Foreground = Brushes.White
+            }
+        };
+        pill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double leftX = Canvas.GetLeft(pet.Visual);
+        double topY = Canvas.GetTop(pet.Visual);
+        if (!double.IsNaN(leftX) && !double.IsNaN(topY))
+        {
+            Canvas.SetLeft(pill, leftX + (pet.Visual.Width - pill.DesiredSize.Width) / 2);
+            Canvas.SetTop(pill, Math.Max(2, topY - 34));
+        }
+        var sc = new ScaleTransform(.85, .85);
+        pill.RenderTransform = sc;
+        var pop = new DoubleAnimation(.85, 1, TimeSpan.FromMilliseconds(130)) { EasingFunction = Spring };
+        sc.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        sc.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        TargetPreviewLayer.Children.Add(pill);
     }
 
     // Hand size follows the battle area: shorter cards when height is tight, overlapping cards when the row is narrow.
     private bool compactHand;
     private double CardWidth => compactHand ? 96 : 104;
     private double CardHeight => compactHand ? 114 : 146;
-    private double CardLift => compactHand ? 8 : 14;
+    private double CardLift => compactHand ? 14 : 16;
     private double QueueCardWidth => compactHand ? 66 : 78;
     private double QueueCardHeight => compactHand ? 66 : 86;
 
@@ -1195,18 +1619,18 @@ public partial class PetArenaView
 
     private void FitQueue()
     {
-        int n = QueuePanel.Children.Count;
-        double avail = StageBorder.ActualWidth - 36;
+        var cards = QueuePanel.Children.OfType<Border>().ToList();
+        int n = cards.Count;
+        int arrows = QueuePanel.Children.Count - n;
+        double avail = StageBorder.ActualWidth - 36 - arrows * 14;
         if (n == 0 || avail <= 0) return;
-        double width = Math.Floor(Math.Clamp((avail + 6) / n - 6, 56, QueueCardWidth));
+        double width = Math.Floor(Math.Clamp((avail + 6) / n - 6, 54, QueueCardWidth));
         double step = n == 1 ? width : Math.Floor(Math.Min(width + 6, (avail - width) / (n - 1)));
-        int i = 0;
-        foreach (FrameworkElement face in QueuePanel.Children)
+        for (int i = 0; i < n; i++)
         {
-            face.Width = width;
+            cards[i].Width = width;
             double right = i < n - 1 ? step - width : 0;
-            face.Margin = new Thickness(0, 0, right, 0);
-            i++;
+            cards[i].Margin = new Thickness(0, 0, right, 0);
         }
     }
 
@@ -1226,6 +1650,7 @@ public partial class PetArenaView
     {
         if (cardSession is not { Finished: false } s || cardPlaying) return;
         CancelDrag();
+        ClearTargetPreview();
         var order = picked.ToList();
         cardPlaying = true;
         FightButton.IsEnabled = false;
@@ -1254,7 +1679,7 @@ public partial class PetArenaView
     private void OnCardRound(IReadOnlyList<CardEvent> events)
     {
         if (cardSession is not { } s) return;
-        cardQueue.Enqueue((events, s.MyLastCards, s.TheirLastCards));
+        cardQueue.Enqueue((events, s.MyLastCards, s.TheirLastCards, s.LastRoundSnapshot));
         if (cardQueue.Count == 1) _ = PlayCardQueueAsync();
     }
 
@@ -1269,18 +1694,27 @@ public partial class PetArenaView
         RefreshHand();
         while (cardQueue.Count > 0 && cardSession is { } s)
         {
-            var (events, mine, theirs) = cardQueue.Peek();
+            var (events, mine, theirs, snap) = cardQueue.Peek();
+            liveSnapshot = snap;
+            if (liveSnapshot is not null)
+            {
+                EnergyText.Text = liveSnapshot.Sides[s.MySide].Energy.ToString();
+                UpdateCardBars();
+                RefreshTurnOrder();
+            }
             if (theirs.Count > 0)
                 LogText.Text = $"{s.OpponentName}: " + string.Join(", ", theirs.Select(c => PetCards.CardOf(c.CardId).Name));
             await RevealBoard(mine, theirs);
             foreach (var ev in events)
             {
                 if (cardSession is null) break;
+                arena.RestartCardTurnTimer();
                 try { await PlayCardEventAsync(ev); }
                 catch (Exception e) when (e is InvalidOperationException or NullReferenceException or ArgumentException or FormatException)
                 { System.Diagnostics.Trace.WriteLine("card fx: " + e); Console.Error.WriteLine("card fx: " + e); }
             }
             cardQueue.Dequeue();
+            liveSnapshot = null;
             ClearBoard();
             if (cardSession is { } now)
             {
@@ -1291,6 +1725,7 @@ public partial class PetArenaView
                     leftTeam[u].Fainted = !now.Me.Units[u].Alive;
                     rightTeam[u].Fainted = !now.Them.Units[u].Alive;
                 }
+                EnergyText.Text = now.Me.Energy.ToString();
                 UpdateCardBars();
                 RefreshTurnOrder();
             }
@@ -1315,9 +1750,110 @@ public partial class PetArenaView
         return s.Battle.Sides[side].Units[u].Loadout.Name;
     }
 
+    private void ApplyLiveEvent(CardEvent ev)
+    {
+        if (liveSnapshot is not { } snap || cardSession is not { } s) return;
+        if (ev.Actor is not (0 or 1)) return;
+        int u = Math.Clamp(ev.Unit, 0, PetCards.SquadSize - 1);
+        var side = snap.Sides[ev.Actor];
+        var unit = side.Units[u];
+        switch (ev.Kind)
+        {
+            case "hit":
+            case "thornhit":
+                unit.Hp = Math.Max(0, unit.Hp - ev.Amount);
+                break;
+            case "heal":
+                unit.Hp = Math.Min(s.Battle.Sides[ev.Actor].Units[u].Loadout.MaxHp, unit.Hp + ev.Amount);
+                break;
+            case "block":
+                unit.Block += ev.Amount;
+                break;
+            case "blocked":
+                unit.Block = Math.Max(0, unit.Block - ev.Amount);
+                break;
+            case "thorns":
+                unit.Thorns += ev.Amount;
+                break;
+            case "parry":
+                unit.ParryCount++;
+                break;
+            case "parried":
+                if (ev.SourceSide is 0 or 1 && ev.SourceUnit is >= 0 and < PetCards.SquadSize)
+                    snap.Sides[ev.SourceSide].Units[ev.SourceUnit].ParryCount = Math.Max(0, snap.Sides[ev.SourceSide].Units[ev.SourceUnit].ParryCount - 1);
+                break;
+            case "interrupt":
+                if (ev.SourceSide is 0 or 1 && ev.SourceUnit is >= 0 and < PetCards.SquadSize)
+                    snap.Sides[ev.SourceSide].Units[ev.SourceUnit].ParryCount = 0;
+                break;
+            case "burned":
+                unit.Burn += ev.Amount;
+                break;
+            case "burn":
+                unit.Hp = Math.Max(0, unit.Hp - ev.Amount);
+                unit.Burn = Math.Max(0, unit.Burn - Math.Min(2, ev.Amount));
+                break;
+            case "poisoned":
+                unit.Poison += ev.Amount;
+                break;
+            case "poison":
+                unit.Hp = Math.Max(0, unit.Hp - ev.Amount);
+                unit.Poison = Math.Max(0, unit.Poison - 1);
+                break;
+            case "weak":
+                unit.Weak = Math.Max(unit.Weak, ev.Amount);
+                break;
+            case "slow":
+                unit.Slow = Math.Max(unit.Slow, ev.Amount);
+                break;
+            case "sleep":
+                unit.Sleep = Math.Max(unit.Sleep, ev.Amount);
+                break;
+            case "wake":
+                unit.Sleep = 0;
+                break;
+            case "fear":
+                unit.Fear += ev.Amount;
+                break;
+            case "miss":
+                unit.Fear = Math.Max(0, unit.Fear - 1);
+                break;
+            case "rage":
+                unit.Rage = Math.Max(unit.Rage, ev.Amount);
+                break;
+            case "regen":
+                unit.Regen = Math.Max(unit.Regen, ev.Amount);
+                break;
+            case "cleanse":
+                unit.Burn = 0; unit.Weak = 0; unit.Poison = 0; unit.Sleep = 0; unit.Fear = 0; unit.Slow = 0;
+                break;
+            case "energy":
+                side.Energy = Math.Min(PetCards.MaxEnergy, side.Energy + ev.Amount);
+                break;
+            case "nextenergy":
+                side.NextEnergy += ev.Amount;
+                break;
+            case "stealenergy":
+            {
+                int foeIdx = ev.SourceSide is 0 or 1 ? ev.SourceSide : 1 - ev.Actor;
+                var foe = snap.Sides[foeIdx];
+                int fromNow = Math.Min(foe.Energy, ev.Amount);
+                foe.Energy -= fromNow;
+                foe.EnergyDrain += ev.Amount - fromNow;
+                side.NextEnergy += ev.Amount;
+                break;
+            }
+            case "faint":
+                unit.Hp = 0;
+                break;
+        }
+        EnergyText.Text = snap.Sides[s.MySide].Energy.ToString();
+    }
+
     private async Task PlayCardEventAsync(CardEvent ev)
     {
         if (cardSession is not { } s) return;
+        ApplyLiveEvent(ev);
         var pet = ev.Actor is 0 or 1 ? CardUnitPet(ev.Actor, ev.Unit) : left;
         var other = ev.SourceSide is 0 or 1 && ev.SourceUnit >= 0
             ? CardUnitPet(ev.SourceSide, ev.SourceUnit)
@@ -1348,11 +1884,13 @@ public partial class PetArenaView
             case "nextenergy":
                 EnergySurge(at, Color.FromRgb(0xF5, 0x9E, 0x0B), Flame);
                 Popup($"+{ev.Amount} energy next", new Point(at.X, at.Y - 48), Color.FromRgb(0xD9, 0x77, 0x06), 14);
+                UpdateCardBars();
                 await Task.Delay(200);
                 break;
             case "stealenergy":
                 EnergyOrbFlight(other, pet, Color.FromRgb(0xF5, 0x9E, 0x0B));
                 Popup($"Steal +{ev.Amount} energy", new Point(at.X, at.Y - 52), Color.FromRgb(0xD9, 0x77, 0x06), 14);
+                UpdateCardBars();
                 await Task.Delay(260);
                 break;
             case "hit":
@@ -1377,6 +1915,7 @@ public partial class PetArenaView
             case "parry":
                 Shield(pet, Color.FromRgb(0x14, 0xB8, 0xA6));
                 Popup("Parry", new Point(at.X, at.Y - 36), Color.FromRgb(0x0D, 0x94, 0x88), 15);
+                UpdateCardBars();
                 await Task.Delay(220);
                 break;
             case "parried":
@@ -1385,6 +1924,7 @@ public partial class PetArenaView
                 LogText.Text = $"{CardUnitName(ev.SourceSide >= 0 ? ev.SourceSide : 1 - ev.Actor, ev.SourceUnit >= 0 ? ev.SourceUnit : 0)} parries {card!.Name}!";
                 await ActivateBoard(ev.Actor, ev.Unit, card.Id);
                 CancelBoard(ev.Actor, ev.Unit, card.Id);
+                UpdateCardBars();
                 await Lunge(pet, dir * 56, 110);
                 var clash = new Point((at.X + CenterOf(other).X) / 2, at.Y - 10);
                 Burst(clash, Color.FromRgb(0xE2, 0xE8, 0xF0), 12);
@@ -1426,6 +1966,7 @@ public partial class PetArenaView
                 SetTemp(pet, PetMood.Sad, 700);
                 StatusHit(pet, ev.Kind);
                 Popup($"Poison {ev.Amount}", new Point(at.X, at.Y - 48), Color.FromRgb(0x4D, 0x7C, 0x0F), 14);
+                UpdateCardBars();
                 await Task.Delay(260);
                 break;
             case "sleep":
@@ -1433,12 +1974,14 @@ public partial class PetArenaView
                 SetTemp(pet, PetMood.Sleeping, 900);
                 StatusHit(pet, ev.Kind);
                 Popup("Asleep", new Point(at.X, at.Y - 52), Color.FromRgb(0x63, 0x66, 0xF1), 15);
+                UpdateCardBars();
                 await Task.Delay(340);
                 break;
             case "wake":
                 SetTemp(pet, PetMood.Surprised, 700);
                 pet.Hop = .02;
                 Popup("Woke up!", new Point(at.X, at.Y - 56), Color.FromRgb(0x63, 0x66, 0xF1), 13);
+                UpdateCardBars();
                 await Task.Delay(180);
                 break;
             case "snooze":
@@ -1452,6 +1995,7 @@ public partial class PetArenaView
                 SetTemp(pet, PetMood.Nervous, 900);
                 StatusHit(pet, ev.Kind);
                 Popup("Feared", new Point(at.X, at.Y - 52), Color.FromRgb(0x93, 0x33, 0xEA), 15);
+                UpdateCardBars();
                 await Task.Delay(300);
                 break;
             case "miss":
@@ -1462,6 +2006,7 @@ public partial class PetArenaView
                 await Lunge(pet, dir * 24, 100);
                 Popup("Miss!", new Point(at.X + dir * 42, at.Y - 46), Color.FromRgb(0x93, 0x33, 0xEA), 16);
                 SweatDrop(pet);
+                UpdateCardBars();
                 await Lunge(pet, -dir * 12, 140);
                 _ = Lunge(pet, 0, 120);
                 await Task.Delay(150);
@@ -1471,12 +2016,14 @@ public partial class PetArenaView
                 SetTemp(pet, PetMood.Drowsy, 700);
                 StatusHit(pet, ev.Kind);
                 Popup("Slowed", new Point(at.X, at.Y - 52), Color.FromRgb(0x02, 0x84, 0xC7), 15);
+                UpdateCardBars();
                 await Task.Delay(280);
                 break;
             case "regen":
                 SetTemp(pet, PetMood.Happy, 600);
                 StatusHit(pet, ev.Kind);
                 Popup($"Regen {ev.Amount}", new Point(at.X, at.Y - 48), Color.FromRgb(0x16, 0xA3, 0x4A), 14);
+                UpdateCardBars();
                 await Task.Delay(260);
                 break;
             case "rage":
@@ -1484,6 +2031,7 @@ public partial class PetArenaView
                 StatusHit(pet, ev.Kind);
                 _ = Spin(pet, 340);
                 Popup("Rage!", new Point(at.X, at.Y - 56), Color.FromRgb(0xDC, 0x26, 0x26), 16);
+                UpdateCardBars();
                 await Task.Delay(320);
                 break;
             case "poison":
@@ -1501,6 +2049,7 @@ public partial class PetArenaView
                 break;
             case "blocked":
                 Popup($"Blocked {ev.Amount}", new Point(at.X, at.Y + 6), Color.FromRgb(0x3B, 0x82, 0xF6), 12);
+                UpdateCardBars();
                 await Task.Delay(120);
                 break;
             case "block":
@@ -1510,6 +2059,7 @@ public partial class PetArenaView
                 break;
             case "thorns":
                 Popup($"Thorns {ev.Amount}", new Point(at.X, at.Y - 16), Color.FromRgb(0x16, 0xA3, 0x4A), 13);
+                UpdateCardBars();
                 await Task.Delay(180);
                 break;
             case "thornhit":
@@ -1532,21 +2082,25 @@ public partial class PetArenaView
             case "burned":
                 FlameBurst(at, 6);
                 Popup($"Burn {ev.Amount}", new Point(at.X, at.Y - 44), Color.FromRgb(0xEA, 0x58, 0x0C), 13);
+                UpdateCardBars();
                 await Task.Delay(180);
                 break;
             case "weak":
                 SetTemp(pet, PetMood.Nervous, 700);
                 StatusHit(pet, ev.Kind);
                 Popup("Weakened", new Point(at.X, at.Y - 44), Color.FromRgb(0x8B, 0x5C, 0xF6), 13);
+                UpdateCardBars();
                 await Task.Delay(180);
                 break;
             case "cleanse":
                 Sparkles(pet, Color.FromRgb(0x60, 0xA5, 0xFA));
                 Popup("Cleansed", new Point(at.X, at.Y - 44), Color.FromRgb(0x3B, 0x82, 0xF6), 13);
+                UpdateCardBars();
                 await Task.Delay(180);
                 break;
             case "energy":
                 Popup($"+{ev.Amount} energy", new Point(at.X, at.Y - 36), Color.FromRgb(0xF5, 0x9E, 0x0B), 13);
+                UpdateCardBars();
                 await Task.Delay(160);
                 break;
             case "draw":
@@ -1596,8 +2150,7 @@ public partial class PetArenaView
         var face = new Border
         {
             Width = BoardW, Height = BoardH, Padding = new Thickness(3), CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1.6), BorderBrush = KindBrush(card.Kind),
-            Child = new StackPanel { Children = { box, name } }, RenderTransformOrigin = new Point(.5, .5),
-            Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = .3 }
+            Child = new StackPanel { Children = { box, name } }, RenderTransformOrigin = new Point(.5, .5)
         };
         face.SetResourceReference(Border.BackgroundProperty, "Surface");
         face.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowCardDetail(card, face, unitIndex); };
@@ -1611,19 +2164,30 @@ public partial class PetArenaView
             Width = BoardW, Height = BoardH, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1.8), BorderBrush = Brushes.White,
             Background = new LinearGradientBrush(Color.FromRgb(0x63, 0x66, 0xF1), Color.FromRgb(0xA8, 0x55, 0xF7), 45),
             Child = new TextBlock { Text = "?", FontSize = 22, FontWeight = FontWeights.Black, Foreground = Brushes.White, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            RenderTransformOrigin = new Point(.5, .5), Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = .3 }
+            RenderTransformOrigin = new Point(.5, .5)
         };
         return back;
     }
 
-    /// <summary>Lays both sides' played cards across the top of each side of the stage.</summary>
+    /// <summary>Lays both sides' played cards across the top of each side of the stage in exact TurnOrder.</summary>
     private async Task RevealBoard(IReadOnlyList<CardBattle.HandCard> mine, IReadOnlyList<CardBattle.HandCard> theirs)
     {
         ClearBoard();
         if (mine.Count + theirs.Count == 0) return;
         var flips = new List<Task>();
         int mySide = cardSession?.MySide ?? 0;
-        foreach (var (side, cards, isLeft) in new[] { (mySide, mine, true), (1 - mySide, theirs, false) })
+        IReadOnlyList<CardBattle.HandCard> OrderForSide(int side, IReadOnlyList<CardBattle.HandCard> raw)
+        {
+            if (cardSession is not { } s || raw.Count <= 1) return raw;
+            var petOrder = ActiveTurnOrder(s).Where(t => t.Side == side).Select(t => t.Unit).ToList();
+            for (int u = 0; u < PetCards.SquadSize; u++) if (!petOrder.Contains(u)) petOrder.Add(u);
+            var ordered = new List<CardBattle.HandCard>(raw.Count);
+            foreach (int u in petOrder)
+                foreach (var hc in raw)
+                    if (hc.Unit == u) ordered.Add(hc);
+            return ordered;
+        }
+        foreach (var (side, cards, isLeft) in new[] { (mySide, OrderForSide(mySide, mine), true), (1 - mySide, OrderForSide(1 - mySide, theirs), false) })
         {
             if (cards.Count == 0) continue;
             double cx = isLeft ? StageW * .24 : StageW * .76;
@@ -1777,10 +2341,18 @@ public partial class PetArenaView
         int theirHp = rightTeam.Sum(p => p.ShownHp), theirMax = rightTeam.Sum(p => p.MaxHp);
         SetHpBar(LeftHpFill, LeftHpTrail, LeftHpTrack, myMax > 0 ? myHp / (double)myMax : 0, isEnemy: false, instant);
         LeftHpText.Text = $"{myHp} / {myMax}";
-        StatusChips(LeftStatus, s.Me);
+        if (liveSnapshot is { } snap)
+        {
+            StatusChips(LeftStatus, snap.Sides[s.MySide]);
+            StatusChips(RightStatus, snap.Sides[1 - s.MySide]);
+        }
+        else
+        {
+            StatusChips(LeftStatus, s.Me);
+            StatusChips(RightStatus, s.Them);
+        }
         SetHpBar(RightHpFill, RightHpTrail, RightHpTrack, theirMax > 0 ? theirHp / (double)theirMax : 0, isEnemy: true, instant);
         RightHpText.Text = $"{theirHp} / {theirMax}";
-        StatusChips(RightStatus, s.Them);
         LayoutUnitHuds();
     }
 

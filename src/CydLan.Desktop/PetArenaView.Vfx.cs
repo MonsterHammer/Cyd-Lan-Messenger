@@ -25,6 +25,29 @@ public partial class PetArenaView
         Chill = Color.FromRgb(0x7D, 0xD3, 0xFC), Fury = Color.FromRgb(0xEF, 0x44, 0x44), Steel = Color.FromRgb(0xE2, 0xE8, 0xF0);
 
     private int auraTick;
+    private const int MaxFxChildren = 140;
+    private static readonly Dictionary<Color, SolidColorBrush> BrushCache = [];
+
+    private static SolidColorBrush Solid(Color c)
+    {
+        if (BrushCache.TryGetValue(c, out var b)) return b;
+        b = new SolidColorBrush(c);
+        b.Freeze();
+        if (BrushCache.Count < 256) BrushCache[c] = b;
+        return b;
+    }
+
+    private static RadialGradientBrush SoftGlowBrush(Color core, Color edge)
+    {
+        var g = new RadialGradientBrush(new GradientStopCollection
+        {
+            new(core, 0),
+            new(edge, .55),
+            new(Color.FromArgb(0, edge.R, edge.G, edge.B), 1)
+        });
+        g.Freeze();
+        return g;
+    }
 
     // ── Shared primitives ────────────────────────────────────────────────
 
@@ -58,27 +81,35 @@ public partial class PetArenaView
     private static void Move(UIElement element, DependencyProperty property, double to, int ms, IEasingFunction? ease = null, int delay = 0) =>
         element.BeginAnimation(property, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(delay) });
 
-    private static readonly IEasingFunction Out = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-    private static readonly IEasingFunction In = new QuadraticEase { EasingMode = EasingMode.EaseIn };
+    private static readonly IEasingFunction Out = FrozenEase(new QuadraticEase { EasingMode = EasingMode.EaseOut });
+    private static readonly IEasingFunction In = FrozenEase(new QuadraticEase { EasingMode = EasingMode.EaseIn });
 
-    private static Effect Glow(Color color, double blur = 12) => new DropShadowEffect { Color = color, BlurRadius = blur, ShadowDepth = 0, Opacity = .9 };
+    private static Effect Glow(Color color, double blur = 12)
+    {
+        var e = new DropShadowEffect { Color = color, BlurRadius = Math.Min(blur, 14), ShadowDepth = 0, Opacity = .85 };
+        e.Freeze();
+        return e;
+    }
 
     private static Color Darken(Color c, double factor = .55) => Color.FromRgb((byte)(c.R * factor), (byte)(c.G * factor), (byte)(c.B * factor));
 
-    /// <summary>Particles thrown out from a point, falling or rising under gravity.</summary>
+    /// <summary>Particles thrown out from a point, falling or rising under gravity (uses frozen radial glow for smooth 60fps).</summary>
     private void Spray(Point at, Color color, int count, double spread, double size, int ms, double gravity = 30, bool up = false)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) count = Math.Min(count, 4);
         var rnd = Random.Shared;
+        var halo = SoftGlowBrush(Colors.White, color);
+        var coreBrush = SoftGlowBrush(color, Darken(color, .8));
         for (int i = 0; i < count; i++)
         {
-            double r = size * (.6 + rnd.NextDouble() * .7);
-            var dot = Add(new Ellipse { Width = r * 2, Height = r * 2, Fill = new SolidColorBrush(i % 4 == 0 ? Colors.White : color), Effect = Glow(color, 6) }, at.X - r, at.Y - r);
+            double r = size * (.85 + rnd.NextDouble() * .75);
+            var dot = Add(new Ellipse { Width = r * 2.4, Height = r * 2.4, Fill = i % 3 == 0 ? halo : coreBrush }, at.X - r * 1.2, at.Y - r * 1.2);
             double ang = up ? -Math.PI / 2 + (rnd.NextDouble() - .5) * 1.6 : rnd.NextDouble() * Math.PI * 2, dist = spread * (.4 + rnd.NextDouble() * .6);
             int dur = ms + rnd.Next(ms / 2);
-            Move(dot, Canvas.LeftProperty, at.X - r + Math.Cos(ang) * dist, dur, Out);
+            Move(dot, Canvas.LeftProperty, at.X - r * 1.2 + Math.Cos(ang) * dist, dur, Out);
             var fall = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(dur) };
-            fall.KeyFrames.Add(new EasingDoubleKeyFrame(at.Y - r + Math.Sin(ang) * dist, KeyTime.FromPercent(.6), Out));
-            fall.KeyFrames.Add(new EasingDoubleKeyFrame(at.Y - r + Math.Sin(ang) * dist + gravity, KeyTime.FromPercent(1), In));
+            fall.KeyFrames.Add(new EasingDoubleKeyFrame(at.Y - r * 1.2 + Math.Sin(ang) * dist, KeyTime.FromPercent(.6), Out));
+            fall.KeyFrames.Add(new EasingDoubleKeyFrame(at.Y - r * 1.2 + Math.Sin(ang) * dist + gravity, KeyTime.FromPercent(1), In));
             dot.BeginAnimation(Canvas.TopProperty, fall);
             FadeOut(dot, dur);
         }
@@ -86,7 +117,7 @@ public partial class PetArenaView
 
     private void Flash(Color color, double strength = .45)
     {
-        var flash = Add(new Rectangle { Width = StageW + 40, Height = StageH + 40, Fill = new SolidColorBrush(color), Opacity = strength, IsHitTestVisible = false }, -20, -20);
+        var flash = Add(new Rectangle { Width = StageW + 40, Height = StageH + 40, Fill = Solid(color), Opacity = strength, IsHitTestVisible = false }, -20, -20);
         FadeOut(flash, 260);
     }
 
@@ -116,28 +147,31 @@ public partial class PetArenaView
         return tcs.Task;
     }
 
-    private async void Trail(Point from, Point to, int ms, double arc, Color color, double size, int every = 30)
+    private async void Trail(Point from, Point to, int ms, double arc, Color color, double size, int every = 36)
     {
         var rnd = Random.Shared;
+        var brush = SoftGlowBrush(Colors.White, color);
         for (int t = 0; t < ms; t += every)
         {
             if (cardSession is null || BattlePanel.Visibility != Visibility.Visible) return;
-            double k = t / (double)ms;
-            double ex = k * k;
-            var p = new Point(from.X + (to.X - from.X) * ex, from.Y + (to.Y - from.Y) * k - Math.Sin(k * Math.PI) * arc);
-            double r = size * (.5 + rnd.NextDouble() * .6);
-            var dot = Add(new Ellipse { Width = r * 2, Height = r * 2, Fill = new SolidColorBrush(color) }, p.X - r + rnd.Next(-4, 5), p.Y - r + rnd.Next(-4, 5));
-            Move(dot, Canvas.TopProperty, p.Y - r - 10 - rnd.Next(12), 380, Out);
-            FadeOut(dot, 380);
+            if (FxLayer.Children.Count < MaxFxChildren)
+            {
+                double k = t / (double)ms;
+                double ex = k * k;
+                var p = new Point(from.X + (to.X - from.X) * ex, from.Y + (to.Y - from.Y) * k - Math.Sin(k * Math.PI) * arc);
+                double r = size * (.65 + rnd.NextDouble() * .6);
+                var dot = Add(new Ellipse { Width = r * 2.2, Height = r * 2.2, Fill = brush }, p.X - r + rnd.Next(-4, 5), p.Y - r + rnd.Next(-4, 5));
+                Move(dot, Canvas.TopProperty, p.Y - r - 10 - rnd.Next(12), 340, Out);
+                FadeOut(dot, 340);
+            }
             await Task.Delay(every);
         }
     }
 
     private static Ellipse Orb(double r, Color color, Color core) => new()
     {
-        Width = r * 2, Height = r * 2,
-        Fill = new RadialGradientBrush(core, color) { GradientOrigin = new Point(.35, .35) },
-        Effect = Glow(color, 20)
+        Width = r * 2.5, Height = r * 2.5,
+        Fill = SoftGlowBrush(core, color)
     };
 
     // ── Bespoke Card Attack VFX ──────────────────────────────────────────
@@ -155,13 +189,13 @@ public partial class PetArenaView
         switch (card.Id)
         {
             // ── Weapons: swords, daggers, lances, scythes ──
-            case "strike" or "lightblade" or "dawn":
-                await SwordAttack(to, dir, card.Id == "strike" ? Steel : main, core, twin: card.Id == "dawn", heavy: card.Id == "dawn");
+            case "strike" or "lightblade" or "dawn" or "crossslash" or "dawnblade" or "winterking" or "vanguard":
+                await SwordAttack(to, dir, card.Id is "strike" or "crossslash" ? Steel : main, core, twin: card.Id is "dawn" or "crossslash", heavy: card.Id is "dawn" or "winterking" or "vanguard");
                 break;
-            case "sneak" or "feint" or "ambush" or "venomshiv" or "nightstalker":
-                await DaggerStrike(from, to, dir, main, core, twin: card.Id is "ambush" or "nightstalker");
+            case "sneak" or "feint" or "ambush" or "venomshiv" or "nightstalker" or "pickpocket" or "duskdart" or "nightlord":
+                await DaggerStrike(from, to, dir, main, core, twin: card.Id is "ambush" or "nightstalker" or "nightlord");
                 break;
-            case "iceaxe" or "branding" or "sleepdart" or "frostspear" or "holyspear" or "grappling":
+            case "iceaxe" or "branding" or "sleepdart" or "frostspear" or "holyspear" or "grappling" or "frostshard" or "thornprick":
                 await LanceThrow(from, to, dir, main, core, card.Id);
                 break;
             case "snipershot" or "firearrow" or "artillery":
@@ -186,13 +220,13 @@ public partial class PetArenaView
                 break;
 
             // ── Whips, vines, claws, jaws ──
-            case "flamewhip" or "vinelash" or "leaf" or "thornlunge":
-                await WhipLash(from, to, main, core, fiery: card.Id == "flamewhip", thorny: card.Id is "leaf" or "thornlunge");
+            case "flamewhip" or "vinelash" or "leaf" or "thornlunge" or "venomlash":
+                await WhipLash(from, to, main, core, fiery: card.Id == "flamewhip", thorny: card.Id is "leaf" or "thornlunge" or "venomlash");
                 break;
-            case "flareclaw" or "shadow" or "frostwolf" or "primal":
-                await ClawRend(to, main, core, count: multi ? 2 : 4, roar: card.Id == "primal", icy: card.Id == "frostwolf");
+            case "flareclaw" or "shadow" or "frostwolf" or "primal" or "gaiawrath":
+                await ClawRend(to, main, core, count: multi ? 2 : 4, roar: card.Id is "primal" or "gaiawrath", icy: card.Id == "frostwolf");
                 break;
-            case "nightbite" or "vampire" or "venomfang" or "devour" or "frost":
+            case "nightbite" or "vampire" or "venomfang" or "devour" or "frost" or "souldrain":
                 await FangBite(to, from, main, core, drain: card.Lifesteal > 0, venom: card.Id == "venomfang", icy: card.Id == "frost");
                 break;
 
@@ -200,24 +234,24 @@ public partial class PetArenaView
             case "meteor" or "blastkeg":
                 await MeteorDrop(to, main, core);
                 break;
-            case "solarflare":
+            case "solarflare" or "supernova":
                 await SolarFlareBlast(to, main, core);
                 break;
             case "hellfire" or "inferno" or "hellhound":
                 await FlameColumns(to, main, core, count: card.Id == "hellfire" ? 4 : 3);
                 break;
-            case "fireball" or "blaze" or "ember" or "cinder" or "sparkspit":
-                if (card.Id == "sparkspit") { await SparkVolley(from, to, main, core); break; }
+            case "fireball" or "blaze" or "ember" or "cinder" or "sparkspit" or "sparkjab" or "siphonflame":
+                if (card.Id is "sparkspit" or "sparkjab") { await SparkVolley(from, to, main, core); break; }
                 Trail(from, to, ms, card.Id == "cinder" ? 72 : 44, main, card.Id == "fireball" ? 7 : 5, 22);
                 await Fly(Orb(card.Id == "fireball" ? 17 : multi ? 9 : 13, main, core), card.Id == "fireball" ? 34 : 26, card.Id == "fireball" ? 34 : 26, from, to, ms, card.Id == "cinder" ? 72 : 44);
                 FlameBurst(to, card.Id == "fireball" ? 13 : multi ? 5 : 9, main, core);
                 break;
 
             // ── Ocean waves, jets, sea dragon ──
-            case "tide" or "tsunami" or "breaker" or "riptide" or "broadside":
-                await TidalWave(from, to, dir, main, core, huge: card.Id is "tsunami" or "broadside");
+            case "tide" or "tsunami" or "breaker" or "riptide" or "broadside" or "abyssaltide":
+                await TidalWave(from, to, dir, main, core, huge: card.Id is "tsunami" or "broadside" or "abyssaltide");
                 break;
-            case "hydrojet" or "current" or "splash":
+            case "hydrojet" or "current" or "splash" or "rippleshot":
                 if (card.Id == "splash")
                 {
                     Trail(from, to, ms, 64, main, 5, 24);
@@ -263,16 +297,16 @@ public partial class PetArenaView
             case "glitch":
                 await GlitchStrike(to, main, core);
                 break;
-            case "skyfall" or "thunderclap" or "tempestcore":
-                await SkyThunder(to, main, core, bolts: card.Id is "skyfall" or "tempestcore" ? 3 : 2);
+            case "skyfall" or "thunderclap" or "tempestcore" or "stormlord":
+                await SkyThunder(to, main, core, bolts: card.Id is "skyfall" or "tempestcore" or "stormlord" ? 3 : 2);
                 break;
-            case "chainbolt" or "blitz" or "overcharge":
+            case "chainbolt" or "blitz" or "overcharge" or "energyhook":
                 Lightning(from, to, multi ? 2 : 4, main, core);
                 if (!multi) Flash(core, .32);
                 await Task.Delay(multi ? 110 : 170);
                 Spray(to, main, multi ? 7 : 14, 76, 2.8, 320, 10);
                 break;
-            case "volt" or "zap" or "shock" or "static" or "arc" or "paralyze" or "stungun":
+            case "volt" or "zap" or "shock" or "static" or "arc" or "paralyze" or "stungun" or "joltspark" or "chilldrain":
                 if (card.Id == "stungun") await TaserProngs(from, to, main, core);
                 else
                 {
@@ -308,7 +342,7 @@ public partial class PetArenaView
                 if (card.Id == "flashstrike") { Flash(core, .4); await SwordAttack(to, dir, main, core, twin: false, heavy: false); }
                 else await Pillar(to, multi, main, core, cross: card.Id == "judgment");
                 break;
-            case "starfall":
+            case "starfall" or "celestial":
                 await StarfallRain(to, main, core);
                 break;
 
@@ -361,33 +395,33 @@ public partial class PetArenaView
             case "iceprison" or "absolutezero" or "frostbite" or "frostbind" or "chill" or "freezeframe":
                 IceCage(them, main, core);
                 break;
-            case "nightmare" or "curse" or "hex" or "lich" or "soulflame" or "gloom" or "darkpact":
+            case "nightmare" or "curse" or "hex" or "lich" or "soulflame" or "gloom" or "darkpact" or "dreadmist":
                 HexSigil(them, main, core);
                 break;
             case "blinding":
                 SunburstFlash(them, core);
                 break;
-            case "heatshield" or "firewall" or "pyreward":
+            case "heatshield" or "firewall" or "pyreward" or "cinderwall" or "magmacore":
                 FlameWall(me, main, core);
                 break;
-            case "icewall" or "frostguard" or "frostcoat" or "snowfort" or "frozenheart" or "permafrost" or "icemirror" or "cryoshell":
+            case "icewall" or "frostguard" or "frostcoat" or "snowfort" or "frozenheart" or "permafrost" or "icemirror" or "cryoshell" or "rimedefense" or "glacierwall":
                 CrystalWall(me, main, core);
                 break;
-            case "bubblewrap" or "pearlshell" or "coralguard" or "seamist" or "tidecrest":
+            case "bubblewrap" or "pearlshell" or "coralguard" or "seamist" or "tidecrest" or "kelpwrap" or "oceancrown" or "tidalsiphon":
                 BubbleDome(me, main, core);
                 break;
-            case "barkskin" or "bramble" or "leafshield" or "thornhide" or "stoneshield" or "stonegolem":
+            case "barkskin" or "bramble" or "leafshield" or "thornhide" or "stoneshield" or "stonegolem" or "mossguard" or "briartrap":
                 VineBarrier(me, main, core);
                 break;
-            case "sparkguard" or "stormcell" or "magnetfield" or "staticfield":
+            case "sparkguard" or "stormcell" or "magnetfield" or "staticfield" or "capacitor" or "arcbarrier":
                 ElectricShield(me, main, core);
                 break;
-            case "shade" or "cloak" or "phantom" or "shadowstep":
+            case "shade" or "cloak" or "phantom" or "shadowstep" or "hexward":
                 Smoke(me, main, 8);
                 Ring(me, main, 100);
                 break;
-            case "guard" or "brace" or "ironwall" or "bulwark" or "holyshield" or "aegis" or "halo":
-                ShieldCrest(me, main, core, halo: card.Id is "halo" or "aegis" or "holyshield");
+            case "guard" or "brace" or "ironwall" or "bulwark" or "holyshield" or "aegis" or "halo" or "quickstep" or "ironstance" or "radiantward" or "solarcrest":
+                ShieldCrest(me, main, core, halo: card.Id is "halo" or "aegis" or "holyshield" or "radiantward" or "solarcrest");
                 break;
             case "tesla" or "supercharge" or "dynamo" or "charge" or "overclock" or "conduit" or "voltsurge":
                 EnergySurge(me, main, core);
@@ -397,7 +431,7 @@ public partial class PetArenaView
                 Ring(me, core, 130);
                 Spray(me, main, 10, 60, 3, 380, -30, up: true);
                 break;
-            case "lantern" or "wish" or "prayer" or "blessing" or "revive" or "purify" or "sanctuary" or "lotusmend":
+            case "lantern" or "wish" or "prayer" or "blessing" or "revive" or "purify" or "sanctuary" or "lotusmend" or "sunmote":
                 HaloRing(me, main);
                 RisingPlus(caster, core, 0);
                 break;
@@ -1444,10 +1478,11 @@ public partial class PetArenaView
 
     private void Bubble(StagePet pet, Color color, int delay)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) return;
         var at = CenterOf(pet);
         var rnd = Random.Shared;
         double r = 3 + rnd.Next(5);
-        var b = new Ellipse { Width = r * 2, Height = r * 2, Stroke = new SolidColorBrush(color), StrokeThickness = 1.5, Fill = new SolidColorBrush(Color.FromArgb(0x55, color.R, color.G, color.B)) };
+        var b = new Ellipse { Width = r * 2, Height = r * 2, Stroke = Solid(color), StrokeThickness = 1.5, Fill = Solid(Color.FromArgb(0x55, color.R, color.G, color.B)) };
         Add(b, at.X - r + rnd.Next(-40, 40), at.Y + 20 - rnd.Next(20));
         Move(b, Canvas.TopProperty, Canvas.GetTop(b) - 50 - rnd.Next(30), 900, Out, delay);
         FadeInOut(b, 100, 600, 200, delay);
@@ -1455,8 +1490,9 @@ public partial class PetArenaView
 
     private void Zee(StagePet pet, int delay)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) return;
         var at = CenterOf(pet);
-        var z = new TextBlock { Text = "z", FontSize = 14, FontWeight = FontWeights.Black, Foreground = new SolidColorBrush(Dream), Effect = new DropShadowEffect { Color = Colors.White, BlurRadius = 3, ShadowDepth = 0 }, RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(.6, .6) };
+        var z = new TextBlock { Text = "z", FontSize = 14, FontWeight = FontWeights.Black, Foreground = Solid(Dream), RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(.6, .6) };
         double x = at.X + pet.Visual.Width * .14 * pet.Facing, y = at.Y - pet.Visual.Height * .42;
         Add(z, x, y);
         Move(z, Canvas.LeftProperty, x + 26 * pet.Facing, 1300, Out, delay);
@@ -1469,8 +1505,9 @@ public partial class PetArenaView
 
     private void SweatDrop(StagePet pet)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) return;
         var at = CenterOf(pet);
-        var drop = new Ellipse { Width = 7, Height = 11, Fill = new LinearGradientBrush(Colors.White, Color.FromRgb(0x93, 0xC5, 0xFD), 90), Stroke = new SolidColorBrush(Color.FromRgb(0x60, 0xA5, 0xFA)), StrokeThickness = 1 };
+        var drop = new Ellipse { Width = 7, Height = 11, Fill = SoftGlowBrush(Colors.White, Color.FromRgb(0x93, 0xC5, 0xFD)), Stroke = Solid(Color.FromRgb(0x60, 0xA5, 0xFA)), StrokeThickness = 1 };
         double x = at.X - pet.Visual.Width * .18 * pet.Facing, y = at.Y - pet.Visual.Height * .36;
         Add(drop, x, y);
         Move(drop, Canvas.TopProperty, y + 22, 700, In);
@@ -1479,9 +1516,10 @@ public partial class PetArenaView
 
     private void Snowflake(StagePet pet, int delay)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) return;
         var at = CenterOf(pet);
         var rnd = Random.Shared;
-        var flake = new TextBlock { Text = "❄", FontSize = 11 + rnd.Next(7), Foreground = new SolidColorBrush(Chill), Effect = Glow(Colors.White, 4) };
+        var flake = new TextBlock { Text = "❄", FontSize = 11 + rnd.Next(7), Foreground = Solid(Chill) };
         double x = at.X - 50 + rnd.Next(100), y = at.Y - pet.Visual.Height * .45;
         Add(flake, x, y);
         Move(flake, Canvas.TopProperty, y + 70, 1400, null, delay);
@@ -1491,9 +1529,10 @@ public partial class PetArenaView
 
     private void RisingPlus(StagePet pet, Color color, int delay)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) return;
         var at = CenterOf(pet);
         var rnd = Random.Shared;
-        var plus = new TextBlock { Text = "+", FontSize = 13 + rnd.Next(8), FontWeight = FontWeights.Black, Foreground = new SolidColorBrush(color), Effect = Glow(Colors.White, 3) };
+        var plus = new TextBlock { Text = "+", FontSize = 13 + rnd.Next(8), FontWeight = FontWeights.Black, Foreground = Solid(color) };
         double x = at.X - 40 + rnd.Next(80), y = at.Y + 10;
         Add(plus, x, y);
         Move(plus, Canvas.TopProperty, y - 60, 900, Out, delay);
@@ -1502,10 +1541,11 @@ public partial class PetArenaView
 
     private void Flicker(StagePet pet, Color core, Color edge)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) return;
         var at = CenterOf(pet);
         var rnd = Random.Shared;
-        double w = 6 + rnd.Next(6), h = w * 1.7;
-        var flame = Add(new Ellipse { Width = w, Height = h, Fill = new RadialGradientBrush(core, edge) { GradientOrigin = new Point(.5, .8) }, Effect = Glow(edge, 6) },
+        double w = 8 + rnd.Next(6), h = w * 1.6;
+        var flame = Add(new Ellipse { Width = w, Height = h, Fill = SoftGlowBrush(core, edge) },
             at.X - 44 + rnd.Next(88), at.Y + 10 - rnd.Next(30));
         Move(flame, Canvas.TopProperty, Canvas.GetTop(flame) - 26, 520, Out);
         FadeOut(flame, 520);
@@ -1513,8 +1553,9 @@ public partial class PetArenaView
 
     private void FallingArrow(StagePet pet)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) return;
         var at = CenterOf(pet);
-        var arrow = Add(new TextBlock { Text = "▼", FontSize = 10, Foreground = new SolidColorBrush(Dread), Opacity = .8 }, at.X - 50 + Random.Shared.Next(100), at.Y - 50);
+        var arrow = Add(new TextBlock { Text = "▼", FontSize = 10, Foreground = Solid(Dread), Opacity = .8 }, at.X - 50 + Random.Shared.Next(100), at.Y - 50);
         Move(arrow, Canvas.TopProperty, at.Y - 10, 700, In);
         FadeOut(arrow, 700);
     }
@@ -1536,37 +1577,50 @@ public partial class PetArenaView
     private void StatusAuras()
     {
         if (cardSession is not { } s || BattlePanel.Visibility != Visibility.Visible || !CardBar.IsVisible) return;
-        if (++auraTick % 9 != 0) return;
-        bool even = auraTick % 18 == 0;
+        if (++auraTick % 12 != 0) return;
+        bool even = auraTick % 24 == 0;
         for (int u = 0; u < PetCards.SquadSize; u++)
         {
-            foreach (var (pet, unit) in new[] { (leftTeam[u], s.Me.Units[u]), (rightTeam[u], s.Them.Units[u]) })
-            {
-                if (pet.Fainted || !unit.Alive) continue;
-                if (unit.Burn > 0) Flicker(pet, Flame, Ember);
-                if (unit.Poison > 0) Bubble(pet, Toxic, 0);
-                if (unit.Sleep > 0 && even) Zee(pet, 0);
-                if (unit.Fear > 0 && even) SweatDrop(pet);
-                if (unit.Slow > 0 && even) Snowflake(pet, 0);
-                if (unit.Regen > 0 && even) RisingPlus(pet, LeafGreen, 0);
-                if (unit.Rage > 0) Flicker(pet, Flame, Fury);
-                if (unit.Weak > 0 && even) FallingArrow(pet);
-            }
+            EmitUnitAura(leftTeam[u], s.MySide, u, even);
+            EmitUnitAura(rightTeam[u], 1 - s.MySide, u, even);
         }
+    }
+
+    private void EmitUnitAura(StagePet pet, int side, int u, bool even)
+    {
+        if (pet.Fainted || cardSession is not { } s) return;
+        var unit = s.Battle.Sides[side].Units[u];
+        var snap = liveSnapshot?.Sides[side].Units[u];
+        bool alive = snap?.Alive ?? unit.Alive;
+        if (!alive) return;
+        if ((snap?.Burn ?? unit.Burn) > 0) Flicker(pet, Flame, Ember);
+        if ((snap?.Poison ?? unit.Poison) > 0) Bubble(pet, Toxic, 0);
+        if ((snap?.Sleep ?? unit.Sleep) > 0 && even) Zee(pet, 0);
+        if ((snap?.Fear ?? unit.Fear) > 0 && even) SweatDrop(pet);
+        if ((snap?.Slow ?? unit.Slow) > 0 && even) Snowflake(pet, 0);
+        if ((snap?.Regen ?? unit.Regen) > 0 && even) RisingPlus(pet, LeafGreen, 0);
+        if ((snap?.Rage ?? unit.Rage) > 0) Flicker(pet, Flame, Fury);
+        if ((snap?.Weak ?? unit.Weak) > 0 && even) FallingArrow(pet);
     }
 
     /// <summary>A lasting status shows on the pet's face when nothing else is.</summary>
     private string StatusMood(StagePet pet, string mood)
     {
         if (mood.Length > 0 || pet.Fainted || cardSession is not { } s || BattlePanel.Visibility != Visibility.Visible) return mood;
-        CardBattle.UnitState? unit = null;
+        int side = -1, idx = -1;
         for (int u = 0; u < PetCards.SquadSize; u++)
         {
-            if (leftTeam[u] == pet) { unit = s.Me.Units[u]; break; }
-            if (rightTeam[u] == pet) { unit = s.Them.Units[u]; break; }
+            if (leftTeam[u] == pet) { side = s.MySide; idx = u; break; }
+            if (rightTeam[u] == pet) { side = 1 - s.MySide; idx = u; break; }
         }
-        if (unit is null) return mood;
-        return unit.Sleep > 0 ? PetMood.Sleeping : unit.Fear > 0 ? PetMood.Nervous : unit.Rage > 0 ? PetMood.Angry : unit.Poison > 0 ? PetMood.Sad : mood;
+        if (side < 0) return mood;
+        var unit = s.Battle.Sides[side].Units[idx];
+        var snap = liveSnapshot?.Sides[side].Units[idx];
+        int sleep = snap?.Sleep ?? unit.Sleep;
+        int fear = snap?.Fear ?? unit.Fear;
+        int rage = snap?.Rage ?? unit.Rage;
+        int poison = snap?.Poison ?? unit.Poison;
+        return sleep > 0 ? PetMood.Sleeping : fear > 0 ? PetMood.Nervous : rage > 0 ? PetMood.Angry : poison > 0 ? PetMood.Sad : mood;
     }
 
     /// <summary>Status chips under the team HP bar, each in its own colour.</summary>
@@ -1576,10 +1630,11 @@ public partial class PetArenaView
         void Chip(string text, Color color)
         {
             if (target.Inlines.Count > 0) target.Inlines.Add(new System.Windows.Documents.Run("  "));
-            target.Inlines.Add(new System.Windows.Documents.Run(text) { Foreground = new SolidColorBrush(color), FontWeight = FontWeights.SemiBold });
+            target.Inlines.Add(new System.Windows.Documents.Run(text) { Foreground = Solid(color), FontWeight = FontWeights.SemiBold });
         }
         Chip($"{side.AliveCount}/{PetCards.SquadSize} alive", Color.FromRgb(0x64, 0x74, 0x8B));
         if (side.NextEnergy > 0) Chip($"Next +{side.NextEnergy}⚡", Color.FromRgb(0xD9, 0x77, 0x06));
+        if (side.EnergyDrain > 0) Chip($"Drain -{side.EnergyDrain}⚡", Color.FromRgb(0xEF, 0x44, 0x44));
         if (side.FrontAlive is { } front)
         {
             if (front.Block > 0) Chip($"Block {front.Block}", Color.FromRgb(0x25, 0x63, 0xEB));
@@ -1587,6 +1642,32 @@ public partial class PetArenaView
             if (front.Rage > 0) Chip($"Rage {front.Rage}", Fury);
             if (front.Burn > 0) Chip($"Burn {front.Burn}", Color.FromRgb(0xEA, 0x58, 0x0C));
             if (front.Poison > 0) Chip($"Poison {front.Poison}", Color.FromRgb(0x4D, 0x7C, 0x0F));
+            if (front.Weak > 0) Chip($"Weak {front.Weak}", Dread);
+            if (front.Sleep > 0) Chip("Asleep", Color.FromRgb(0x63, 0x66, 0xF1));
+            if (front.Slow > 0) Chip("Slow", Color.FromRgb(0x02, 0x84, 0xC7));
+        }
+    }
+
+    /// <summary>Live status chips during round playback using the step-by-step snapshot.</summary>
+    private static void StatusChips(TextBlock target, CardBattle.SideSnapshot side)
+    {
+        target.Inlines.Clear();
+        void Chip(string text, Color color)
+        {
+            if (target.Inlines.Count > 0) target.Inlines.Add(new System.Windows.Documents.Run("  "));
+            target.Inlines.Add(new System.Windows.Documents.Run(text) { Foreground = Solid(color), FontWeight = FontWeights.SemiBold });
+        }
+        Chip($"{side.AliveCount}/{PetCards.SquadSize} alive", Color.FromRgb(0x64, 0x74, 0x8B));
+        if (side.NextEnergy > 0) Chip($"Next +{side.NextEnergy}⚡", Color.FromRgb(0xD9, 0x77, 0x06));
+        if (side.EnergyDrain > 0) Chip($"Drain -{side.EnergyDrain}⚡", Color.FromRgb(0xEF, 0x44, 0x44));
+        if (side.FrontAlive is { } front)
+        {
+            if (front.Block > 0) Chip($"Block {front.Block}", Color.FromRgb(0x25, 0x63, 0xEB));
+            if (front.Thorns > 0) Chip($"Thorns {front.Thorns}", Color.FromRgb(0x16, 0xA3, 0x4A));
+            if (front.Rage > 0) Chip($"Rage {front.Rage}", Fury);
+            if (front.Burn > 0) Chip($"Burn {front.Burn}", Color.FromRgb(0xEA, 0x58, 0x0C));
+            if (front.Poison > 0) Chip($"Poison {front.Poison}", Color.FromRgb(0x4D, 0x7C, 0x0F));
+            if (front.Weak > 0) Chip($"Weak {front.Weak}", Dread);
             if (front.Sleep > 0) Chip("Asleep", Color.FromRgb(0x63, 0x66, 0xF1));
             if (front.Slow > 0) Chip("Slow", Color.FromRgb(0x02, 0x84, 0xC7));
         }

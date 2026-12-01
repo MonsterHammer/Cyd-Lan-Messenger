@@ -515,13 +515,17 @@ public sealed partial class FloatingPetVisual
         }
     }
 
+    /// <summary>Garments clip cleanly to the body silhouette; small neck charms and scarves sit over the outline.</summary>
+    private static bool IsBodyClippedOutfit(string outfit) => outfit is not (
+        "bowtie" or "scarf" or "bandana" or "chain" or "star" or "heart" or "arc" or "medal" or "tie" or "bell" or "choker");
+
     private static void DrawOutfit(
         DrawingContext dc, string outfit, double bodyBottom, double bodyW, double bodyH,
         Color surface, Color accent, Color accentSoft, Color detail, Color ink, Pen outline, double facing)
     {
         if (DrawMoreOutfit(dc, outfit, bodyBottom, bodyW, bodyH, surface, accent, detail, ink, outline, facing)) return;
         double neckY = bodyBottom - bodyH * .23;
-        if (DrawPart(dc, OutfitsArtwork, outfit, 0, neckY - 1, FrozenBrush(accent), outline, FrozenPen(detail, 1.2), bodyW / 52, bodyH / 62)) return;
+        if (DrawPart(dc, OutfitsArtwork, outfit, 0, neckY - 1, FrozenBrush(accent), outline, FrozenPen(detail, 1.2), bodyW / 40, bodyH / 52)) return;
         switch (outfit)
         {
             case "bowtie":

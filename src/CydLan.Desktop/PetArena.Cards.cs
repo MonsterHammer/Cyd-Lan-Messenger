@@ -40,6 +40,7 @@ public sealed class CardBattleSession
     public bool StageCleared { get; internal set; }
     public IReadOnlyList<CardBattle.HandCard> TheirLastCards { get; internal set; } = [];
     public IReadOnlyList<CardBattle.HandCard> MyLastCards { get; internal set; } = [];
+    public CardBattle.RoundSnapshot? LastRoundSnapshot { get; internal set; }
 
     public event Action<IReadOnlyList<CardEvent>>? RoundPlayed;
     public event Action? Ended;
@@ -176,6 +177,36 @@ public sealed partial class PetArena
         if (result is null) return null;
         Save();
         PetAction?.Invoke("spin", null);
+        return result;
+    }
+
+    public PetArcade.SlotResult? PlaySlots(int bet)
+    {
+        if (InBattle) return null;
+        var result = PetArcade.PlaySlots(Progress, bet, random);
+        if (result is null) return null;
+        Save();
+        PetAction?.Invoke(result.Payout > bet ? "dance" : result.Payout > 0 ? "hop" : "surprise", null);
+        return result;
+    }
+
+    public PetArcade.DiceResult? PlayDice(int bet, PetArcade.DicePick pick)
+    {
+        if (InBattle) return null;
+        var result = PetArcade.PlayDice(Progress, bet, pick, random);
+        if (result is null) return null;
+        Save();
+        PetAction?.Invoke(result.Won ? "flip" : "hop", null);
+        return result;
+    }
+
+    public PetArcade.ChestResult? PlayChest(int pickedIndex)
+    {
+        if (InBattle) return null;
+        var result = PetArcade.PlayChest(Progress, pickedIndex, random);
+        if (result is null) return null;
+        Save();
+        PetAction?.Invoke(result.Picked.Kind == "jackpot" ? "dance" : result.Picked.Kind == "good" ? "hop" : "surprise", null);
         return result;
     }
 
@@ -378,6 +409,9 @@ public sealed partial class PetArena
         var theirs = s.Battle.ChooseAi(1, random);
         s.TheirLastCards = theirs.Select(i => s.Them.Hand[i]).ToList();
         s.MyLastCards = mine.Select(i => s.Me.Hand[i]).ToList();
+        int spent0 = s.MyLastCards.Sum(c => PetCards.CardOf(c.CardId).Cost);
+        int spent1 = s.TheirLastCards.Sum(c => PetCards.CardOf(c.CardId).Cost);
+        s.LastRoundSnapshot = s.Battle.CaptureSnapshot(spent0, spent1);
         var events = s.Battle.PlayRound(mine, theirs);
         s.RaiseRound(events);
         if (s.Battle.Over) FinishCard(s, s.Battle.Winner < 0 ? 0 : s.Battle.Winner == 0 ? 1 : -1, "");
@@ -425,8 +459,11 @@ public sealed partial class PetArena
         s.TheirLastCards = theirs.Select(i => s.Them.Hand[i]).ToList();
         var p0 = s.MySide == 0 ? mine : theirs;
         var p1 = s.MySide == 0 ? theirs : mine;
+        int spent0 = p0.Sum(i => PetCards.CardOf(s.Battle.Sides[0].Hand[i].CardId).Cost);
+        int spent1 = p1.Sum(i => PetCards.CardOf(s.Battle.Sides[1].Hand[i].CardId).Cost);
+        s.LastRoundSnapshot = s.Battle.CaptureSnapshot(spent0, spent1);
         var events = s.Battle.PlayRound(p0, p1);
-        s.TurnDeadlineUtc = DateTime.UtcNow.AddSeconds(TurnSeconds + 8);
+        s.TurnDeadlineUtc = DateTime.UtcNow.AddSeconds(TurnSeconds + 12);
         s.RaiseRound(events);
         if (s.Battle.Over)
         {

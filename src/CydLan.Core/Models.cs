@@ -398,6 +398,7 @@ public sealed class AppSettings
     public string LogoDotColor { get; set; } = "";
     public string LogoDotEffect { get; set; } = "none";
     public string IconColor { get; set; } = "";
+    public string IconSet { get; set; } = "default";
     public string ChatSurfaceMode { get; set; } = "separate";
     public string CustomChatBackgroundColor { get; set; } = "";
     public string BubbleStyle { get; set; } = "soft";

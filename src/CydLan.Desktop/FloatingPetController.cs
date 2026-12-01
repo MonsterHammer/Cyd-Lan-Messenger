@@ -14,6 +14,8 @@ public sealed class FloatingPetController : IDisposable
     private FloatingQuickChatWindow? quickChatWindow;
     private ReminderToastWindow? reminderToast;
     private DateTime lastQuickChatDeactivatedUtc = DateTime.MinValue;
+    private int lastQuickChatSlot;
+    private int closeAnimCursor = Random.Shared.Next(FloatingQuickChatWindow.CloseAnimationCount);
     private bool disposed;
 
     /// <summary>Primary visible floating pet window (or slot 0 if created), for reminders and backwards compatibility.</summary>
@@ -130,27 +132,117 @@ public sealed class FloatingPetController : IDisposable
     public void ToggleQuickChat(int slot)
     {
         if (disposed) return;
-        if (quickChatWindow?.IsVisible == true)
+        if (quickChatWindow is { IsVisible: true })
         {
-            quickChatWindow.Hide();
+            if (!quickChatWindow.IsAnimatingClose)
+                CloseQuickChatAnimated(PetWindowFor(slot));
             return;
         }
         if ((DateTime.UtcNow - lastQuickChatDeactivatedUtc).TotalMilliseconds < 250)
             return;
 
-        var anchor = petWindows[Math.Clamp(slot, 0, PetCards.SquadSize - 1)];
+        var anchor = PetWindowFor(slot);
         if (anchor is not { IsVisible: true })
         {
             SyncVisibility();
             anchor = PrimaryVisiblePet();
         }
         if (anchor is null) return;
+        lastQuickChatSlot = anchor.PetSlot;
 
         quickChatWindow ??= new FloatingQuickChatWindow(
             model,
             openMainWindow,
-            () => lastQuickChatDeactivatedUtc = DateTime.UtcNow);
+            HandleQuickChatDeactivated);
         quickChatWindow.ShowNear(anchor.PetScreenRectDip());
+    }
+
+    private FloatingPetWindow? PetWindowFor(int slot) =>
+        petWindows[Math.Clamp(slot, 0, PetCards.SquadSize - 1)] ?? PrimaryVisiblePet();
+
+    private FloatingPetWindow? PetUnderCursor()
+    {
+        var cursor = System.Windows.Forms.Cursor.Position;
+        foreach (var w in VisiblePets())
+        {
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);
+            double x = cursor.X / dpi.DpiScaleX;
+            double y = cursor.Y / dpi.DpiScaleY;
+            var rect = w.PetScreenRectDip();
+            rect.Inflate(18, 18);
+            if (rect.Contains(x, y)) return w;
+        }
+        return null;
+    }
+
+    private bool HandleQuickChatDeactivated()
+    {
+        lastQuickChatDeactivatedUtc = DateTime.UtcNow;
+        if (quickChatWindow is not { IsVisible: true } qc || qc.IsAnimatingClose) return false;
+        var clickedPet = PetUnderCursor();
+        if (clickedPet is not null || qc.SentFilesInSession)
+        {
+            CloseQuickChatAnimated(clickedPet ?? PetWindowFor(lastQuickChatSlot));
+            return true;
+        }
+        return false;
+    }
+
+    private void CloseQuickChatAnimated(FloatingPetWindow? pet)
+    {
+        if (quickChatWindow is not { IsVisible: true } qc || qc.IsAnimatingClose) return;
+        lastQuickChatDeactivatedUtc = DateTime.UtcNow;
+        if (pet is not { IsVisible: true })
+        {
+            qc.Hide();
+            return;
+        }
+
+        bool sentFiles = qc.SentFilesInSession;
+        int style = closeAnimCursor % FloatingQuickChatWindow.CloseAnimationCount;
+        closeAnimCursor = (closeAnimCursor + 1 + Random.Shared.Next(2)) % FloatingQuickChatWindow.CloseAnimationCount;
+
+        var petRect = pet.PetScreenRectDip();
+        qc.AnimateCloseToward(petRect, style);
+
+        // Synchronized pet reaction for each creative close animation!
+        switch (style)
+        {
+            case 0: // Nom & Burp
+                pet.PlayAction("eat");
+                _ = pet.Dispatcher.InvokeAsync(async () =>
+                {
+                    await Task.Delay(900);
+                    if (disposed || !pet.IsVisible) return;
+                    pet.TriggerHop();
+                    pet.PlayAction("surprise");
+                    pet.ShowLine(sentFiles ? "*burp* Delivered!" : "*burp*");
+                });
+                break;
+            case 1: // Fold & Mailplane
+                pet.TriggerHop();
+                pet.PlayAction("spin");
+                pet.ShowLine(sentFiles ? "Special delivery! ✈" : "Zoom! ✈");
+                break;
+            case 2: // Swallow Vortex & Hiccup
+                pet.PlayAction("eat");
+                _ = pet.Dispatcher.InvokeAsync(async () =>
+                {
+                    await Task.Delay(820);
+                    if (disposed || !pet.IsVisible) return;
+                    pet.TriggerHop();
+                    pet.ShowLine(sentFiles ? "*hic!* All sent!" : "*hic!*");
+                });
+                break;
+            case 3: // Pop & Poof
+                pet.PlayAction("flip");
+                pet.ShowLine(sentFiles ? "Poof! Sent! ✨" : "Poof! ✨");
+                break;
+            default: // Stash in Pocket
+                pet.PlayAction("dance");
+                pet.ShowLine(sentFiles ? "Tucked & sent!" : "Tucked away!");
+                break;
+        }
     }
 
     private void OnPetActivity(string sender, string preview, string? peerId)

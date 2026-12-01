@@ -847,6 +847,7 @@ public static class ThemeManager
         app.Resources["IconTint"] = AppearanceOptions.TryParseHex(overrides.IconColor, out var icon)
             ? FrozenBrush(icon)
             : FrozenBrush(System.Windows.Media.Colors.Transparent);
+        IconSetCatalog.Apply(app.Resources, overrides.IconSet);
     }
 
     private static string appIconKey = "";

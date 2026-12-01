@@ -399,6 +399,13 @@
                               Visibility="{Binding SteampunkEngineEnabled, Converter={StaticResource Bool}}"/>
         <!-- Window controls drawn like Windows' own caption buttons: square, full height, red Close. -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+          <Button x:Name="UpdateAppButton" Style="{StaticResource Primary}" Height="24" Padding="10,0" Margin="0,0,8,0" FontSize="11" VerticalAlignment="Center"
+                  Click="UpdateApp_Click" Visibility="Collapsed" AutomationProperties.Name="Update CydLan">
+            <StackPanel Orientation="Horizontal">
+              <local:Glyph Data="{DynamicResource IconDownload}" Size="12" Margin="0,0,5,0" Foreground="{DynamicResource AccentInk}"/>
+              <TextBlock x:Name="UpdateAppText" Text="Update" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <Button Style="{StaticResource CaptionButton}" Foreground="{DynamicResource TitleBarInk}" Content="&#xE921;" ToolTip="Minimize" Click="Minimize_Click" AutomationProperties.Name="Minimize"/>
           <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Foreground="{DynamicResource TitleBarInk}" Content="&#xE922;" ToolTip="Maximize" Click="Maximize_Click" AutomationProperties.Name="Maximize"/>
           <Button Style="{StaticResource CaptionCloseButton}" Foreground="{DynamicResource TitleBarInk}" Content="&#xE8BB;" ToolTip="Close" Click="Close_Click" AutomationProperties.Name="Close"/>
