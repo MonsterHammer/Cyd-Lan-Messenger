@@ -120,20 +120,17 @@ public partial class MainWindow
         if (Environment.ProcessPath is not { } executable) return;
         try
         {
-            string resource = TaskbarWindowProperties.CurrentIconResource(executable);
-            if (shellIconResource == resource) return;
+            var icon = TaskbarWindowProperties.CurrentIcon(executable);
+            if (shellIconResource == icon.Resource) return;
             taskbarProperties ??= TaskbarWindowProperties.Open(hwnd);
             if (taskbarProperties is not { } properties) return;
-            if (!TaskbarWindowProperties.Set(properties, TaskbarWindowProperties.RelaunchIcon, resource)) return;
-            if (shellIconResource is null)
-            {
-                if (!TaskbarWindowProperties.SetIdentity(properties, executable, model.Preview)) return;
-            }
-            else if (IsVisible && ShowInTaskbar)
+            if (!TaskbarWindowProperties.ApplyIcon(properties, executable, model.Preview, icon)) return;
+            bool refreshButton = shellIconResource is not null;
+            shellIconResource = icon.Resource;
+            if (refreshButton && IsVisible && ShowInTaskbar)
             {
                 RegisterTaskbarButton(hwnd, refresh: true);
             }
-            shellIconResource = resource;
         }
         catch (IOException) { } // The window and tray icons still work if the shell icon cannot be cached.
         catch (UnauthorizedAccessException) { }

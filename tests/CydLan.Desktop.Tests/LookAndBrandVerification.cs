@@ -148,6 +148,7 @@ internal static partial class Program
         TestNativeMinimumSize(window);
         var stockWindowIcons = ReadNativeWindowIcons(window);
         string stockTaskbarIcon = ReadTaskbarIconResource(window);
+        string stockTaskbarGroup = ReadTaskbarProperty(window, TaskbarWindowProperties.Id);
 
         var gallery = (ListBox)prefs.FindName("AppFontGallery");
         Check(gallery.IsVisible && gallery.Items.Count >= 6, "App font gallery shows installed faces.");
@@ -202,6 +203,30 @@ internal static partial class Program
         if (prefs.IsVisible) prefs.Close();
 
         model.Settings.UiFont = ""; model.Settings.LogoColor = ""; model.Settings.IconColor = ""; model.Settings.LogoDotColor = ""; model.Settings.LogoDotEffect = "none";
+        model.Settings.LogoStyle = "paw";
+        model.Settings.LogoColor = "#FACC15";
+        model.ApplySettings();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        string pawGroup = ReadTaskbarProperty(window, TaskbarWindowProperties.Id);
+        string pawIcon = ReadTaskbarIconResource(window);
+
+        model.Settings.LogoStyle = "spark";
+        model.Settings.LogoColor = "#EF4444";
+        model.ApplySettings();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        string sparkGroup = ReadTaskbarProperty(window, TaskbarWindowProperties.Id);
+        string sparkIcon = ReadTaskbarIconResource(window);
+        Check(sparkGroup != pawGroup && sparkGroup != stockTaskbarGroup && sparkIcon != pawIcon,
+            "Switching from yellow Paw to red Spark gives Explorer a different taskbar group and icon resource.");
+
+        window.Close();
+        window = new MainWindow(model);
+        window.Show();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(ReadTaskbarProperty(window, TaskbarWindowProperties.Id) == sparkGroup && ReadTaskbarIconResource(window) == sparkIcon,
+            "Reopening the window reuses the taskbar group and icon for the selected logo.");
+
+        model.Settings.LogoColor = "";
         model.Settings.LogoStyle = LogoCatalog.Classic;
         model.ApplySettings();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -211,6 +236,7 @@ internal static partial class Program
         Check(stockWindowIcons.Small.SequenceEqual(restoredWindowIcons.Small) &&
             stockWindowIcons.Large.SequenceEqual(restoredWindowIcons.Large), "Resetting the logo restores both native window icons.");
         Check(ReadTaskbarIconResource(window) == stockTaskbarIcon, "Resetting the logo restores the stock Windows taskbar icon resource.");
+        Check(ReadTaskbarProperty(window, TaskbarWindowProperties.Id) == stockTaskbarGroup, "Resetting the logo restores the stock taskbar group.");
         window.Close();
     }
 
@@ -234,18 +260,19 @@ internal static partial class Program
             $"Windows resize limit is 800×560 at the current DPI (actual {limits.MinimumTrackSize}).");
     }
 
-    private static string ReadTaskbarIconResource(Window window)
+    private static string ReadTaskbarIconResource(Window window) => ReadTaskbarProperty(window, TaskbarWindowProperties.RelaunchIcon);
+
+    private static string ReadTaskbarProperty(Window window, TaskbarWindowProperties.PropertyKey key)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         var store = TaskbarWindowProperties.Open(hwnd) ?? throw new Exception("Windows property store is unavailable.");
         try
         {
-            var key = TaskbarWindowProperties.RelaunchIcon;
             Marshal.ThrowExceptionForHR(store.GetValue(in key, out var value));
             try
             {
                 return value.Type == (ushort)VarEnum.VT_LPWSTR && Marshal.PtrToStringUni(value.Pointer) is { } resource
-                    ? resource : throw new Exception("The taskbar icon resource is missing.");
+                    ? resource : throw new Exception("The taskbar property is missing.");
             }
             finally { PropVariantClear(ref value); }
         }
