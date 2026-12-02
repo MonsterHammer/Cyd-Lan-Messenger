@@ -25,7 +25,7 @@ public partial class PetArenaView
         Chill = Color.FromRgb(0x7D, 0xD3, 0xFC), Fury = Color.FromRgb(0xEF, 0x44, 0x44), Steel = Color.FromRgb(0xE2, 0xE8, 0xF0);
 
     private int auraTick;
-    private const int MaxFxChildren = 140;
+    private const int MaxFxChildren = 64;
     private static readonly Dictionary<Color, SolidColorBrush> BrushCache = [];
 
     private static SolidColorBrush Solid(Color c)
@@ -58,9 +58,15 @@ public partial class PetArenaView
         return element;
     }
 
+    private static T Capped<T>(T timeline) where T : Timeline
+    {
+        Timeline.SetDesiredFrameRate(timeline, 30);
+        return timeline;
+    }
+
     private void FadeOut(UIElement element, int ms, int delay = 0)
     {
-        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(delay) };
+        var fade = Capped(new DoubleAnimation(0, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(delay) });
         fade.Completed += (_, _) => FxLayer.Children.Remove(element);
         element.BeginAnimation(OpacityProperty, fade);
     }
@@ -69,7 +75,7 @@ public partial class PetArenaView
     {
         int total = fadeInMs + holdMs + fadeOutMs;
         element.Opacity = 0;
-        var anim = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(total), BeginTime = TimeSpan.FromMilliseconds(delay) };
+        var anim = Capped(new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(total), BeginTime = TimeSpan.FromMilliseconds(delay) });
         anim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         anim.KeyFrames.Add(new LinearDoubleKeyFrame(peak, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(fadeInMs))));
         anim.KeyFrames.Add(new LinearDoubleKeyFrame(peak, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(fadeInMs + holdMs))));
@@ -79,17 +85,13 @@ public partial class PetArenaView
     }
 
     private static void Move(UIElement element, DependencyProperty property, double to, int ms, IEasingFunction? ease = null, int delay = 0) =>
-        element.BeginAnimation(property, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(delay) });
+        element.BeginAnimation(property, Capped(new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(delay) }));
 
     private static readonly IEasingFunction Out = FrozenEase(new QuadraticEase { EasingMode = EasingMode.EaseOut });
     private static readonly IEasingFunction In = FrozenEase(new QuadraticEase { EasingMode = EasingMode.EaseIn });
 
-    private static Effect Glow(Color color, double blur = 12)
-    {
-        var e = new DropShadowEffect { Color = color, BlurRadius = Math.Min(blur, 14), ShadowDepth = 0, Opacity = .85 };
-        e.Freeze();
-        return e;
-    }
+    // Animated VFX skip DropShadowEffect offscreen blur passes so integrated GPUs stay smooth.
+    private static Effect? Glow(Color color, double blur = 12) => null;
 
     private static Color Darken(Color c, double factor = .55) => Color.FromRgb((byte)(c.R * factor), (byte)(c.G * factor), (byte)(c.B * factor));
 
@@ -130,16 +132,16 @@ public partial class PetArenaView
             var rot = new RotateTransform();
             shape.RenderTransformOrigin = new Point(.5, .5);
             shape.RenderTransform = rot;
-            rot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, spin, TimeSpan.FromMilliseconds(ms)));
+            rot.BeginAnimation(RotateTransform.AngleProperty, Capped(new DoubleAnimation(0, spin, TimeSpan.FromMilliseconds(ms))));
         }
-        var x = new DoubleAnimation(to.X - w / 2, TimeSpan.FromMilliseconds(ms)) { EasingFunction = In };
+        var x = Capped(new DoubleAnimation(to.X - w / 2, TimeSpan.FromMilliseconds(ms)) { EasingFunction = In });
         x.Completed += (_, _) => { FxLayer.Children.Remove(shape); tcs.TrySetResult(); };
         shape.BeginAnimation(Canvas.LeftProperty, x);
         if (arc == 0)
-            shape.BeginAnimation(Canvas.TopProperty, new DoubleAnimation(to.Y - h / 2, TimeSpan.FromMilliseconds(ms)) { EasingFunction = In });
+            shape.BeginAnimation(Canvas.TopProperty, Capped(new DoubleAnimation(to.Y - h / 2, TimeSpan.FromMilliseconds(ms)) { EasingFunction = In }));
         else
         {
-            var y = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(ms) };
+            var y = Capped(new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(ms) });
             y.KeyFrames.Add(new SplineDoubleKeyFrame(Math.Min(from.Y, to.Y) - arc - h / 2, KeyTime.FromPercent(.5), new KeySpline(.3, 0, .7, 1)));
             y.KeyFrames.Add(new SplineDoubleKeyFrame(to.Y - h / 2, KeyTime.FromPercent(1), new KeySpline(.3, 0, .7, 1)));
             shape.BeginAnimation(Canvas.TopProperty, y);
@@ -1577,7 +1579,7 @@ public partial class PetArenaView
     private void StatusAuras()
     {
         if (cardSession is not { } s || BattlePanel.Visibility != Visibility.Visible || !CardBar.IsVisible) return;
-        if (++auraTick % 12 != 0) return;
+        if (FxLayer.Children.Count >= MaxFxChildren || ++auraTick % 12 != 0) return;
         bool even = auraTick % 24 == 0;
         for (int u = 0; u < PetCards.SquadSize; u++)
         {

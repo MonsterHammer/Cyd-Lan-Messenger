@@ -8,7 +8,7 @@
   <Window.Resources><local:AvatarPathConverter x:Key="AvatarFile"/></Window.Resources>
   <Border BorderBrush="{DynamicResource Line}" BorderThickness="1">
     <Grid Margin="20,0,20,16">
-      <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="46"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="46"/></Grid.RowDefinitions>
       <Grid x:Name="TitleBar" Background="Transparent">
         <TextBlock x:Name="HeadingText" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
         <Button Style="{StaticResource Icon}" Width="30" Height="30" HorizontalAlignment="Right" ToolTip="Close" Click="Cancel_Click"><local:Glyph Data="{DynamicResource IconClose}" Size="16"/></Button>
@@ -17,7 +17,14 @@
         <TextBlock Text="Group name" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,6"/>
         <TextBox x:Name="NameBox" MaxLength="80" AutomationProperties.Name="Group name"/>
       </StackPanel>
-      <Grid Grid.Row="2">
+      <Border Grid.Row="2" Height="36" Background="{DynamicResource Input}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{DynamicResource ControlCorner}" Margin="0,0,0,12">
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="31"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <local:Glyph Data="{DynamicResource IconSearch}" Size="15" Foreground="{DynamicResource Faint}"/>
+          <TextBox x:Name="SearchBox" Grid.Column="1" Foreground="{DynamicResource Ink}" Background="Transparent" BorderThickness="0" FontSize="13" VerticalContentAlignment="Center" Padding="0,0,8,0" TextChanged="SearchBox_TextChanged" AutomationProperties.Name="Search people"/>
+          <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Text="Search" FontSize="13" Foreground="{DynamicResource Faint}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="3">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <ItemsControl x:Name="PeopleList">
             <ItemsControl.ItemTemplate><DataTemplate>
@@ -32,7 +39,7 @@
         </ScrollViewer>
         <TextBlock x:Name="EmptyText" Text="No one else is online" Foreground="{DynamicResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
       </Grid>
-      <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+      <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
         <Button Content="Cancel" Style="{StaticResource Secondary}" Click="Cancel_Click" Margin="0,0,8,0"/>
         <Button x:Name="ConfirmButton" Style="{StaticResource Primary}" Click="Confirm_Click"/>
       </StackPanel>

@@ -8,7 +8,7 @@ namespace CydLan.Desktop;
 public partial class MainWindow
 {
     private PetArenaView? petsView;
-    private readonly DispatcherTimer sidebarPetTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherTimer sidebarPetTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
     private double sidebarBreath, sidebarHop;
 
     private void InitPets()
@@ -22,8 +22,8 @@ public partial class MainWindow
         model.Arena.PropertyChanged += (_, _) => UpdateSidebarPet();
         sidebarPetTimer.Tick += (_, _) =>
         {
-            sidebarBreath = (sidebarBreath + .033 * 2.3) % (Math.PI * 20);
-            if (sidebarHop > 0) { sidebarHop += .033 * 2.1; if (sidebarHop >= 1) sidebarHop = 0; }
+            sidebarBreath = (sidebarBreath + .05 * 2.3) % (Math.PI * 20);
+            if (sidebarHop > 0) { sidebarHop += .05 * 2.1; if (sidebarHop >= 1) sidebarHop = 0; }
             SidebarPetVisual.SetMotionState(sidebarBreath, 0, sidebarHop, 0, 1, false, false, false, true, false, model.Settings.Status);
         };
         IsVisibleChanged += (_, _) => UpdateSidebarPet();
@@ -41,7 +41,8 @@ public partial class MainWindow
 
     private void UpdateSidebarPet()
     {
-        if (model.PetsOpen && IsVisible)
+        bool inMatch = model.Arena.Current is not null || model.Arena.CurrentCard is not null || model.Arena.CurrentTrade is not null;
+        if (model.PetsOpen && IsVisible && !inMatch)
         {
             SidebarPetVisual.PetStyle = model.Arena.BattleLook;
             if (SystemParameters.ClientAreaAnimation && !sidebarPetTimer.IsEnabled) sidebarPetTimer.Start();

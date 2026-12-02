@@ -69,8 +69,9 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
 
     private readonly MainViewModel model;
     private readonly PetArena arena;
-    private readonly DispatcherTimer anim = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherTimer anim = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly DispatcherTimer slow = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly System.Diagnostics.Stopwatch animClock = new();
     private readonly StagePet left, right;
     private readonly StagePet[] leftTeam, rightTeam, allSixPets, duoPets;
     private int selectedPetIndex;
@@ -155,13 +156,14 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         {
             if (IsVisible)
             {
+                animClock.Restart();
                 anim.Start(); slow.Start();
                 if (arena.CurrentTrade is { } trade) { if (tradeSession != trade) ShowTrade(trade); }
                 else if (arena.CurrentCard is { } card) { if (cardSession != card) ShowCardBattle(card); }
                 else if (arena.Current is { } current) { if (session != current) ShowBattle(current); }
                 else ShowLobby();
             }
-            else { anim.Stop(); slow.Stop(); }
+            else { anim.Stop(); slow.Stop(); animClock.Reset(); }
         };
     }
 
@@ -854,16 +856,15 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         var tcs = new TaskCompletionSource();
         var orb = new Ellipse
         {
-            Width = radius * 2, Height = radius * 2,
-            Fill = new RadialGradientBrush(Colors.White, color) { GradientOrigin = new Point(.35, .35) },
-            Effect = new DropShadowEffect { Color = color, BlurRadius = 18, ShadowDepth = 0, Opacity = .9 }
+            Width = radius * 2.4, Height = radius * 2.4,
+            Fill = SoftGlowBrush(Colors.White, color)
         };
         FxLayer.Children.Add(orb);
-        var tx = new DoubleAnimation(from.X - radius, to.X - radius, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
-        var ty = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(ms) };
-        ty.KeyFrames.Add(new SplineDoubleKeyFrame(Math.Min(from.Y, to.Y) - 50 - radius, KeyTime.FromPercent(.5), new KeySpline(.3, 0, .7, 1)));
-        ty.KeyFrames.Add(new SplineDoubleKeyFrame(to.Y - radius, KeyTime.FromPercent(1), new KeySpline(.3, 0, .7, 1)));
-        Canvas.SetTop(orb, from.Y - radius);
+        var tx = Capped(new DoubleAnimation(from.X - radius * 1.2, to.X - radius * 1.2, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
+        var ty = Capped(new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(ms) });
+        ty.KeyFrames.Add(new SplineDoubleKeyFrame(Math.Min(from.Y, to.Y) - 50 - radius * 1.2, KeyTime.FromPercent(.5), new KeySpline(.3, 0, .7, 1)));
+        ty.KeyFrames.Add(new SplineDoubleKeyFrame(to.Y - radius * 1.2, KeyTime.FromPercent(1), new KeySpline(.3, 0, .7, 1)));
+        Canvas.SetTop(orb, from.Y - radius * 1.2);
         tx.Completed += (_, _) => { FxLayer.Children.Remove(orb); tcs.TrySetResult(); };
         orb.BeginAnimation(Canvas.LeftProperty, tx);
         orb.BeginAnimation(Canvas.TopProperty, ty);
@@ -888,35 +889,37 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         {
             Width = len, Height = 34, RadiusX = 17, RadiusY = 17,
             Fill = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(0, color.R, color.G, color.B), 0), new(color, .25), new(Colors.White, .5), new(color, .75), new(Color.FromArgb(0, color.R, color.G, color.B), 1) }, 90),
-            Effect = new DropShadowEffect { Color = color, BlurRadius = 28, ShadowDepth = 0, Opacity = 1 },
             RenderTransformOrigin = new Point(from.X < to.X ? 0 : 1, .5),
             RenderTransform = new ScaleTransform(0, 1)
         };
         Canvas.SetLeft(beam, Math.Min(from.X, to.X));
         Canvas.SetTop(beam, (from.Y + to.Y) / 2 - 17);
         FxLayer.Children.Add(beam);
-        ((ScaleTransform)beam.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
+        ((ScaleTransform)beam.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, Capped(new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))));
         await Task.Delay(260);
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(380));
+        var fade = Capped(new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(380)));
         fade.Completed += (_, _) => FxLayer.Children.Remove(beam);
         beam.BeginAnimation(OpacityProperty, fade);
-        ((ScaleTransform)beam.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 1.8, TimeSpan.FromMilliseconds(380)));
+        ((ScaleTransform)beam.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, Capped(new DoubleAnimation(1, 1.8, TimeSpan.FromMilliseconds(380))));
     }
 
     private void Burst(Point at, Color color, int count)
     {
+        if (FxLayer.Children.Count > MaxFxChildren) count = Math.Min(count, 4);
         var rnd = Random.Shared;
+        var whiteBrush = Solid(Colors.White);
+        var colorBrush = Solid(color);
         for (int i = 0; i < count; i++)
         {
             double r = 2.5 + rnd.NextDouble() * 4;
-            var dot = new Ellipse { Width = r * 2, Height = r * 2, Fill = new SolidColorBrush(i % 3 == 0 ? Colors.White : color) };
+            var dot = new Ellipse { Width = r * 2, Height = r * 2, Fill = i % 3 == 0 ? whiteBrush : colorBrush };
             Canvas.SetLeft(dot, at.X - r); Canvas.SetTop(dot, at.Y - r);
             FxLayer.Children.Add(dot);
             double ang = rnd.NextDouble() * Math.PI * 2, dist = 30 + rnd.NextDouble() * 50;
             var dur = TimeSpan.FromMilliseconds(420 + rnd.Next(240));
-            var ax = new DoubleAnimation(at.X - r + Math.Cos(ang) * dist, dur) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-            var ay = new DoubleAnimation(at.Y - r + Math.Sin(ang) * dist + 14, dur) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-            var fade = new DoubleAnimation(1, 0, dur);
+            var ax = Capped(new DoubleAnimation(at.X - r + Math.Cos(ang) * dist, dur) { EasingFunction = Out });
+            var ay = Capped(new DoubleAnimation(at.Y - r + Math.Sin(ang) * dist + 14, dur) { EasingFunction = Out });
+            var fade = Capped(new DoubleAnimation(1, 0, dur));
             fade.Completed += (_, _) => FxLayer.Children.Remove(dot);
             dot.BeginAnimation(Canvas.LeftProperty, ax);
             dot.BeginAnimation(Canvas.TopProperty, ay);
@@ -926,13 +929,13 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
 
     private void Ring(Point at, Color color, double size)
     {
-        var ring = new Ellipse { Width = size, Height = size, Stroke = new SolidColorBrush(color), StrokeThickness = 4, RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(.2, .2) };
+        var ring = new Ellipse { Width = size, Height = size, Stroke = Solid(color), StrokeThickness = 4, RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(.2, .2) };
         Canvas.SetLeft(ring, at.X - size / 2); Canvas.SetTop(ring, at.Y - size / 2);
         FxLayer.Children.Add(ring);
-        var grow = new DoubleAnimation(.2, 1.2, TimeSpan.FromMilliseconds(380)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+        var grow = Capped(new DoubleAnimation(.2, 1.2, TimeSpan.FromMilliseconds(380)) { EasingFunction = Out });
         ((ScaleTransform)ring.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         ((ScaleTransform)ring.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(380));
+        var fade = Capped(new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(380)));
         fade.Completed += (_, _) => FxLayer.Children.Remove(ring);
         ring.BeginAnimation(OpacityProperty, fade);
     }
@@ -942,13 +945,12 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         var at = CenterOf(pet);
         var bubble = new Ellipse
         {
-            Width = 150, Height = 130, StrokeThickness = 3, Stroke = new SolidColorBrush(color),
-            Fill = new RadialGradientBrush(Color.FromArgb(10, color.R, color.G, color.B), Color.FromArgb(90, color.R, color.G, color.B)),
-            Effect = new DropShadowEffect { Color = color, BlurRadius = 16, ShadowDepth = 0, Opacity = .8 }
+            Width = 150, Height = 130, StrokeThickness = 3, Stroke = Solid(color),
+            Fill = new RadialGradientBrush(Color.FromArgb(10, color.R, color.G, color.B), Color.FromArgb(90, color.R, color.G, color.B))
         };
         Canvas.SetLeft(bubble, at.X - 75); Canvas.SetTop(bubble, at.Y - 72);
         FxLayer.Children.Add(bubble);
-        var anim = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(1300) };
+        var anim = Capped(new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(1300) });
         anim.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(.15)));
         anim.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(.7)));
         anim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
@@ -961,15 +963,16 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     {
         var at = CenterOf(pet);
         var rnd = Random.Shared;
+        var brush = Solid(color);
         for (int i = 0; i < 9; i++)
         {
-            var plus = new TextBlock { Text = "+", FontSize = 14 + rnd.Next(10), FontWeight = FontWeights.Black, Foreground = new SolidColorBrush(color) };
+            var plus = new TextBlock { Text = "+", FontSize = 14 + rnd.Next(10), FontWeight = FontWeights.Black, Foreground = brush };
             double x = at.X - 50 + rnd.NextDouble() * 100, y = at.Y + 10 - rnd.NextDouble() * 30;
             Canvas.SetLeft(plus, x); Canvas.SetTop(plus, y);
             FxLayer.Children.Add(plus);
             var dur = TimeSpan.FromMilliseconds(700 + rnd.Next(300));
-            plus.BeginAnimation(Canvas.TopProperty, new DoubleAnimation(y - 50 - rnd.Next(30), dur));
-            var fade = new DoubleAnimation(1, 0, dur) { BeginTime = TimeSpan.FromMilliseconds(rnd.Next(150)) };
+            plus.BeginAnimation(Canvas.TopProperty, Capped(new DoubleAnimation(y - 50 - rnd.Next(30), dur)));
+            var fade = Capped(new DoubleAnimation(1, 0, dur) { BeginTime = TimeSpan.FromMilliseconds(rnd.Next(150)) });
             fade.Completed += (_, _) => FxLayer.Children.Remove(plus);
             plus.BeginAnimation(OpacityProperty, fade);
         }
@@ -979,42 +982,41 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
     {
         var label = new TextBlock
         {
-            Text = text, FontSize = size, FontWeight = FontWeights.Black, Foreground = new SolidColorBrush(color),
-            Effect = new DropShadowEffect { Color = Colors.White, BlurRadius = 4, ShadowDepth = 0, Opacity = 1 },
+            Text = text, FontSize = size, FontWeight = FontWeights.Black, Foreground = Solid(color),
             RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(.4, .4)
         };
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(label, at.X - label.DesiredSize.Width / 2);
         Canvas.SetTop(label, at.Y - label.DesiredSize.Height / 2);
         FxLayer.Children.Add(label);
-        var pop = new DoubleAnimation(.4, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .8 } };
+        var pop = Capped(new DoubleAnimation(.4, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .8 } });
         ((ScaleTransform)label.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, pop);
         ((ScaleTransform)label.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, pop);
-        label.BeginAnimation(Canvas.TopProperty, new DoubleAnimation(at.Y - label.DesiredSize.Height / 2 - 42, TimeSpan.FromMilliseconds(1000)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(350)) { BeginTime = TimeSpan.FromMilliseconds(700) };
+        label.BeginAnimation(Canvas.TopProperty, Capped(new DoubleAnimation(at.Y - label.DesiredSize.Height / 2 - 42, TimeSpan.FromMilliseconds(1000)) { EasingFunction = Out }));
+        var fade = Capped(new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(350)) { BeginTime = TimeSpan.FromMilliseconds(700) });
         fade.Completed += (_, _) => FxLayer.Children.Remove(label);
         label.BeginAnimation(OpacityProperty, fade);
     }
 
     private static void Fade(UIElement element, double to, int ms) =>
-        element.BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { FillBehavior = FillBehavior.HoldEnd });
+        element.BeginAnimation(OpacityProperty, Capped(new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { FillBehavior = FillBehavior.HoldEnd }));
 
     private void Confetti()
     {
         var rnd = Random.Shared;
         Color[] colors = [Color.FromRgb(0xF4, 0x72, 0xB6), Color.FromRgb(0xFA, 0xCC, 0x15), Color.FromRgb(0x34, 0xD3, 0x99), Color.FromRgb(0x60, 0xA5, 0xFA), Color.FromRgb(0xA7, 0x8B, 0xFA)];
-        for (int i = 0; i < 46; i++)
+        for (int i = 0; i < 36; i++)
         {
-            var bit = new Rectangle { Width = 6, Height = 10, Fill = new SolidColorBrush(colors[i % colors.Length]), RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(rnd.Next(360)) };
+            var bit = new Rectangle { Width = 6, Height = 10, Fill = Solid(colors[i % colors.Length]), RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(rnd.Next(360)) };
             double x = rnd.NextDouble() * StageW;
             Canvas.SetLeft(bit, x); Canvas.SetTop(bit, -12);
             FxLayer.Children.Add(bit);
             var dur = TimeSpan.FromMilliseconds(1400 + rnd.Next(1200));
-            var fall = new DoubleAnimation(-12, StageH + 12, dur) { BeginTime = TimeSpan.FromMilliseconds(rnd.Next(500)) };
+            var fall = Capped(new DoubleAnimation(-12, StageH + 12, dur) { BeginTime = TimeSpan.FromMilliseconds(rnd.Next(500)) });
             fall.Completed += (_, _) => FxLayer.Children.Remove(bit);
             bit.BeginAnimation(Canvas.TopProperty, fall);
-            bit.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(x, x + rnd.Next(-60, 60), dur));
-            ((RotateTransform)bit.RenderTransform).BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, rnd.Next(360, 1080), dur));
+            bit.BeginAnimation(Canvas.LeftProperty, Capped(new DoubleAnimation(x, x + rnd.Next(-60, 60), dur)));
+            ((RotateTransform)bit.RenderTransform).BeginAnimation(RotateTransform.AngleProperty, Capped(new DoubleAnimation(0, rnd.Next(360, 1080), dur)));
         }
     }
 
@@ -1022,7 +1024,11 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
 
     private void Animate()
     {
-        const double dt = .033;
+        double dt = animClock.IsRunning ? Math.Clamp(animClock.Elapsed.TotalSeconds, .01, .1) : .045;
+        animClock.Restart();
+        var targetInterval = LobbyPanel.Visibility == Visibility.Visible ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMilliseconds(40);
+        if (anim.Interval != targetInterval) anim.Interval = targetInterval;
+
         breath = (breath + dt * 2.3) % (Math.PI * 20);
         blinkClock += dt;
         if (blink == 0 && blinkClock >= nextBlink) { blinkClock = 0; blinkDown = true; blink = .25; nextBlink = 2.4 + Random.Shared.NextDouble() * 2.6; }
@@ -1035,6 +1041,7 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         if (LobbyPanel.Visibility == Visibility.Visible)
         {
             if (lobbyHop > 0) { lobbyHop += dt * 2.1; if (lobbyHop >= 1) lobbyHop = 0; }
+            if (!MyPetVisual.IsVisible) return;
             if (DateTime.UtcNow > lobbyMoodUntil)
             {
                 MyPetVisual.SetMood("");
@@ -1047,6 +1054,7 @@ public partial class PetArenaView : System.Windows.Controls.UserControl
         foreach (var pet in ActiveStagePets())
         {
             if (pet.Hop > 0) { pet.Hop += dt * 2.2; if (pet.Hop >= 1) pet.Hop = 0; }
+            if (!pet.Visual.IsVisible) continue;
             string mood = pet.Fainted ? PetMood.Fainted
                 : DateTime.UtcNow < pet.TempUntil ? pet.TempMood
                 : pet.MaxHp > 0 && pet.ShownHp * 100 / pet.MaxHp < 30 ? PetMood.Nervous

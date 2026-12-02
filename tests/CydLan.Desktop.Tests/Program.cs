@@ -3464,6 +3464,11 @@ internal static partial class Program
             Check(FindText(picker, "Forward") is not null, "Forward picker must show Forward heading/button.");
             Check(picker.SelectedIds.Single() == carol.Settings.UserId, "Forward picker must select Carol.");
             Capture(picker, Path.Combine(artifacts, "forward-picker.png"));
+            picker.SetSearch("Carol");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(FindVisibleText(picker, "Forward Carol") is not null && FindVisibleText(picker, "Forward Alice") is null, "Forward picker search must filter people.");
+            Check(picker.SelectedIds.Single() == carol.Settings.UserId, "Forward picker search must preserve selection.");
+            Capture(picker, Path.Combine(artifacts, "forward-picker-search.png"));
             picker.Close();
             window.Close();
 

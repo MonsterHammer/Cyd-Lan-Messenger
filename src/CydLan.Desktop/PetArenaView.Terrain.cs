@@ -18,6 +18,7 @@ namespace CydLan.Desktop;
 public partial class PetArenaView
 {
     private (string Element, string Place, int StageNumber, bool Boss)? terrainSpec;
+    private ((string Element, string Place, int StageNumber, bool Boss) Spec, int Width, int Height, bool Is3v3)? lastTerrainRender;
 
     private static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
     private static Color Mix(Color a, Color b, double t) => Color.FromRgb(
@@ -52,15 +53,20 @@ public partial class PetArenaView
         SkyBottom.Color = Mix(skyBot, moodTint, Math.Min(.35, depth * .6));
         GroundTop.Color = Mix(gTop, moodTint, Math.Min(.32, depth * .5));
         GroundBottom.Color = Mix(gBot, moodTint, Math.Min(.42, depth * .6));
+        lastTerrainRender = null;
         RedrawTerrain();
     }
 
     private void RedrawTerrain()
     {
-        if (TerrainLayer is null || terrainSpec is not var (element, place, stageNumber, boss)) return;
-        TerrainLayer.Children.Clear();
+        if (TerrainLayer is null || terrainSpec is not { } spec) return;
         double w = StageW, h = StageH;
         if (w <= 10 || h <= 10) return;
+        var key = (spec, (int)Math.Round(w), (int)Math.Round(h), cardSession is not null);
+        if (lastTerrainRender == key && TerrainLayer.Children.Count > 0) return;
+        lastTerrainRender = key;
+        var (element, place, stageNumber, boss) = spec;
+        TerrainLayer.Children.Clear();
 
         // Cache the entire static procedural background as a single GPU texture so 30/60fps combat animations stay silky-smooth.
         TerrainLayer.CacheMode ??= new BitmapCache { EnableClearType = false, RenderAtScale = 1 };
