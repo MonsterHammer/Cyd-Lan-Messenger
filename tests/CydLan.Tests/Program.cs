@@ -1035,6 +1035,11 @@ static Task TestStore()
         var store = new LocalStore(directory); var settings = store.LoadSettings(); store.SaveSettings(settings);
         Check(store.LoadSettings().UserId == settings.UserId, "Identity must remain stable across restarts.");
         store.SaveHistory([new() { Text = "Saved locally", PeerId = "test" }]); Check(store.LoadHistory().Single().Text == "Saved locally", "History must round-trip.");
+        var now = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(8));
+        var sameYear = new DateTimeOffset(2026, 12, 2, 9, 50, 0, TimeSpan.FromHours(8));
+        var priorYear = new DateTimeOffset(2025, 11, 15, 21, 5, 0, TimeSpan.FromHours(8));
+        Check(ChatMessage.FormatTimeLabel(sameYear, now) == sameYear.ToLocalTime().ToString("MMM d, h:mm tt"), "Same-year message timestamp must include the date and time.");
+        Check(ChatMessage.FormatTimeLabel(priorYear, now) == priorYear.ToLocalTime().ToString("MMM d, yyyy, h:mm tt"), "Prior-year message timestamp must include the date, year, and time.");
         store.SaveDrafts(new Dictionary<string, string> { ["test"] = "Unsent draft 你好", ["empty"] = "" });
         Check(store.LoadDrafts().Count == 1 && store.LoadDrafts()["test"] == "Unsent draft 你好", "Only nonempty per-contact drafts should survive a restart.");
         File.WriteAllText(Path.Combine(directory, "history.json"), "broken json"); Check(store.LoadHistory().Count == 0, "Corrupt history must not prevent startup.");

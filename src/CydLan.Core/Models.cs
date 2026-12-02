@@ -78,7 +78,12 @@ public sealed class ChatMessage : Observable
     /// <summary>The message (or its file) did not get through: shown in the warning colour.</summary>
     public bool DeliveryProblem => Delivery is "Declined" or "Cancelled" or "Aborted" or "Interrupted" or "Unconfirmed" or "Unavailable" || Delivery.StartsWith("Failed", StringComparison.Ordinal) || Delivery.StartsWith("Not sent", StringComparison.Ordinal);
     public bool CanRetry => Outgoing && !Broadcast && ImagePath.Length == 0 && FileName.Length == 0 && CardId.Length == 0 && Delivery is "Failed" or "Unconfirmed";
-    public string TimeLabel => Time.ToLocalTime().ToString("h:mm tt");
+    public string TimeLabel => FormatTimeLabel(Time, DateTimeOffset.Now);
+    public static string FormatTimeLabel(DateTimeOffset time, DateTimeOffset now)
+    {
+        DateTimeOffset local = time.ToLocalTime();
+        return local.ToString(local.Year == now.ToLocalTime().Year ? "MMM d, h:mm tt" : "MMM d, yyyy, h:mm tt");
+    }
     /// <summary>Local copy of an image sent or received in this conversation; empty for text messages.</summary>
     private string imagePath = "";
     public string ImagePath { get => imagePath; set { if (Set(ref imagePath, value)) { Changed(nameof(HasImage)); Changed(nameof(CanRetry)); } } }
