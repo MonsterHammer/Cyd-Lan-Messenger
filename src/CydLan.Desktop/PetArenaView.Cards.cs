@@ -285,15 +285,17 @@ public partial class PetArenaView
         var tourney = arena.CurrentTournament;
         shownTourneySlot = tourney.Slot;
         var tourneyElement = PetGame.ElementOf(tourney.Element);
-        int currentRound = p.TournamentSlot == tourney.Slot ? p.TournamentRound : 0;
-        bool clearedSlot = p.TournamentWonSlot == tourney.Slot;
-        TourneySlotText.Text = clearedSlot
-            ? $"Round {currentRound + 1}/{PetTournament.RoundsPerTournament} · Cleared · Wins: {p.TournamentWins}"
-            : $"Round {currentRound + 1}/{PetTournament.RoundsPerTournament} · Wins: {p.TournamentWins}";
+        bool sameRunPlace = p.TournamentSlot == tourney.Slot && (p.TournamentRunPlace == 0 || p.TournamentRunPlace == tourney.PlaceNumber);
+        int currentRound = sameRunPlace ? p.TournamentRound : 0;
+        bool clearedPlace = PetTournament.IsPlaceCleared(p, tourney.PlaceNumber);
+        TourneySlotText.Text = clearedPlace
+            ? $"Place {tourney.PlaceNumber}/{PetTournament.Places.Count} · Lv {tourney.RecommendedLevel}+ · Round {currentRound + 1}/{PetTournament.RoundsPerTournament} · Cleared · Wins: {p.TournamentWins}"
+            : $"Place {tourney.PlaceNumber}/{PetTournament.Places.Count} · Lv {tourney.RecommendedLevel}+ · Round {currentRound + 1}/{PetTournament.RoundsPerTournament} · Wins: {p.TournamentWins}";
         TourneyNameText.Text = tourney.Name;
         TourneyBadgeText.Text = tourneyElement.Name;
         TourneyBadge.Background = BrushOf(tourneyElement.Color);
         RefreshTournamentTimer();
+        RenderTournamentMap();
         RenderTournamentBracket(tourney);
         TournamentFights.ItemsSource = tourney.Bracket.Select(c =>
         {
@@ -563,7 +565,7 @@ public partial class PetArenaView
         {
             RightLevel.Text = $"{tc.RoundName} · {PetGame.ElementOf(tev.Element).Name}";
             LogText.Text = $"{tev.Name}: {s.OpponentName} squad steps up!";
-            PaintTerrain(tev.Element, tev.Name, (tc.Round + 1) * 5, tc.Round == PetTournament.RoundsPerTournament - 1);
+            PaintTerrain(tev.Element, tev.PlaceName.Length > 0 ? tev.PlaceName : tev.Name, tev.PlaceNumber + tc.Round * 2, tc.Round == PetTournament.RoundsPerTournament - 1);
         }
         else
         {
@@ -2375,6 +2377,7 @@ public partial class PetArenaView
         if (s.Drop is { } drop) reward += $"\nFound {drop.Name} ({RarityName(drop.Rarity)})";
         if (s.StageCleared && s.Stage is { } st) reward += $"\nStage {st.Number} cleared";
         if (s.TournamentChampion && s.Tournament is { } tev) reward += $"\n{tev.Name} won";
+        if (!string.IsNullOrEmpty(s.TournamentUnlockedPlace)) reward += $"\n{s.TournamentUnlockedPlace} unlocked";
         ResultReward.Text = reward;
         ResultReward.TextAlignment = TextAlignment.Center;
         RematchButton.Visibility = !s.IsLan || model.Peers.Any(p => p.Id == s.PeerId && p.Online) ? Visibility.Visible : Visibility.Collapsed;

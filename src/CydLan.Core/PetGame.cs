@@ -79,6 +79,16 @@ public sealed class PetProgress
     public int TournamentRound { get; set; }
     public string TournamentWonSlot { get; set; } = "";
     public int TournamentWins { get; set; }
+    /// <summary>Selected default tournament place (1-based) on the circuit map.</summary>
+    public int TournamentPlace { get; set; } = 1;
+    /// <summary>Highest unlocked tournament place (1-based) in the default circuit.</summary>
+    public int TournamentUnlocked { get; set; } = 1;
+    /// <summary>Place number that <see cref="TournamentRound"/> belongs to (0 = legacy/place 1).</summary>
+    public int TournamentRunPlace { get; set; }
+    /// <summary>Place number cleared during <see cref="TournamentWonSlot"/> (0 = legacy/place 1).</summary>
+    public int TournamentWonPlace { get; set; }
+    /// <summary>Place IDs cleared at least once in the default tournament circuit.</summary>
+    public List<string> TournamentClearedPlaces { get; set; } = [];
 }
 
 public sealed record PetFood(string Id, string Name, int Price, int Fullness, int Xp, string Boost);
@@ -245,6 +255,15 @@ public static class PetGame
         p.TournamentSlot ??= ""; p.TournamentWonSlot ??= "";
         p.TournamentRound = Math.Clamp(p.TournamentRound, 0, PetTournament.RoundsPerTournament - 1);
         p.TournamentWins = Math.Max(0, p.TournamentWins);
+        p.TournamentClearedPlaces = (p.TournamentClearedPlaces ?? [])
+            .Where(id => PetTournament.PlaceById(id) is not null)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        int minUnlocked = Math.Min(PetTournament.Places.Count, p.TournamentClearedPlaces.Count + 1);
+        p.TournamentUnlocked = Math.Clamp(Math.Max(p.TournamentUnlocked, minUnlocked), 1, PetTournament.Places.Count);
+        p.TournamentPlace = Math.Clamp(p.TournamentPlace, 1, p.TournamentUnlocked);
+        p.TournamentRunPlace = p.TournamentRunPlace <= 0 ? 0 : Math.Clamp(p.TournamentRunPlace, 1, PetTournament.Places.Count);
+        p.TournamentWonPlace = p.TournamentWonPlace <= 0 ? 0 : Math.Clamp(p.TournamentWonPlace, 1, PetTournament.Places.Count);
         PetCards.Normalize(p);
         SyncSlot0(p);
     }

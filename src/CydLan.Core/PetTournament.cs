@@ -3,15 +3,37 @@ using System.Globalization;
 namespace CydLan.Core;
 
 /// <summary>
-/// Local time-based 3v3 tournament bracket so players can reliably grind coins, XP, and cards. Each local hour hosts
-/// a themed 3-round bracket scaled to the player's own strength.
+/// Default 3v3 tournament circuit shared across all users: 50 ordered map venues with escalating enemy stats and
+/// card tiers, each hosting an 8-team single-elimination bracket refreshed hourly.
 /// </summary>
 public static class PetTournament
 {
     public const int RoundsPerTournament = 3;
+    private const long CircuitSeed = 0x544F55524E4559L;
+
+    public sealed record Place(
+        int Number,
+        string Id,
+        string Name,
+        string Element,
+        int BonusBase,
+        int RarityCap,
+        int RecommendedLevel,
+        double MapX,
+        double MapY);
 
     public sealed record Contender(int Round, string RoundName, string Name, string Element, IReadOnlyList<PetWorld.EnemyUnit> Units, int LookSeed);
-    public sealed record Event(string Slot, string Name, string Element, DateTime EndsLocal, IReadOnlyList<Contender> Bracket);
+
+    public sealed record Event(
+        string Slot,
+        string Name,
+        string Element,
+        DateTime EndsLocal,
+        IReadOnlyList<Contender> Bracket,
+        int PlaceNumber = 1,
+        string PlaceId = "",
+        string PlaceName = "",
+        int RecommendedLevel = 1);
 
     /// <summary>One participant slot inside the visual 8-team single-elimination bracket.</summary>
     public sealed record BracketEntrant(string Name, string Element, int LookSeed, bool IsPlayer, bool Known = true);
@@ -26,8 +48,105 @@ public static class PetTournament
         BracketMatch Final,
         BracketEntrant? Champion);
 
+    private static readonly (string Name, string Element)[] DefaultVenues =
+    [
+        ("Clover Fairgrounds", "leaf"),
+        ("Harbor Ring", "tide"),
+        ("Lantern Pavilion", "light"),
+        ("Spark Bowl", "volt"),
+        ("Caldera Coliseum", "blaze"),
+        ("Frostbite Rink", "frost"),
+        ("Obsidian Sanctum", "shadow"),
+        ("Willow Courtyard", "leaf"),
+        ("Tidepool Stage", "tide"),
+        ("Sunstone Plaza", "light"),
+        ("Dynamo Yard", "volt"),
+        ("Cinder Pit", "blaze"),
+        ("Glacier Crest", "frost"),
+        ("Moonlit Courtyard", "shadow"),
+        ("Petal Pavilion", "leaf"),
+        ("Coral Pier", "tide"),
+        ("Golden Arch", "light"),
+        ("Copper Circuit", "volt"),
+        ("Ember Foundry", "blaze"),
+        ("Crystal Icehall", "frost"),
+        ("Velvet Hollow", "shadow"),
+        ("Bramble Ring", "leaf"),
+        ("Driftwood Arena", "tide"),
+        ("Dawn Terrace", "light"),
+        ("Thunder Spire", "volt"),
+        ("Ash Crown", "blaze"),
+        ("Aurora Ridge", "frost"),
+        ("Eclipse Keep", "shadow"),
+        ("Fern Citadel", "leaf"),
+        ("Monsoon Dock", "tide"),
+        ("Halo Atrium", "light"),
+        ("Arc Reactor", "volt"),
+        ("Magma Bridge", "blaze"),
+        ("Permafrost Vault", "frost"),
+        ("Midnight Bazaar", "shadow"),
+        ("Elderwood Dome", "leaf"),
+        ("Abyssal Reef", "tide"),
+        ("Prism Gallery", "light"),
+        ("Tesla Terrace", "volt"),
+        ("Solar Kiln", "blaze"),
+        ("Hailstone Peak", "frost"),
+        ("Phantom Manor", "shadow"),
+        ("Emerald Canopy", "leaf"),
+        ("Maelstrom Quay", "tide"),
+        ("Seraph Steps", "light"),
+        ("Nimbus Grid", "volt"),
+        ("Inferno Spire", "blaze"),
+        ("Boreal Throne", "frost"),
+        ("Void Bastion", "shadow"),
+        ("Grand Apex", "light")
+    ];
+
+    /// <summary>Ordered 50-stop default tournament circuit for all users: win one venue's Final to unlock the next.</summary>
+    public static IReadOnlyList<Place> Places { get; } = BuildPlaces();
+
+    private static IReadOnlyList<Place> BuildPlaces()
+    {
+        var list = new List<Place>(DefaultVenues.Length);
+        int count = DefaultVenues.Length;
+        for (int i = 0; i < count; i++)
+        {
+            int n = i + 1;
+            var (name, element) = DefaultVenues[i];
+            string id = name.ToLowerInvariant().Replace(' ', '-');
+            int bonusBase = (int)Math.Round(i * 13.0 / (count - 1));
+            int rarityCap = n switch
+            {
+                <= 5 => 0,
+                <= 16 => 1,
+                <= 34 => 2,
+                _ => 3
+            };
+            int recLevel = n == 1 ? 1 : (int)Math.Round(1 + Math.Pow(i / (double)(count - 1), 1.65) * 199);
+            double mapX = i / (double)(count - 1);
+            // Smooth wave across two clear horizontal bands so consecutive nodes alternate up and down cleanly.
+            double mapY = (i % 2 == 0) ? 0.68 : 0.28;
+            list.Add(new Place(n, id, name, element, bonusBase, rarityCap, recLevel, mapX, mapY));
+        }
+        return list;
+    }
+
     private static readonly string[] RoundNames = ["Quarterfinal", "Semifinal", "Final"];
-    private static readonly string[] Names = ["Ace", "Rookie", "Scout", "Spark", "Pip", "Clover", "Dash", "Pebble", "Mochi", "Breeze", "Comet", "Echo"];
+    private static readonly string[] Names = ["Ace", "Rookie", "Scout", "Spark", "Pip", "Clover", "Dash", "Pebble", "Mochi", "Breeze", "Comet", "Echo", "Flint", "Nimbus", "Sable", "Volt"];
+
+    public static Place PlaceFor(int number) => Places[Math.Clamp(number, 1, Places.Count) - 1];
+
+    public static Place? PlaceById(string? id) => string.IsNullOrWhiteSpace(id) ? null : Places.FirstOrDefault(p => p.Id == id);
+
+    public static bool IsPlaceUnlocked(PetProgress p, int placeNumber) =>
+        placeNumber >= 1 && placeNumber <= Math.Clamp(p.TournamentUnlocked, 1, Places.Count);
+
+    public static bool IsPlaceCleared(PetProgress p, int placeNumber)
+    {
+        var place = PlaceFor(placeNumber);
+        return placeNumber < p.TournamentUnlocked
+            || (p.TournamentClearedPlaces?.Contains(place.Id, StringComparer.Ordinal) ?? false);
+    }
 
     public static string SlotFor(DateTime localNow) => localNow.ToString("yyyy-MM-dd-HH", CultureInfo.InvariantCulture);
 
@@ -46,55 +165,53 @@ public static class PetTournament
         return new BattleRng(h).Next();
     }
 
-    private static string PeriodName(int hour) => hour switch
+    public static int BonusFor(Place place, int round)
     {
-        >= 5 and <= 11 => "Morning",
-        >= 12 and <= 16 => "Midday",
-        >= 17 and <= 20 => "Evening",
-        _ => "Night"
+        int step = (int)Math.Round((place.Number - 1) * 42.0 / (Places.Count - 1));
+        return (step + round) / 3 + round;
+    }
+
+    private static int RarityCapFor(Place place, int round) => round switch
+    {
+        0 => Math.Max(0, place.RarityCap - (place.Number is >= 6 and <= 10 or >= 17 and <= 24 or >= 35 and <= 41 ? 1 : 0)),
+        1 => place.RarityCap,
+        _ => Math.Min(3, place.RarityCap + (place.Number is <= 5 or >= 12 and <= 16 or >= 28 and <= 34 ? 1 : 0))
     };
 
-    public static Event EventFor(PetProgress p, DateTime localNow)
+    public static Event EventFor(PetProgress p, DateTime localNow) =>
+        EventFor(p, localNow, Math.Clamp(p.TournamentPlace, 1, Math.Clamp(p.TournamentUnlocked, 1, Places.Count)));
+
+    public static Event EventFor(PetProgress p, DateTime localNow, int placeNumber)
     {
+        var place = PlaceFor(placeNumber);
         string slot = SlotFor(localNow);
-        var rng = new BattleRng(Hash(p.Seed, "tourney:" + slot));
-        string element = PetGame.Wheel[rng.Below(PetGame.Wheel.Count)];
-        string cupName = $"{PeriodName(localNow.Hour)} {PetGame.ElementOf(element).Name} Cup";
-        int playerBonus = Math.Clamp(PetGame.SpentPoints(p), 0, PetGame.MaxBonusPoints);
+        var rng = new BattleRng(Hash(CircuitSeed, $"tourney:{place.Id}:{slot}"));
 
         var bracket = new List<Contender>(RoundsPerTournament);
         for (int r = 0; r < RoundsPerTournament; r++)
         {
-            string e = r == RoundsPerTournament - 1 || rng.Below(100) < 60
-                ? element
+            string e = r == RoundsPerTournament - 1 || rng.Below(100) < 65
+                ? place.Element
                 : PetGame.Wheel[rng.Below(PetGame.Wheel.Count)];
-            int bonus = r switch
-            {
-                0 => playerBonus - 4,
-                1 => playerBonus - 2,
-                _ => playerBonus
-            };
-            int cap = r switch
-            {
-                0 => 0,
-                1 => playerBonus >= 6 ? 1 : 0,
-                _ => p.Level >= 12 ? 2 : 1
-            };
-            var own = new BattleRng(Hash(p.Seed, $"tourney:{slot}:{r}"));
+            int bonus = BonusFor(place, r);
+            int cap = RarityCapFor(place, r);
+            int basics = Math.Max(0, 3 - r - (place.Number - 1) / 8);
+
+            var own = new BattleRng(Hash(CircuitSeed, $"tourney:{place.Id}:{slot}:{r}"));
             string title = Names[own.Below(Names.Length)];
             var units = new List<PetWorld.EnemyUnit>(PetCards.SquadSize);
             for (int u = 0; u < PetCards.SquadSize; u++)
             {
-                string ue = u == 0 || own.Below(100) < 55 ? e : PetGame.Wheel[own.Below(PetGame.Wheel.Count)];
+                string ue = u == 0 || own.Below(100) < 60 ? e : PetGame.Wheel[own.Below(PetGame.Wheel.Count)];
                 int lookSeed = (int)(own.Next() & 0x7FFFFFFF);
-                var deck = DeckFor(own, ue, cap, basics: Math.Max(1, RoundsPerTournament - r));
+                var deck = DeckFor(own, ue, cap, basics);
                 int[] stats = RollStats(own, bonus);
                 string uName = u == 0 ? title : Names[own.Below(Names.Length)];
                 units.Add(new PetWorld.EnemyUnit(u, uName, ue, stats[0], stats[1], stats[2], stats[3], deck, lookSeed));
             }
             bracket.Add(new Contender(r, RoundNames[r], title, e, units, units[0].LookSeed));
         }
-        return new Event(slot, cupName, element, SlotEndsLocal(localNow), bracket);
+        return new Event(slot, place.Name, place.Element, SlotEndsLocal(localNow), bracket, place.Number, place.Id, place.Name, place.RecommendedLevel);
     }
 
     private static int[] RollStats(BattleRng rng, int bonus)
@@ -146,18 +263,29 @@ public static class PetTournament
         return new(displayName, Math.Max(1, p.Level), units);
     }
 
-    public static void SyncSlot(PetProgress p, string slot)
+    public static void SyncSlot(PetProgress p, string slot, int placeNumber = 1)
     {
-        if (p.TournamentSlot == slot) return;
+        int place = Math.Clamp(placeNumber, 1, Places.Count);
+        if (p.TournamentSlot == slot && (p.TournamentRunPlace == 0 || p.TournamentRunPlace == place))
+        {
+            p.TournamentRunPlace = place;
+            return;
+        }
         p.TournamentSlot = slot;
+        p.TournamentRunPlace = place;
         p.TournamentRound = 0;
     }
 
-    public static void Advance(PetProgress p, string slot, bool won, out bool champion, out bool firstClear)
+    public static void Advance(PetProgress p, string slot, bool won, out bool champion, out bool firstClear) =>
+        Advance(p, slot, p.TournamentPlace, won, out champion, out firstClear, out _);
+
+    public static void Advance(PetProgress p, string slot, int placeNumber, bool won, out bool champion, out bool firstClear, out bool unlockedNext)
     {
-        SyncSlot(p, slot);
+        var place = PlaceFor(placeNumber);
+        SyncSlot(p, slot, place.Number);
         champion = false;
         firstClear = false;
+        unlockedNext = false;
         if (!won) return;
         if (p.TournamentRound < RoundsPerTournament - 1)
         {
@@ -165,32 +293,45 @@ public static class PetTournament
             return;
         }
         champion = true;
-        firstClear = p.TournamentWonSlot != slot;
+        p.TournamentClearedPlaces ??= [];
+        bool firstPlaceClear = !p.TournamentClearedPlaces.Contains(place.Id, StringComparer.Ordinal);
+        if (firstPlaceClear) p.TournamentClearedPlaces.Add(place.Id);
+        bool sameSlotWin = p.TournamentWonSlot == slot && (p.TournamentWonPlace == 0 || p.TournamentWonPlace == place.Number);
+        firstClear = firstPlaceClear || !sameSlotWin;
         p.TournamentWonSlot = slot;
+        p.TournamentWonPlace = place.Number;
         p.TournamentRound = 0;
         p.TournamentWins++;
+        if (place.Number >= p.TournamentUnlocked && p.TournamentUnlocked < Places.Count)
+        {
+            p.TournamentUnlocked = place.Number + 1;
+            unlockedNext = true;
+        }
     }
 
-    public static PetGame.BattleReward Reward(PetProgress p, int outcome, int round, bool champion, bool firstClear, DateTime nowUtc)
+    public static PetGame.BattleReward Reward(PetProgress p, int outcome, int round, bool champion, bool firstClear, DateTime nowUtc, int placeNumber = 1)
     {
-        int effectiveStage = Math.Clamp(round * 3 + 2, 1, PetWorld.MaxStage);
+        int place = Math.Clamp(placeNumber, 1, Places.Count);
+        int effectiveStage = Math.Clamp(place + round * 2, 1, PetWorld.MaxStage);
         var baseReward = PetGame.Reward(p, outcome, effectiveStage, friend: true, nowUtc, boss: round == RoundsPerTournament - 1);
         if (!champion) return baseReward;
-        int bonusCoins = firstClear ? 70 : 40;
-        int bonusXp = firstClear ? 45 : 25;
+        int tierBonus = (place - 1) * 8;
+        int bonusCoins = (firstClear ? 70 : 40) + tierBonus;
+        int bonusXp = (firstClear ? 45 : 25) + (place - 1) * 5;
         p.Coins += bonusCoins;
         int extraLevels = PetGame.AddXp(p, bonusXp);
         return new PetGame.BattleReward(baseReward.Xp + bonusXp, baseReward.Coins + bonusCoins, baseReward.LevelsGained + extraLevels);
     }
 
-    public static PetCard? RollChampionCard(PetProgress p, Random random, bool firstClear)
+    public static PetCard? RollChampionCard(PetProgress p, Random random, bool firstClear, int placeNumber = 1)
     {
         var pool = PetCards.Obtainable(p).Where(c => PetCards.Owned(p, c.Id) < PetCards.MaxOwned).ToList();
         if (pool.Count == 0) pool = PetCards.Obtainable(p).ToList();
         int roll = random.Next(100);
+        int tierBoost = Math.Clamp((placeNumber - 1) / 3, 0, 16);
         string rarity = firstClear
-            ? (roll < 8 ? PetCards.Legendary : roll < 38 ? PetCards.Epic : PetCards.Rare)
-            : (roll < 4 ? PetCards.Legendary : roll < 22 ? PetCards.Epic : roll < 65 ? PetCards.Rare : PetCards.Common);
+            ? (roll < 8 + tierBoost ? PetCards.Legendary : roll < 38 + tierBoost * 2 ? PetCards.Epic : PetCards.Rare)
+            : (roll < 4 + tierBoost / 2 ? PetCards.Legendary : roll < 22 + tierBoost ? PetCards.Epic : roll < 65 + tierBoost ? PetCards.Rare : PetCards.Common);
         var tier = pool.Where(c => c.Rarity == rarity).ToList();
         if (tier.Count == 0) tier = pool;
         return tier[random.Next(tier.Count)];
@@ -198,11 +339,12 @@ public static class PetTournament
 
     /// <summary>
     /// Builds an 8-team single-elimination bracket around the player's 3-round cup path.
-    /// The 4 other seeded rivals are deterministic per hourly cup slot and advance cleanly alongside the player.
+    /// The 4 other seeded rivals are deterministic per venue and hourly cup slot and advance alongside the player.
     /// </summary>
     public static BracketTree BuildTree(Event ev, PetProgress p, string playerName, int playerLookSeed = 0)
     {
-        var rng = new BattleRng(Hash(p.Seed, $"tourney-tree:{ev.Slot}"));
+        string placeKey = ev.PlaceId.Length > 0 ? ev.PlaceId : PlaceFor(ev.PlaceNumber).Id;
+        var rng = new BattleRng(Hash(CircuitSeed, $"tourney-tree:{placeKey}:{ev.Slot}"));
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { playerName };
         foreach (var c in ev.Bracket) used.Add(c.Name);
 
@@ -229,14 +371,14 @@ public static class PetTournament
         var rD = MakeRival();
         var tbd = new BracketEntrant("TBD", ev.Element, 0, IsPlayer: false, Known: false);
 
-        bool cleared = p.TournamentWonSlot == ev.Slot && p.TournamentRound == 0;
-        int progress = cleared ? RoundsPerTournament : (p.TournamentSlot == ev.Slot ? Math.Clamp(p.TournamentRound, 0, RoundsPerTournament) : 0);
+        bool sameRunPlace = p.TournamentRunPlace == 0 || p.TournamentRunPlace == ev.PlaceNumber;
+        bool sameWonPlace = p.TournamentWonPlace == 0 || p.TournamentWonPlace == ev.PlaceNumber;
+        bool clearedSlot = p.TournamentWonSlot == ev.Slot && sameWonPlace && (!sameRunPlace || p.TournamentRound == 0);
+        int roundInPlace = p.TournamentSlot == ev.Slot && sameRunPlace
+            ? Math.Clamp(p.TournamentRound, 0, RoundsPerTournament)
+            : 0;
+        int progress = clearedSlot && roundInPlace == 0 ? RoundsPerTournament : roundInPlace;
 
-        // Quarterfinals:
-        // QF0: Player vs qfFoe
-        // QF1: sfFoe vs rA (sfFoe advances when QF resolves)
-        // QF2: finFoe vs rB (finFoe advances when QF resolves)
-        // QF3: rC vs rD (rC advances when QF resolves)
         int qfResolved = progress >= 1 ? 0 : -1;
         var qf = new BracketMatch[]
         {
@@ -246,9 +388,6 @@ public static class PetTournament
             new(0, 3, rC, rD, qfResolved, IsPlayerMatch: false, IsCurrent: false)
         };
 
-        // Semifinals:
-        // SF0: Winner(QF0) vs Winner(QF1) -> Player vs sfFoe
-        // SF1: Winner(QF2) vs Winner(QF3) -> finFoe vs rC
         var sf0Top = progress >= 1 ? player : tbd;
         var sf0Bot = progress >= 1 ? sfFoe : tbd;
         var sf1Top = progress >= 1 ? finFoe : tbd;
@@ -259,7 +398,6 @@ public static class PetTournament
             new(1, 1, sf1Top, sf1Bot, progress >= 2 ? 0 : -1, IsPlayerMatch: false, IsCurrent: false)
         };
 
-        // Final:
         var finTop = progress >= 2 ? player : tbd;
         var finBot = progress >= 2 ? finFoe : tbd;
         var final = new BracketMatch(2, 0, finTop, finBot, progress >= 3 ? 0 : -1, IsPlayerMatch: progress >= 2, IsCurrent: progress == 2);

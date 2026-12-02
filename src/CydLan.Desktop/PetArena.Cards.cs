@@ -21,6 +21,7 @@ public sealed class CardBattleSession
     public PetTournament.Event? Tournament { get; init; }
     public PetTournament.Contender? TournamentContender { get; init; }
     public bool TournamentChampion { get; internal set; }
+    public string? TournamentUnlockedPlace { get; internal set; }
     public bool IsLan => PeerId is not null;
     public bool IsTournament => Tournament is not null && TournamentContender is not null;
     public CardBattle.Side Me => Battle.Sides[MySide];
@@ -216,6 +217,15 @@ public sealed partial class PetArena
 
     public PetTournament.Event CurrentTournament => PetTournament.EventFor(Progress, DateTime.Now);
 
+    public bool SelectTournamentPlace(int placeNumber)
+    {
+        if (InBattle || !PetTournament.IsPlaceUnlocked(Progress, placeNumber)) return false;
+        if (Progress.TournamentPlace == placeNumber) return true;
+        Progress.TournamentPlace = placeNumber;
+        Save();
+        return true;
+    }
+
     public static PetAppearance LookForSeed(int lookSeed, out string kind)
     {
         var preset = FloatingPetStyle.Presets[Math.Abs(lookSeed) % FloatingPetStyle.Presets.Count];
@@ -280,7 +290,7 @@ public sealed partial class PetArena
         _ = CancelCardChallengeAsync();
         SetStatus("");
         var ev = CurrentTournament;
-        PetTournament.SyncSlot(Progress, ev.Slot);
+        PetTournament.SyncSlot(Progress, ev.Slot, ev.PlaceNumber);
         var contender = ev.Bracket[Progress.TournamentRound];
         var looks = UnitLooks(contender.Units);
         ContenderLook(contender, out string kind);
@@ -616,10 +626,11 @@ public sealed partial class PetArena
         Progress.Fullness = 100; Progress.FullnessAtUtc = DateTime.UtcNow;
         if (s.IsTournament && reason.Length == 0 && s.Tournament is { } tev && s.TournamentContender is { } tc)
         {
-            PetTournament.Advance(Progress, tev.Slot, outcome > 0, out bool champion, out bool firstClear);
+            PetTournament.Advance(Progress, tev.Slot, tev.PlaceNumber, outcome > 0, out bool champion, out bool firstClear, out bool unlockedNext);
             s.TournamentChampion = champion;
-            s.Reward = PetTournament.Reward(Progress, outcome, tc.Round, champion, firstClear, DateTime.UtcNow);
-            if (champion && PetTournament.RollChampionCard(Progress, random, firstClear) is { } drop && PetCards.AddCard(Progress, drop.Id))
+            if (unlockedNext) s.TournamentUnlockedPlace = PetTournament.PlaceFor(tev.PlaceNumber + 1).Name;
+            s.Reward = PetTournament.Reward(Progress, outcome, tc.Round, champion, firstClear, DateTime.UtcNow, tev.PlaceNumber);
+            if (champion && PetTournament.RollChampionCard(Progress, random, firstClear, tev.PlaceNumber) is { } drop && PetCards.AddCard(Progress, drop.Id))
                 s.Drop = drop;
         }
         else

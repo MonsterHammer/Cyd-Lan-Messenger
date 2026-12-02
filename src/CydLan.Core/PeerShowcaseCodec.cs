@@ -93,9 +93,9 @@ public static class PeerShowcaseCodec
         var now = localNow ?? DateTime.Now;
         var stage = PetWorld.StageOf(p.Seed, p.Stage);
         var tourney = PetTournament.EventFor(p, now);
-        bool sameSlot = p.TournamentSlot == tourney.Slot;
+        bool sameSlot = p.TournamentSlot == tourney.Slot && (p.TournamentRunPlace == 0 || p.TournamentRunPlace == tourney.PlaceNumber);
         int currentRound = sameSlot ? Math.Clamp(p.TournamentRound, 0, PetTournament.RoundsPerTournament - 1) : 0;
-        bool clearedSlot = p.TournamentWonSlot == tourney.Slot;
+        bool clearedSlot = p.TournamentWonSlot == tourney.Slot && (p.TournamentWonPlace == 0 || p.TournamentWonPlace == tourney.PlaceNumber);
 
         string themeTag = NormalizeThemeTag(settings.Theme);
         string finish = CleanToken(settings.ColorFinish, 24).ToLowerInvariant();
@@ -275,6 +275,11 @@ public static class PeerShowcaseCodec
             TournamentRound = source?.TournamentRound ?? 0,
             TournamentWonSlot = source?.TournamentWonSlot ?? "",
             TournamentWins = source?.TournamentWins ?? 0,
+            TournamentPlace = source?.TournamentPlace ?? 1,
+            TournamentUnlocked = source?.TournamentUnlocked ?? 1,
+            TournamentRunPlace = source?.TournamentRunPlace ?? 0,
+            TournamentWonPlace = source?.TournamentWonPlace ?? 0,
+            TournamentClearedPlaces = source?.TournamentClearedPlaces?.ToList() ?? [],
             Squad = source?.Squad?.Select(m => new PetMember
             {
                 Name = m.Name,

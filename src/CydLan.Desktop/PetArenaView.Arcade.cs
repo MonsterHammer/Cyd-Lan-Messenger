@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -7,6 +8,7 @@ using CydLan.Core;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
 using Point = System.Windows.Point;
 
 namespace CydLan.Desktop;
@@ -430,5 +432,385 @@ public partial class PetArenaView
         Canvas.SetLeft(champCard, colX[3]);
         Canvas.SetTop(champCard, finY + (matchH - 76) / 2);
         TournamentBracketCanvas.Children.Add(champCard);
+    }
+
+    // ── Mouse-wheel forwarding & Tournament Circuit Map ──────────────────
+
+    private bool mapPointerDown, mapDragging;
+    private Point mapDragOrigin;
+    private double mapDragStartOffset;
+    private int lastCenteredMapPlace;
+
+    private void HorizontalScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ScrollViewer nested) return;
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift && nested.ScrollableWidth > 0)
+        {
+            nested.ScrollToHorizontalOffset(nested.HorizontalOffset - e.Delta * .45);
+            e.Handled = true;
+            return;
+        }
+        if (TournamentTab.ScrollableHeight > 0)
+        {
+            TournamentTab.ScrollToVerticalOffset(TournamentTab.VerticalOffset - e.Delta * .45);
+            e.Handled = true;
+            return;
+        }
+        if (nested.ScrollableWidth > 0)
+        {
+            nested.ScrollToHorizontalOffset(nested.HorizontalOffset - e.Delta * .45);
+            e.Handled = true;
+        }
+    }
+
+    private void TournamentMapScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (TournamentMapScroll is null) return;
+        if (TournamentMapScroll.ScrollableWidth > 0)
+        {
+            TournamentMapScroll.ScrollToHorizontalOffset(TournamentMapScroll.HorizontalOffset - e.Delta * .75);
+            e.Handled = true;
+            return;
+        }
+        if (TournamentTab.ScrollableHeight > 0)
+        {
+            TournamentTab.ScrollToVerticalOffset(TournamentTab.VerticalOffset - e.Delta * .45);
+            e.Handled = true;
+        }
+    }
+
+    private void TournamentMapScroll_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (TournamentMapScroll is null) return;
+        mapPointerDown = true;
+        mapDragging = false;
+        mapDragOrigin = e.GetPosition(TournamentMapScroll);
+        mapDragStartOffset = TournamentMapScroll.HorizontalOffset;
+    }
+
+    private void TournamentMapScroll_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!mapPointerDown || TournamentMapScroll is null || e.LeftButton != MouseButtonState.Pressed) return;
+        double dx = e.GetPosition(TournamentMapScroll).X - mapDragOrigin.X;
+        if (!mapDragging && Math.Abs(dx) > 5)
+        {
+            mapDragging = true;
+            TournamentMapScroll.CaptureMouse();
+        }
+        if (mapDragging)
+        {
+            TournamentMapScroll.ScrollToHorizontalOffset(mapDragStartOffset - dx);
+            e.Handled = true;
+        }
+    }
+
+    private void TournamentMapScroll_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!mapPointerDown) return;
+        mapPointerDown = false;
+        if (mapDragging && TournamentMapScroll is not null)
+        {
+            TournamentMapScroll.ReleaseMouseCapture();
+            e.Handled = true;
+        }
+        mapDragging = false;
+    }
+
+    private void TournamentMapPrev_Click(object sender, RoutedEventArgs e)
+    {
+        if (TournamentMapScroll is null) return;
+        double step = Math.Max(240, TournamentMapScroll.ViewportWidth * .65);
+        TournamentMapScroll.ScrollToHorizontalOffset(Math.Max(0, TournamentMapScroll.HorizontalOffset - step));
+    }
+
+    private void TournamentMapNext_Click(object sender, RoutedEventArgs e)
+    {
+        if (TournamentMapScroll is null) return;
+        double step = Math.Max(240, TournamentMapScroll.ViewportWidth * .65);
+        TournamentMapScroll.ScrollToHorizontalOffset(Math.Min(TournamentMapScroll.ScrollableWidth, TournamentMapScroll.HorizontalOffset + step));
+    }
+
+    private void TournamentMapScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (LobbyPanel.IsVisible && TournamentTab.IsVisible && TournamentMapCanvas.Children.Count == 0)
+            RenderTournamentMap();
+    }
+
+    private void RenderTournamentMap()
+    {
+        if (TournamentMapCanvas is null || TournamentMapScroll is null) return;
+        TournamentMapCanvas.Children.Clear();
+
+        var p = arena.Progress;
+        int count = PetTournament.Places.Count;
+        int unlocked = Math.Clamp(p.TournamentUnlocked, 1, count);
+        int selected = Math.Clamp(p.TournamentPlace, 1, unlocked);
+        int clearedCount = PetTournament.Places.Count(pl => PetTournament.IsPlaceCleared(p, pl.Number));
+        TourneyMapProgressText.Text = $"{clearedCount} / {count} cleared";
+
+        const double nodeSpacing = 96;
+        const double padX = 58;
+        double w = padX * 2 + (count - 1) * nodeSpacing;
+        const double h = 182;
+        TournamentMapCanvas.Width = w;
+        TournamentMapCanvas.Height = h;
+
+        var accentBrush = (Brush)FindResource("Accent");
+        var softBrush = (Brush)FindResource("AccentSoft");
+        var lineBrush = (Brush)FindResource("Line");
+        var mutedBrush = (Brush)FindResource("Muted");
+        var inkBrush = (Brush)FindResource("Ink");
+        var surfaceBrush = (Brush)FindResource("Surface");
+        bool busy = arena.CurrentCard is { Finished: false };
+
+        // Subtle cartographic grid lines across the full scrollable route.
+        for (double gx = nodeSpacing; gx < w; gx += nodeSpacing * 2)
+            TournamentMapCanvas.Children.Add(new Line { X1 = gx, Y1 = 0, X2 = gx, Y2 = h, Stroke = lineBrush, StrokeThickness = 1, StrokeDashArray = [2, 6], Opacity = .20 });
+        for (int gy = 1; gy < 3; gy++)
+        {
+            double y = h * gy / 3.0;
+            TournamentMapCanvas.Children.Add(new Line { X1 = 0, Y1 = y, X2 = w, Y2 = y, Stroke = lineBrush, StrokeThickness = 1, StrokeDashArray = [2, 6], Opacity = .20 });
+        }
+
+        // Compass mark in top-left corner.
+        var compass = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Opacity = .48 };
+        compass.Children.Add(new TextBlock { Text = "✦", FontSize = 10, Foreground = mutedBrush, Margin = new Thickness(0, 0, 3, 0) });
+        compass.Children.Add(new TextBlock { Text = "N", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = mutedBrush });
+        Canvas.SetLeft(compass, 10);
+        Canvas.SetTop(compass, 7);
+        TournamentMapCanvas.Children.Add(compass);
+
+        Point PosOf(PetTournament.Place pl) => new(
+            padX + (pl.Number - 1) * nodeSpacing,
+            pl.MapY < 0.5 ? 36 : 114);
+
+        // Elemental territory glow behind each venue.
+        foreach (var pl in PetTournament.Places)
+        {
+            var pt = PosOf(pl);
+            var elColor = (Color)ColorConverter.ConvertFromString(PetGame.ElementOf(pl.Element).Color);
+            bool isUnlocked = pl.Number <= unlocked;
+            var glow = new Ellipse
+            {
+                Width = 96,
+                Height = 76,
+                Fill = FrozenRadial(Color.FromArgb((byte)(isUnlocked ? 44 : 18), elColor.R, elColor.G, elColor.B), Color.FromArgb(0, elColor.R, elColor.G, elColor.B))
+            };
+            Canvas.SetLeft(glow, pt.X - 48);
+            Canvas.SetTop(glow, pt.Y - 34);
+            TournamentMapCanvas.Children.Add(glow);
+        }
+
+        // Winding connecting lines between all 50 venues (1 -> 2 -> ... -> 50).
+        for (int i = 0; i < count - 1; i++)
+        {
+            var a = PetTournament.Places[i];
+            var b = PetTournament.Places[i + 1];
+            var p1 = PosOf(a);
+            var p2 = PosOf(b);
+            double midX = (p1.X + p2.X) / 2;
+            var fig = new PathFigure { StartPoint = p1 };
+            fig.Segments.Add(new BezierSegment(new Point(midX, p1.Y), new Point(midX, p2.Y), p2, true));
+            var geo = new PathGeometry([fig]);
+            geo.Freeze();
+
+            bool pathUnlocked = b.Number <= unlocked;
+            bool bothCleared = PetTournament.IsPlaceCleared(p, a.Number) && PetTournament.IsPlaceCleared(p, b.Number);
+
+            if (pathUnlocked)
+            {
+                TournamentMapCanvas.Children.Add(new Path
+                {
+                    Data = geo,
+                    Stroke = accentBrush,
+                    StrokeThickness = 5.5,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Opacity = .22
+                });
+                var main = new Path
+                {
+                    Data = geo,
+                    Stroke = accentBrush,
+                    StrokeThickness = 2.6,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Opacity = bothCleared ? .95 : .85
+                };
+                if (!bothCleared) main.StrokeDashArray = [6, 3];
+                TournamentMapCanvas.Children.Add(main);
+            }
+            else
+            {
+                TournamentMapCanvas.Children.Add(new Path
+                {
+                    Data = geo,
+                    Stroke = lineBrush,
+                    StrokeThickness = 3.2,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Opacity = .45
+                });
+                TournamentMapCanvas.Children.Add(new Path
+                {
+                    Data = geo,
+                    Stroke = mutedBrush,
+                    StrokeThickness = 2.0,
+                    StrokeDashArray = [5, 4],
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Opacity = .72
+                });
+            }
+        }
+
+        var nodeTemplate = new ControlTemplate(typeof(System.Windows.Controls.Button))
+        {
+            VisualTree = new FrameworkElementFactory(typeof(ContentPresenter))
+        };
+
+        // Venue nodes.
+        foreach (var place in PetTournament.Places)
+        {
+            var pt = PosOf(place);
+            bool isUnlocked = place.Number <= unlocked;
+            bool isSelected = place.Number == selected;
+            bool isCleared = PetTournament.IsPlaceCleared(p, place.Number);
+            var el = PetGame.ElementOf(place.Element);
+
+            var pin = new Grid { Width = 42, Height = 38, HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
+            if (isSelected)
+            {
+                pin.Children.Add(new Ellipse
+                {
+                    Width = 38,
+                    Height = 38,
+                    Fill = softBrush,
+                    Stroke = accentBrush,
+                    StrokeThickness = 2.2
+                });
+            }
+
+            var medallion = ElementBadgeVisual(place.Element, 30);
+            medallion.Opacity = isUnlocked ? 1 : .42;
+            medallion.BorderBrush = isSelected ? accentBrush : isCleared ? Frozen("#22C55E") : lineBrush;
+            medallion.BorderThickness = new Thickness(isSelected ? 1.8 : isCleared ? 1.5 : 1);
+            pin.Children.Add(medallion);
+
+            var tierBadge = new Border
+            {
+                Width = 15,
+                Height = 15,
+                CornerRadius = new CornerRadius(7.5),
+                Background = surfaceBrush,
+                BorderBrush = isSelected ? accentBrush : lineBrush,
+                BorderThickness = new Thickness(1),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Child = new TextBlock
+                {
+                    Text = place.Number.ToString(),
+                    FontSize = 8.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = isSelected ? accentBrush : inkBrush,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            pin.Children.Add(tierBadge);
+
+            if (isCleared)
+            {
+                pin.Children.Add(new Border
+                {
+                    Width = 15,
+                    Height = 15,
+                    CornerRadius = new CornerRadius(7.5),
+                    Background = Frozen("#22C55E"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Child = new TextBlock
+                    {
+                        Text = "✓",
+                        FontSize = 8.5,
+                        FontWeight = FontWeights.Black,
+                        Foreground = Brushes.White,
+                        HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                });
+            }
+            else if (!isUnlocked)
+            {
+                pin.Children.Add(new Border
+                {
+                    Width = 15,
+                    Height = 15,
+                    CornerRadius = new CornerRadius(7.5),
+                    Background = surfaceBrush,
+                    BorderBrush = lineBrush,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Child = new TextBlock
+                    {
+                        Text = "🔒",
+                        FontSize = 7.5,
+                        HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                });
+            }
+
+            var content = new StackPanel { Width = 96 };
+            content.Children.Add(pin);
+            content.Children.Add(new TextBlock
+            {
+                Text = place.Name,
+                FontSize = 10,
+                FontWeight = isSelected ? FontWeights.Bold : FontWeights.SemiBold,
+                Foreground = isSelected ? accentBrush : isUnlocked ? inkBrush : mutedBrush,
+                TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = isUnlocked ? $"Lv {place.RecommendedLevel}+ · {el.Name}" : $"Lv {place.RecommendedLevel}+ · Locked",
+                FontSize = 8.8,
+                Foreground = mutedBrush,
+                Opacity = isUnlocked ? .9 : .6,
+                TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            int placeNumber = place.Number;
+            var btn = new System.Windows.Controls.Button
+            {
+                Template = nodeTemplate,
+                Content = content,
+                IsEnabled = isUnlocked && !busy,
+                Cursor = isUnlocked ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow
+            };
+            System.Windows.Automation.AutomationProperties.SetName(btn, $"{place.Name}, Lv {place.RecommendedLevel}+, {(isCleared ? "Cleared" : isUnlocked ? "Unlocked" : "Locked")}");
+            btn.Click += (_, _) => arena.SelectTournamentPlace(placeNumber);
+
+            Canvas.SetLeft(btn, pt.X - 48);
+            Canvas.SetTop(btn, pt.Y - 19);
+            TournamentMapCanvas.Children.Add(btn);
+        }
+
+        if (lastCenteredMapPlace != selected)
+        {
+            lastCenteredMapPlace = selected;
+            var selPt = PosOf(PetTournament.PlaceFor(selected));
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+            {
+                double vp = TournamentMapScroll.ViewportWidth;
+                if (vp <= 0) return;
+                double target = Math.Clamp(selPt.X - vp / 2, 0, TournamentMapScroll.ScrollableWidth);
+                TournamentMapScroll.ScrollToHorizontalOffset(target);
+            });
+        }
     }
 }

@@ -640,6 +640,26 @@ internal static class PetGameTests
         Check(freshTree.Quarterfinals[0].IsCurrent && freshTree.Quarterfinals[0].WinnerIndex == -1 && freshTree.Champion is null,
             "Fresh hourly tournament starts at Quarterfinal match 0 with no champion yet.");
 
+        // Default progression circuit: 50 identical venues for all users, winning unlocks next venue with stronger foes.
+        var otherSeedProg = new PetProgress { Seed = 9999 };
+        PetCards.EnsureStarted(otherSeedProg, rnd);
+        var evOther = PetTournament.EventFor(otherSeedProg, tMorning);
+        Check(evOther.PlaceId == evMorning.PlaceId && evOther.Name == evMorning.Name && PetTournament.Places.Count == 50
+            && PetTournament.Places.Select(pl => pl.Id).Distinct().Count() == 50,
+            "Default tournament circuit has 50 unique venues starting at the same place for all users.");
+        Check(tProg.TournamentUnlocked == 2 && PetTournament.IsPlaceCleared(tProg, 1) && !PetTournament.IsPlaceCleared(tProg, 2),
+            "Winning Place 1 unlocks Place 2.");
+        var evPlace2 = PetTournament.EventFor(tProg, tMorning, 2);
+        var evPlace25 = PetTournament.EventFor(tProg, tMorning, 25);
+        var evPlace50 = PetTournament.EventFor(tProg, tMorning, 50);
+        int sum1 = evMorning.Bracket.Sum(c => c.Units.Sum(u => u.Power + u.Guard + u.Speed + u.Vitality));
+        int sum2 = evPlace2.Bracket.Sum(c => c.Units.Sum(u => u.Power + u.Guard + u.Speed + u.Vitality));
+        int sum25 = evPlace25.Bracket.Sum(c => c.Units.Sum(u => u.Power + u.Guard + u.Speed + u.Vitality));
+        int sum50 = evPlace50.Bracket.Sum(c => c.Units.Sum(u => u.Power + u.Guard + u.Speed + u.Vitality));
+        Check(sum1 < sum2 && sum2 < sum25 && sum25 < sum50
+            && evPlace50.Bracket.All(c => c.Units.All(u => u.Power + u.Guard + u.Speed + u.Vitality <= PetGame.BaseTotal + PetGame.MaxBonusPoints + 2)),
+            "Higher tournament places up to Place 50 field progressively stronger, fair squads.");
+
         // Lucky Arcade gambling games: Slots, Dice, Mystery Chests.
         var aProg = new PetProgress { Coins = 2000 };
         PetCards.EnsureStarted(aProg, rnd);

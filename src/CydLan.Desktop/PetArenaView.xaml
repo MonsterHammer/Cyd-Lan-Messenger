@@ -190,6 +190,36 @@
           </ScrollViewer>
           <ScrollViewer x:Name="TournamentTab" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel>
+              <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,10">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,8">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Border Padding="8,2" CornerRadius="9" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="TourneyMapProgressText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
+                      </Border>
+                      <Button x:Name="TournamentMapPrevButton" Style="{StaticResource Icon}" Width="24" Height="24" Margin="0,0,2,0"
+                              Click="TournamentMapPrev_Click" AutomationProperties.Name="Scroll map left">
+                        <local:Glyph Data="{DynamicResource IconChevronLeft}" Size="13"/>
+                      </Button>
+                      <Button x:Name="TournamentMapNextButton" Style="{StaticResource Icon}" Width="24" Height="24"
+                              Click="TournamentMapNext_Click" AutomationProperties.Name="Scroll map right">
+                        <local:Glyph Data="{DynamicResource IconChevronRight}" Size="13"/>
+                      </Button>
+                    </StackPanel>
+                    <TextBlock Text="Tournament Map" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <Border Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+                    <ScrollViewer x:Name="TournamentMapScroll" HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="TournamentMapScroll_PreviewMouseWheel"
+                                  PreviewMouseLeftButtonDown="TournamentMapScroll_MouseDown"
+                                  PreviewMouseMove="TournamentMapScroll_MouseMove"
+                                  PreviewMouseLeftButtonUp="TournamentMapScroll_MouseUp"
+                                  SizeChanged="TournamentMapScroll_SizeChanged">
+                      <Canvas x:Name="TournamentMapCanvas" Height="182" HorizontalAlignment="Left"/>
+                    </ScrollViewer>
+                  </Border>
+                </StackPanel>
+              </Border>
               <Border Style="{StaticResource Card}" Padding="12,10">
                 <StackPanel>
                   <DockPanel>
@@ -206,7 +236,8 @@
                       <TextBlock x:Name="TourneyNameText" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                   </DockPanel>
-                  <ScrollViewer x:Name="TournamentBracketScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,10,0,4">
+                  <ScrollViewer x:Name="TournamentBracketScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,10,0,4"
+                                PreviewMouseWheel="HorizontalScroll_PreviewMouseWheel">
                     <Canvas x:Name="TournamentBracketCanvas" Height="274" HorizontalAlignment="Left"/>
                   </ScrollViewer>
                   <ItemsControl x:Name="TournamentFights" Margin="0,4,0,0">

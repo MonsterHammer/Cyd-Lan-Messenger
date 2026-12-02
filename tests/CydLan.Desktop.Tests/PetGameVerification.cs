@@ -261,12 +261,59 @@ internal static partial class Program
         }
         Check(PetCards.DeckReady(p), "Auto refills all 3 pets' decks after selling.");
 
-        // Tournament tab shows the 3-round local bracket and starts a local tournament fight.
+        // Tournament tab shows the circuit map + 3-round local bracket, scrolls with mouse wheel over the bracket, and starts a fight.
         Tab("Tournament");
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var mapCanvas = (Canvas)window.FindName("TournamentMapCanvas");
+        var mapButtons = FindAll<Button>(mapCanvas);
+        Check(mapButtons.Count == PetTournament.Places.Count && mapButtons[0].IsEnabled && mapButtons.Skip(1).All(b => !b.IsEnabled),
+            "Tournament map renders all venues with only Place 1 unlocked at start.");
+        var mapScroll = (ScrollViewer)window.FindName("TournamentMapScroll");
+        Check(mapScroll.ScrollableWidth > 0, "50-place tournament map is horizontally scrollable.");
+        var mapWheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent, Source = mapScroll };
+        mapScroll.RaiseEvent(mapWheel);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(mapScroll.HorizontalOffset > 0, "Mouse wheel over the tournament map scrolls horizontally across all 50 venues.");
+        mapScroll.ScrollToLeftEnd();
+        var tourneyTab = (ScrollViewer)window.FindName("TournamentTab");
+        var bracketScroll = (ScrollViewer)window.FindName("TournamentBracketScroll");
+        double prevHostHeight = host.Height;
+        host.Height = 460;
+        window.UpdateLayout();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (tourneyTab.ScrollableHeight > 0)
+        {
+            var wheelArgs = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent, Source = bracketScroll };
+            bracketScroll.RaiseEvent(wheelArgs);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(tourneyTab.VerticalOffset > 0, "Mouse wheel over the bracket scrolls the tournament tab.");
+            tourneyTab.ScrollToTop();
+        }
+        host.Height = prevHostHeight;
+        window.UpdateLayout();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var tourneyFights = (ItemsControl)window.FindName("TournamentFights");
         Check(tourneyFights.Items.Count == PetTournament.RoundsPerTournament, "Tournament tab displays the 3-round local bracket.");
         CaptureElement(window, Path.Combine(artifacts, "cards-tournament.png"));
+        // Mid-circuit progression state: 3 cleared, Place 4 unlocked, click Place 3 on the map.
+        p.TournamentClearedPlaces = [PetTournament.Places[0].Id, PetTournament.Places[1].Id, PetTournament.Places[2].Id];
+        p.TournamentUnlocked = 4;
+        arena.Save();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var unlockedButtons = FindAll<Button>(mapCanvas);
+        Check(unlockedButtons.Count == PetTournament.Places.Count && unlockedButtons.Take(4).All(b => b.IsEnabled) && unlockedButtons.Skip(4).All(b => !b.IsEnabled),
+            "Tournament map unlocks venues sequentially as earlier ones are cleared.");
+        unlockedButtons[2].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(arena.CurrentTournament.PlaceNumber == 3 && arena.CurrentTournament.Name == PetTournament.Places[2].Name,
+            "Clicking a venue on the tournament map selects that venue's tournament.");
+        CaptureElement(window, Path.Combine(artifacts, "cards-tournament-mid.png"));
+        // Reset back to Place 1 before battle test.
+        unlockedButtons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        p.TournamentClearedPlaces.Clear();
+        p.TournamentUnlocked = 1;
+        arena.Save();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         arena.StartTournamentBattle();
         Check(arena.CurrentCard is { IsTournament: true, Finished: false }, "Tournament fight starts cleanly.");
         await Task.Delay(350);
