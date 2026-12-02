@@ -366,6 +366,8 @@ public sealed partial class FloatingPetVisual
         double breathPhase, double hopArc, bool isRoaming, double facing)
     {
         if (back == FloatingPetStyle.None) return;
+        if (DrawPart(dc, TopBacksArtwork, back, cx, bodyTop + 7,
+            FrozenBrush(detail), outline, FrozenPen(EffectPalette.Blend(detail, accent, .45), 1.1))) return;
         double flap = Math.Sin(breathPhase * (hopArc > 1 || isRoaming ? 4.4 : 2.1)) * (hopArc > 1 ? 15 : 8);
         double midY = bodyTop + bodyH * .54;
         if (DrawPairedPart(dc, BacksArtwork, back, 0, midY, -bodyW * .34, FrozenBrush(accentSoft), outline, FrozenPen(detail, 1.2))) return;

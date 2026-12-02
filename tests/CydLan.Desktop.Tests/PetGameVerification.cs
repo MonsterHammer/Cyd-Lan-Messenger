@@ -49,12 +49,25 @@ internal static partial class Program
             }
             Check(rendered.Count == 11, $"Ten additional {slot} options render.");
         }
-        foreach (var preset in FloatingPetStyle.Presets.TakeLast(10))
-            Check(PetAppearance.FromWireCode(preset.Appearance.ToWireCode()) == preset.Appearance, $"{preset.Name} preset survives sharing.");
+        (string Name, string Body)[] dinosaurPresets =
+        [
+            ("Stegosaurus", "stegosaurus"), ("T. Rex", "trex"), ("Triceratops", "triceratops"),
+            ("Brachiosaurus", "brachiosaurus"), ("Ankylosaurus", "ankylosaurus"), ("Spinosaurus", "spinosaurus"),
+            ("Parasaurolophus", "parasaurolophus"), ("Carnotaurus", "carnotaurus"), ("Amber Raptor", "velociraptor"),
+            ("Mochi Stego", "round"), ("Crystal Triceratops", "gem"), ("Cloud Spinosaurus", "cloud"), ("Voxel Raptor", "cube"),
+        ];
+        var dinosaurPreviews = new HashSet<string> { RenderPart(baseline, "presets") };
+        foreach (var (name, body) in dinosaurPresets)
+        {
+            var preset = FloatingPetStyle.Presets.Single(p => p.Name == name);
+            Check(preset.Appearance.Body == body, $"{name} uses the expected body.");
+            Check(PetAppearance.FromWireCode(preset.Appearance.ToWireCode()) == preset.Appearance, $"{name} preset survives sharing.");
+            Check(dinosaurPreviews.Add(RenderPart(preset.Appearance, "presets")), $"{name} has a distinct preset preview.");
+        }
         foreach (var card in PetCards.Cards.TakeLast(40))
             Check(CardArt.For(card) is BitmapSource, $"{card.Name} has loadable artwork.");
 
-        Console.WriteLine("PASS  New companion options render and round-trip, and all 40 new card icons load");
+        Console.WriteLine("PASS  Companion parts, 13 dinosaur and hybrid presets, and 40 existing card icons");
 
         static string RenderPart(PetAppearance look, string slot)
         {

@@ -137,7 +137,16 @@ public static class FloatingPetStyle
         new("teapotbody", "Teapot"),
         new("cloudpuff", "Fluff cloud"),
         new("bellbody", "Bell"),
-        new("diamondbody", "Facet")
+        new("diamondbody", "Facet"),
+        new("stegosaurus", "Stegosaurus"),
+        new("trex", "T. Rex"),
+        new("triceratops", "Triceratops"),
+        new("brachiosaurus", "Brachiosaurus"),
+        new("ankylosaurus", "Ankylosaurus"),
+        new("spinosaurus", "Spinosaurus"),
+        new("parasaurolophus", "Parasaurolophus"),
+        new("carnotaurus", "Carnotaurus"),
+        new("velociraptor", "Velociraptor")
     ];
 
     public static IReadOnlyList<StyleOption> Ears { get; } =
@@ -184,6 +193,7 @@ public static class FloatingPetStyle
         new("leafsprout", "Twin leaves"),
         new("crystale", "Crystal ears"),
         new("crownpoints", "Crown tips"),
+        new("carnotaurhorns", "Carnotaurus horns"),
         new(None, "None")
     ];
 
@@ -448,7 +458,11 @@ public static class FloatingPetStyle
         new("detective", "Deerstalker"),
         new("headphones_cat", "Cat headset"),
         new("mushroom_cap", "Toadstool"),
-        new("sleepcap", "Nightcap")
+        new("sleepcap", "Nightcap"),
+        new("trikehorns", "Triceratops horns"),
+        new("eggshellcap", "Eggshell cap"),
+        new("paracrest", "Parasaurolophus crest"),
+        new("raptorcrest", "Raptor plume")
     ];
 
     public static IReadOnlyList<StyleOption> Outfits { get; } =
@@ -531,7 +545,13 @@ public static class FloatingPetStyle
         new("lightning_tail", "Volt tail"),
         new("petal_tail", "Blossom tail"),
         new("cyber_tail", "Holo tail"),
-        new("heart_tail", "Heart tip")
+        new("heart_tail", "Heart tip"),
+        new("stegotail", "Stegosaurus tail"),
+        new("rextail", "T. Rex tail"),
+        new("longnecktaper", "Sauropod tail"),
+        new("ankyloclub", "Ankylosaurus club"),
+        new("spinopaddle", "Spinosaurus tail"),
+        new("raptorfan", "Raptor tail fan")
     ];
 
     public static IReadOnlyList<StyleOption> Outlines { get; } =
@@ -595,7 +615,11 @@ public static class FloatingPetStyle
         new("crystal_wings", "Prism wings"),
         new("rocket_pack", "Rocket pack"),
         new("halo_rings", "Orbit rings"),
-        new("thief_bag", "Loot sack")
+        new("thief_bag", "Loot sack"),
+        new("stegoplates", "Stegosaurus plates"),
+        new("ankyloscutes", "Ankylosaurus armor"),
+        new("spinosail", "Spinosaurus sail"),
+        new("raptorfeathers", "Raptor feathers")
     ];
 
     public static IReadOnlyList<StyleOption> Gestures { get; } =
@@ -681,7 +705,10 @@ public static class FloatingPetStyle
         new("gamepad_prop", "Retro pad"),
         new("potion_prop", "Potion flask"),
         new("lantern_prop", "Glow lantern"),
-        new("crystal_prop", "Arc crystal")
+        new("crystal_prop", "Arc crystal"),
+        new("fossil_prop", "Ammonite fossil"),
+        new("fern_prop", "Fern sprig"),
+        new("amber_prop", "Amber fossil")
     ];
 
     public static IReadOnlyList<StyleOption> Auras { get; } =
@@ -739,6 +766,9 @@ public static class FloatingPetStyle
         new("crawler", "Tank treads"),
         new("corksoles", "Cork clogs"),
         new("snowshoes", "Snowshoes"),
+        new("dinotoes", "Dinosaur toes"),
+        new("sauropodfeet", "Sauropod feet"),
+        new("raptorclaws", "Raptor claws"),
         new(None, "None")
     ];
 
@@ -1014,6 +1044,88 @@ public static class FloatingPetStyle
         {
             Body = "crescent", Ears = "robotdish", Eyes = "ringeye", Glasses = "hexframes", Mark = "planetmark",
             Prop = "telescope", Aura = "comets", Outline = "dashrim", Vibe = "sway", BodyColor = "#BACAE4"
+        }),
+        new("Stegosaurus", PetAppearance.Default with
+        {
+            Body = "stegosaurus", Ears = None, Eyes = "big", Mouth = "smile", Cheeks = "freckles",
+            Hat = None, Outfit = None, Back = "stegoplates", Tail = "stegotail", Feet = "claws",
+            Pattern = "belly", Outline = "soft", BodyColor = "#76BF83", AccentColor = "#54885C", DetailColor = "#FFC77D"
+        }),
+        new("T. Rex", PetAppearance.Default with
+        {
+            Body = "trex", Ears = None, Eyes = "big", Brows = "focused", Mouth = "fang",
+            Hat = None, Outfit = None, Tail = "rextail", Feet = "dinotoes", Pattern = "stripes",
+            Vibe = "zoomies", BodyColor = "#E58B51", AccentColor = "#A13F45", DetailColor = "#FFE6A9"
+        }),
+        new("Triceratops", PetAppearance.Default with
+        {
+            Body = "triceratops", Ears = None, Eyes = "happy_arc", Mouth = "tinybeak",
+            Hat = "trikehorns", Outfit = None, Tail = "rextail", Feet = "sauropodfeet", Pattern = "spots",
+            Vibe = "stroll", BodyColor = "#BE91CA", AccentColor = "#764A93", DetailColor = "#FFF1CF"
+        }),
+        new("Brachiosaurus", PetAppearance.Default with
+        {
+            Body = "brachiosaurus", Ears = None, Eyes = "chill", Mouth = "smile",
+            Hat = None, Outfit = None, Tail = "longnecktaper", Feet = "sauropodfeet", Prop = "fern_prop", Pattern = "belly",
+            Vibe = "calm", BodyColor = "#AAD39E", AccentColor = "#498666", DetailColor = "#E9F2AD"
+        }),
+        new("Ankylosaurus", PetAppearance.Default with
+        {
+            Body = "ankylosaurus", Ears = None, Eyes = "chill", Mouth = "smirk", Cheeks = "freckles",
+            Hat = None, Outfit = None, Back = "ankyloscutes", Tail = "ankyloclub", Feet = "sauropodfeet",
+            Vibe = "stroll", BodyColor = "#D9AC78", AccentColor = "#80564F", DetailColor = "#F9DBA9"
+        }),
+        new("Spinosaurus", PetAppearance.Default with
+        {
+            Body = "spinosaurus", Ears = None, Eyes = "big", Mouth = "sharkteeth",
+            Hat = None, Outfit = None, Back = "spinosail", Tail = "spinopaddle", Feet = "dinotoes",
+            Pattern = "stripes", Vibe = "sway", BodyColor = "#71BDCB", AccentColor = "#355E8B", DetailColor = "#FFA17F"
+        }),
+        new("Parasaurolophus", PetAppearance.Default with
+        {
+            Body = "parasaurolophus", Ears = None, Eyes = "chill", Mouth = "tinybeak", Cheeks = "freckles",
+            Hat = "paracrest", Outfit = None, Tail = "longnecktaper", Feet = "sauropodfeet",
+            Pattern = "belly", Vibe = "stroll", BodyColor = "#D3D586", AccentColor = "#587E58", DetailColor = "#F7E4AB"
+        }),
+        new("Carnotaurus", PetAppearance.Default with
+        {
+            Body = "carnotaurus", Ears = "carnotaurhorns", Eyes = "cat", Brows = "focused", Mouth = "fang",
+            Hat = None, Outfit = None, Tail = "rextail", Feet = "dinotoes", Pattern = "spots",
+            Vibe = "pogo", BodyColor = "#CB7482", AccentColor = "#753B56", DetailColor = "#FFDEB4"
+        }),
+        new("Amber Raptor", PetAppearance.Default with
+        {
+            Body = "velociraptor", Ears = None, Eyes = "big", Brows = "raised", Mouth = "foxgrin", Cheeks = "freckles",
+            Hat = "raptorcrest", Outfit = None, Back = "raptorfeathers", Tail = "raptorfan", Feet = "raptorclaws",
+            Prop = "amber_prop", Pattern = "belly", Vibe = "zoomies", Outline = "dark",
+            BodyColor = "#66C9BC", AccentColor = "#C87A37", DetailColor = "#FFE0A1"
+        }),
+        new("Mochi Stego", PetAppearance.Default with
+        {
+            Body = "round", Ears = None, Eyes = "happy_arc", Mouth = "bubblegrin", Cheeks = "freckles",
+            Hat = None, Outfit = None, Back = "stegoplates", Tail = "stegotail", Feet = "sauropodfeet",
+            Pattern = "belly", Outline = "pastel", BodyColor = "#FFCAD6", AccentColor = "#B65275", DetailColor = "#FFB485"
+        }),
+        new("Crystal Triceratops", PetAppearance.Default with
+        {
+            Body = "gem", Ears = None, Eyes = "sparkle", Mouth = "tinybeak", Cheeks = "gemcheek",
+            Hat = "trikehorns", Outfit = None, Tail = "rextail", Feet = "sauropodfeet", Prop = "crystal_prop",
+            Pattern = "gradient", Vibe = "calm", Outline = "gold",
+            BodyColor = "#B7B6F3", AccentColor = "#544E9C", DetailColor = "#FDE4A4"
+        }),
+        new("Cloud Spinosaurus", PetAppearance.Default with
+        {
+            Body = "cloud", Ears = None, Eyes = "chill", Mouth = "sharkteeth", Cheeks = "cloudcheek",
+            Hat = None, Outfit = None, Back = "spinosail", Tail = "spinopaddle", Feet = "hover",
+            Pattern = "gradient", Vibe = "drift", Outline = "soft",
+            BodyColor = "#D2E7F8", AccentColor = "#4A779F", DetailColor = "#F3C681"
+        }),
+        new("Voxel Raptor", PetAppearance.Default with
+        {
+            Body = "cube", Ears = None, Eyes = "cyber", Mouth = "foxgrin", Cheeks = None,
+            Hat = "raptorcrest", Outfit = None, Back = "raptorfeathers", Tail = "raptorfan", Feet = "raptorclaws",
+            Pattern = "grid", Vibe = "zoomies", Outline = "dark",
+            BodyColor = "#6EBA8B", AccentColor = "#315B47", DetailColor = "#E9EE9A"
         })
     ];
 

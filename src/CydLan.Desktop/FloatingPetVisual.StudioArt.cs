@@ -25,6 +25,14 @@ public sealed partial class FloatingPetVisual
 
     private static readonly Dictionary<string, PartDrawing> BodiesArtwork = new(StringComparer.Ordinal)
     {
+        ["trex"] = Part("M-17,17 Q-22,11 -17,1 L-15,-5 Q-24,-9 -22,-20 Q-20,-28 -10,-28 H12 Q23,-28 25,-18 L27,-10 Q24,-2 14,-3 H9 Q21,5 17,14 Q13,23 1,23 Q-11,23 -17,17Z"),
+        ["triceratops"] = Part("M-21,7 L-25,1 L-24,-7 L-27,-14 L-22,-20 L-16,-20 L-11,-26 L-5,-24 L0,-27 L5,-24 L11,-26 L16,-20 H22 L27,-14 L24,-7 L25,1 L21,7 Q22,16 13,20 L0,23 L-13,20 Q-22,16 -21,7Z"),
+        ["brachiosaurus"] = Part("M-22,15 Q-25,6 -16,2 L-10,-1 L-11,-15 Q-19,-18 -18,-28 Q-17,-37 -7,-37 H8 Q17,-37 17,-29 Q18,-20 11,-17 L11,-1 Q21,2 23,10 Q25,22 11,23 H-10 Q-19,22 -22,15Z"),
+        ["ankylosaurus"] = Part("M-28,8 Q-29,2 -25,-4 L-28,-9 L-22,-11 L-20,-17 L-14,-16 L-9,-20 L-3,-17 L3,-20 L9,-17 L14,-16 L20,-17 L22,-11 L28,-9 L25,-4 Q30,3 28,9 Q25,18 14,18 H-14 Q-25,18 -28,8Z"),
+        ["spinosaurus"] = Part("M-20,15 Q-24,8 -18,0 L-15,-8 Q-21,-15 -18,-23 Q-16,-29 -8,-29 H6 Q12,-29 15,-23 L25,-20 Q30,-17 28,-12 Q27,-7 19,-6 L10,-6 Q10,1 17,8 Q22,17 12,21 H-9 Q-17,21 -20,15Z"),
+        ["parasaurolophus"] = Part("M-22,16 Q-24,8 -15,3 L-7,-2 L-11,-12 Q-15,-17 -12,-24 Q-9,-31 2,-30 Q11,-30 15,-24 L22,-21 Q26,-16 23,-12 Q20,-8 9,-9 L10,1 Q22,5 23,14 Q23,22 12,23 H-10 Q-18,23 -22,16Z"),
+        ["carnotaurus"] = Part("M-18,17 Q-24,10 -17,2 L-12,-4 Q-19,-7 -20,-16 Q-21,-24 -11,-27 Q0,-30 9,-25 L16,-26 Q24,-24 25,-15 L24,-9 Q21,-3 12,-3 Q22,4 17,16 Q13,22 1,22 Q-12,23 -18,17Z"),
+        ["velociraptor"] = Part("M-17,18 Q-22,9 -15,3 L-8,-2 L-11,-10 Q-20,-13 -18,-21 Q-16,-29 -6,-30 Q3,-31 10,-24 L22,-22 Q27,-20 26,-15 Q23,-9 8,-8 L9,0 Q19,7 15,16 Q12,22 3,23 H-7 Q-13,23 -17,18Z"),
         ["dumpling"] = Part("M-21,18 Q-25,8 -19,-1 Q-10,-10 0,-20 Q9,-10 19,-1 Q26,8 21,18 Q10,23 -10,22Z"),
         ["pillow"] = Part("M-21,-17 Q-12,-12 0,-14 Q12,-12 21,-17 Q17,0 21,17 Q0,12 -21,17 Q-17,0 -21,-17Z"),
         ["lantern"] = Part("M-14,-19 H14 Q25,-9 22,6 Q21,15 13,19 H-13 Q-24,14 -23,3 Q-24,-11 -14,-19Z"),
@@ -43,10 +51,14 @@ public sealed partial class FloatingPetVisual
         ["cloudpuff"] = Part("M-22,10 Q-28,2 -21,-6 Q-20,-19 -7,-19 Q0,-26 10,-19 Q23,-18 22,-5 Q29,3 21,12 Q10,21 -10,20 Q-21,19 -22,10Z"),
         ["bellbody"] = Part("M-15,-12 Q-15,-22 0,-22 Q15,-22 15,-12 L22,14 Q23,20 16,20 H-16 Q-23,20 -22,14Z"),
         ["diamondbody"] = Part("M0,-23 L23,-3 L14,19 H-14 L-23,-3Z"),
+        ["stegosaurus"] = Part("M-21,12 Q-25,3 -19,-4 Q-17,-6 -13,-8 Q-13,-21 0,-22 Q13,-21 14,-9 Q25,-6 25,7 Q24,18 10,20 H-9 Q-17,19 -21,12Z"),
     };
 
     private static readonly Dictionary<string, PartDrawing> FeetArtwork = new(StringComparer.Ordinal)
     {
+        ["dinotoes"] = Part("M-5,-5 H3 L5,-1 L10,2 L9,4 L5,3 L6,6 H3 L1,3 L-1,6 L-4,5 L-3,2 L-7,3 L-8,1 L-5,-1Z", "M-2,-1 V2 M2,-1 L4,2"),
+        ["sauropodfeet"] = Part("M-5,-6 H5 L6,2 Q8,6 3,6 H-4 Q-7,6 -6,2Z", "M-3,5 V2 M0,6 V2 M3,5 V2"),
+        ["raptorclaws"] = Part("M-5,-6 H2 L4,-1 L8,-4 Q11,-3 9,1 L5,3 L8,5 L6,7 L1,4 L-1,7 L-4,6 L-3,2 L-7,3 L-8,1 L-5,-2Z", "M3,2 L7,-1 M-1,1 V4"),
         ["sandals"] = Part("M-6,1 Q-5,-3 0,-3 Q6,-3 7,1 L7,4 Q0,6 -6,4Z", "M-3,-2 L1,3 M2,-2 L5,3"),
         ["rainboots"] = Part("M-4,-5 H4 V0 Q9,0 8,5 H-5Z", "M-4,3 H7"),
         ["ballet"] = Part("M-5,-3 L1,-2 Q8,-1 7,3 Q3,6 -4,4Z", "M-3,-4 L3,2 M3,-4 L-2,2"),
@@ -77,6 +89,7 @@ public sealed partial class FloatingPetVisual
         ["leafsprout"] = Part("M0,7 Q-11,1 -10,-10 Q0,-13 5,-3 Q7,3 0,7Z", "M-6,-7 L2,3"),
         ["crystale"] = Part("M-5,6 L-9,-7 L-1,-15 L5,-4 L4,6Z", "M-1,-15 L0,4"),
         ["crownpoints"] = Part("M-7,6 L-8,-9 L-2,-3 L2,-12 L6,-2 L6,6Z", "M-6,3 H5"),
+        ["carnotaurhorns"] = Part("M-6,7 Q-9,2 -9,-6 Q-9,-12 -13,-16 Q-4,-16 1,-11 Q6,-5 5,5Z", "M-7,-7 Q-3,-6 1,-2 M-6,-2 Q-2,-1 2,2"),
     };
 
     private static readonly Dictionary<string, PartDrawing> EyesArtwork = new(StringComparer.Ordinal)
@@ -177,6 +190,10 @@ public sealed partial class FloatingPetVisual
 
     private static readonly Dictionary<string, PartDrawing> HatsArtwork = new(StringComparer.Ordinal)
     {
+        ["trikehorns"] = Part("M-22,8 Q-26,1 -21,-13 Q-17,-9 -15,0 Q-9,-4 -4,0 L0,-9 L4,0 Q9,-4 15,0 Q17,-9 21,-13 Q26,1 22,8 L15,6 Q0,2 -15,6Z", "M-21,-4 L-19,2 M21,-4 L19,2 M0,-5 V1"),
+        ["eggshellcap"] = Part("M-20,6 Q-22,-15 0,-20 Q22,-15 20,6 L14,2 L9,8 L3,2 L-4,8 L-9,3 L-15,8Z", "M-10,-11 L-6,-6 L-11,-3 M8,-11 L11,-7"),
+        ["paracrest"] = Part("M8,2 Q7,-7 -3,-10 Q-14,-14 -29,-11 Q-27,-6 -21,-4 L-13,-5 Q-4,-3 -5,4Z", "M1,0 Q-5,-8 -22,-8"),
+        ["raptorcrest"] = Part("M-11,5 Q-14,-1 -23,-4 Q-19,-8 -10,-5 Q-17,-12 -17,-17 Q-9,-15 -4,-8 L-5,-20 Q3,-15 5,-7 Q11,-12 14,-11 Q11,-3 8,3 Q0,0 -11,5Z", "M-11,1 L-18,-4 M-4,-3 L-13,-12 M2,-4 L-3,-15"),
         ["rainhood"] = Part("M-23,7 Q-20,-21 0,-22 Q20,-21 23,7 L16,9 Q13,-11 0,-11 Q-13,-11 -16,9Z"),
         ["tuliphat"] = Part("M-16,3 L-12,-17 L-3,-11 L0,-22 L6,-12 L15,-16 L17,3Z", "M-11,1 L-7,-8 M8,1 L10,-8"),
         ["fez"] = Part("M-13,2 L-10,-15 H9 L13,2Z", "M2,-15 Q16,-19 16,-5 V0"),
@@ -221,6 +238,11 @@ public sealed partial class FloatingPetVisual
 
     private static readonly Dictionary<string, PartDrawing> TailsArtwork = new(StringComparer.Ordinal)
     {
+        ["rextail"] = Part("M-3,-7 Q12,-7 29,-19 Q27,-6 16,1 Q7,8 -3,8Z", "M6,-4 L10,2 M13,-7 L16,-1 M20,-11 L22,-6"),
+        ["longnecktaper"] = Part("M-4,-3 Q17,2 24,-5 Q29,-9 28,-17 Q36,-6 28,1 Q17,10 -4,6Z", "M8,5 Q20,6 27,-1"),
+        ["ankyloclub"] = Part("M-3,-3 Q9,-4 18,-10 L18,-15 L23,-18 L28,-17 L31,-13 L31,-8 L27,-4 L22,-3 L18,-6 Q8,3 -3,6Z", "M22,-14 L27,-12 L26,-7 M3,0 L12,-4"),
+        ["spinopaddle"] = Part("M-3,-4 Q7,-8 17,-8 Q23,-9 29,-17 Q33,-8 26,-1 Q20,7 7,7 L-3,6Z", "M4,1 Q20,2 28,-10 M11,1 L15,-5 M19,-1 L21,-6"),
+        ["raptorfan"] = Part("M-4,-3 Q7,-3 12,-6 Q19,-15 29,-15 L26,-9 L34,-11 Q33,-5 27,-2 L32,0 Q26,7 16,6 Q6,8 -4,6Z", "M5,3 Q16,3 25,-7 M15,1 L23,3 M19,-3 L22,-10 M23,-4 L29,-6"),
         ["leaftrail"] = Part("M0,2 Q8,-6 21,-9 Q19,4 11,6Z", "M5,2 L17,-6"),
         ["raccoon"] = Part("M0,3 Q8,-9 19,-7 Q27,-4 20,3 Q12,9 0,6Z", "M8,-3 L11,5 M14,-6 L17,3"),
         ["seahorse"] = Part("M0,2 Q12,-7 19,-11 Q28,-19 20,-20 Q15,-20 17,-15 Q9,-16 12,-22 Q18,-30 25,-22 Q35,-10 14,-1 L0,6Z"),
@@ -237,10 +259,12 @@ public sealed partial class FloatingPetVisual
         ["petal_tail"] = Part("M0,3 Q10,-4 19,-11 Q28,-7 22,1 Q14,8 0,6Z", "M6,2 Q15,-4 21,-6"),
         ["cyber_tail"] = Part("M0,2 L10,-2 L14,-9 L26,-11 L24,-5 L15,-4 L11,3 L0,6Z", "M17,-9 H23"),
         ["heart_tail"] = Part("M0,3 Q10,0 16,-8 Q19,-15 24,-12 Q29,-8 22,-2 Q15,3 0,6Z"),
+        ["stegotail"] = Part("M-3,-3 Q8,0 14,-5 L14,-12 L19,-8 L22,-16 L24,-10 L29,-14 Q26,-3 17,2 Q9,7 -3,8Z", "M5,4 Q17,3 24,-7"),
     };
 
     private static readonly Dictionary<string, PartDrawing> BacksArtwork = new(StringComparer.Ordinal)
     {
+        ["raptorfeathers"] = Part("M-4,3 Q3,-11 20,-13 L18,-7 L25,-9 L21,-1 L27,-1 Q23,6 14,9 L17,11 Q9,16 1,11Z", "M3,8 L19,-8 M8,7 L20,2 M10,5 L12,-6"),
         ["mothwings"] = Part("M-3,3 Q4,-22 25,-21 Q34,-8 21,0 Q26,15 11,17Z", "M5,0 Q14,-15 25,-16 M11,1 Q18,3 19,9"),
         ["dandelion"] = Part("M-3,3 Q7,-11 17,-21 Q22,-23 24,-19 L19,-11 L29,-13 L31,-8 L22,-3 L31,0 L28,5 L19,4 L22,12 L17,15 L6,8Z", "M4,3 L20,-13 M6,5 L24,0"),
         ["glider"] = Part("M-6,5 L5,-15 H31 L21,-4 L15,-3 L7,10Z", "M4,1 L24,-11"),
@@ -259,8 +283,18 @@ public sealed partial class FloatingPetVisual
         ["thief_bag"] = Part("M3,-12 L10,-16 L16,-11 Q25,-6 24,6 Q22,16 11,16 Q2,15 1,5 Q1,-5 3,-12Z", "M6,-10 H16 M9,2 H15"),
     };
 
+    private static readonly Dictionary<string, PartDrawing> TopBacksArtwork = new(StringComparer.Ordinal)
+    {
+        ["stegoplates"] = Part("M-24,17 L-27,5 L-22,-3 L-14,4 L-16,-7 L-9,-16 L0,-9 L4,-17 L11,-22 L18,-15 L20,-2 L25,-7 L29,-2 L26,16Z", "M-20,11 L-22,1 M-7,7 L-9,-11 M10,4 L11,-17 M23,9 L26,-2"),
+        ["ankyloscutes"] = Part("M-32,19 L-35,10 L-28,9 L-30,1 L-23,3 L-21,-7 L-15,-3 L-10,-11 L-3,-6 L3,-12 L10,-6 L16,-9 L20,-3 L27,-4 L27,3 L34,5 L30,12 L32,18 L22,23 H-22Z", "M-20,-3 L-14,0 L-14,6 L-21,8 L-25,3Z M-6,-6 L1,-9 L7,-5 L6,0 L-1,3 L-7,-1Z M13,-5 L20,-1 L19,5 L12,6 L9,1Z"),
+        ["spinosail"] = Part("M-27,28 Q-34,16 -31,4 Q-29,-4 -27,-14 Q-22,-19 -19,-22 Q-12,-28 -7,-25 L0,-18 L8,-10 L19,4 L22,15 L13,24Z", "M-24,18 L-26,-11 M-18,12 L-19,-19 M-12,9 L-10,-23 M-5,8 L-2,-18 M3,9 L6,-10"),
+    };
+
     private static readonly Dictionary<string, PartDrawing> PropsArtwork = new(StringComparer.Ordinal)
     {
+        ["amber_prop"] = Part("M-10,-3 L-4,-10 L5,-10 L11,-3 L9,6 L3,10 L-6,8 L-11,3Z", "M-10,-3 L-4,0 L-4,-10 M-4,0 L3,-4 L5,-10 M3,-4 L11,-3 M-4,0 L-2,5 L3,10 M1,1 L5,4 M2,2 L1,5 M4,3 L7,2"),
+        ["fossil_prop"] = Part("M-10,-4 L-5,-10 L5,-9 L11,-3 L10,5 L4,10 L-6,9 L-11,3Z", "M5,5 Q-4,10 -7,3 Q-10,-4 -2,-6 Q5,-8 6,-1 Q6,4 1,4 Q-4,4 -4,0 Q-3,-3 1,-2 Q3,-1 1,1"),
+        ["fern_prop"] = Part("M-7,10 L-2,1 Q-7,-1 -10,-5 Q-4,-6 0,-3 Q-4,-7 -3,-11 Q1,-11 3,-7 L8,-12 Q10,-7 6,-3 Q11,-5 13,-2 Q10,3 4,3 L0,8 L-4,12Z", "M-4,8 Q1,-1 8,-8 M0,1 L-5,-3 M4,-3 L9,-2"),
         ["teapot"] = Part("M-9,-2 L-14,-7 L-8,-6 Q-4,-11 3,-8 Q13,-11 13,-3 Q12,1 8,1 Q6,8 -3,8 Q-9,7 -9,-2Z", "M8,-5 Q14,-8 10,-2 M-5,-9 H3"),
         ["donut"] = Part("M-10,0 A10,9 0 1 0 10,0 A10,9 0 1 0 -10,0Z M-3,0 A3,3 0 1 1 3,0 A3,3 0 1 1 -3,0Z", "M-6,-5 L-4,-4 M4,4 L6,3 M5,-5 V-3"),
         ["hourglassprop"] = Part("M-7,-9 H7 L2,0 L7,9 H-7 L-2,0Z", "M-4,-6 H4 M-3,6 L0,3 L3,6"),
@@ -365,7 +399,14 @@ public sealed partial class FloatingPetVisual
         geometry.Transform = new MatrixTransform(1, 0, 0, scaleY, -bounds.X - bounds.Width / 2,
             bottom - bounds.Bottom * scaleY);
         geometry.Freeze();
-        return (geometry, bounds.Width, height, bottom - height, bottom - height * .49);
+        double faceHeight = id switch
+        {
+            "brachiosaurus" => .83,
+            "trex" or "spinosaurus" or "parasaurolophus" or "carnotaurus" or "velociraptor" => .67,
+            "ankylosaurus" => .40,
+            _ => .49
+        };
+        return (geometry, bounds.Width, height, bottom - height, bottom - height * faceHeight);
     }
 
     private static readonly IReadOnlyDictionary<string, (Color Color, double Width, DashStyle? Dash)> OutlineStyles =
