@@ -381,7 +381,7 @@ public partial class FloatingQuickChatWindow : Window
     {
         if (!model.CanAttach || e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
         AttachPaths(files);
-        QuickComposer.Focus();
+        DropFocus.Activate(this, QuickComposer);
         e.Handled = true;
     }
 

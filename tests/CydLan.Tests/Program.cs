@@ -330,6 +330,8 @@ static async Task ExerciseLegacyPeer(LanService service, AppSettings settings, F
         {
             byte[] content = Encoding.UTF8.GetBytes("Legacy folder content");
             await File.WriteAllBytesAsync(Path.Combine(folderPath, "Nested", "report.txt"), content);
+            // Another program (e.g. Excel) holds the file open for writing; LAN Messenger can still send it.
+            using var openElsewhere = new FileStream(Path.Combine(folderPath, "Nested", "report.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
             var folder = await service.OfferFolderAsync(id, folderPath);
             var folderOffer = await ReadMessage(stream, aes);
             var body = folderOffer.Element("body");
@@ -356,6 +358,40 @@ static async Task ExerciseLegacyPeer(LanService service, AppSettings settings, F
             await data.ReadExactlyAsync(received);
             Check(received.SequenceEqual(content), "The legacy peer should receive the exact file contents.");
             await Until(() => folder.State == "Sent · receipt unavailable");
+            openElsewhere.Dispose();
+
+            // LAN Messenger 1.2.35 offers a folder with filetype=normal and sends its files as filetype=folder.
+            string inbox = Directory.CreateDirectory(Path.Combine(directory, "Inbox")).FullName;
+            service.AutoAcceptDirectory = inbox;
+            FileTransfer? incoming = null;
+            service.TransferChanged += t => { if (!t.Outgoing && t.Folder && t.PeerId == id) incoming = t; };
+            const string legacyFolderId = "0A1B2C3D4E5F60718293A4B5C6D7E8F9", legacyFileId = "F9E8D7C6B5A4938271605F4E3D2C1B0A";
+            byte[] legacyContent = Encoding.UTF8.GetBytes("Sent from LAN Messenger 1.2.35");
+            await Send("folder", "63", new("filetype", "normal"), new("fileop", "request"), new("filepath", @"C:\Users\old\Legacy"),
+                new("folderid", legacyFolderId), new("fileid", legacyFolderId), new("mode", "send"), new("filename", "Legacy"),
+                new("filesize", legacyContent.Length), new("filecount", 1));
+            var folderAccept = await ReadMessage(stream, aes);
+            Check((string?)folderAccept.Element("head")?.Element("type") == "folder" && (string?)folderAccept.Element("body")?.Element("fileop") == "accept" &&
+                (string?)folderAccept.Element("body")?.Element("folderid") == legacyFolderId, "A 1.2.35 folder offer (filetype=normal) should be accepted.");
+            await Send("file", "64", new("folderid", legacyFolderId), new("mode", "send"), new("filetype", "folder"), new("fileop", "request"),
+                new("filepath", @"C:\Users\old\Legacy\sub\note.txt"), new("fileid", legacyFileId), new("mode", "send"),
+                new("filename", "note.txt"), new("filesize", legacyContent.Length), new("relpath", "sub/note.txt"));
+            var fileAccept = await ReadMessage(stream, aes);
+            Check((string?)fileAccept.Element("body")?.Element("fileid") == legacyFileId && (string?)fileAccept.Element("body")?.Element("fileop") == "accept",
+                "CydLan should accept each file of a 1.2.35 folder.");
+            using (var sender = new TcpClient())
+            {
+                await sender.ConnectAsync(IPAddress.Loopback, service.ListeningPort);
+                var senderStream = sender.GetStream();
+                await senderStream.WriteAsync(Encoding.ASCII.GetBytes("FILE" + legacyFileId + id));
+                byte[] start = new byte[5];
+                await senderStream.ReadExactlyAsync(start);
+                Check(start.AsSpan().SequenceEqual("START"u8), "CydLan should start the 1.2.35 folder file stream.");
+                await senderStream.WriteAsync(legacyContent);
+                await Until(() => incoming?.State == "Received");
+            }
+            Check(File.ReadAllBytes(Path.Combine(incoming!.Path, "sub", "note.txt")).SequenceEqual(legacyContent),
+                "The 1.2.35 folder should arrive with its files.");
         }
         finally { DeleteTestDirectory(directory); }
     }

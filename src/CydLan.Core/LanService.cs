@@ -998,13 +998,16 @@ public sealed partial class LanService : IAsyncDisposable
             else try { File.Delete(transfer.Path); } catch (IOException) { }
         }
     }
+    /// <summary>Opens a file for reading even while another program has it open for writing, as LAN Messenger's QFile does.</summary>
+    public static FileStream OpenSharedRead(string path, int bufferSize = 4096, FileOptions options = FileOptions.None) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize, options);
     /// <summary>PNG, JPEG, GIF or BMP signature.</summary>
     public static bool IsImageFile(string path)
     {
         try
         {
             Span<byte> head = stackalloc byte[8];
-            using var file = File.OpenRead(path);
+            using var file = OpenSharedRead(path);
             int read = file.Read(head);
             return read >= 4 && (head[..4].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47 }) || head[..3].SequenceEqual(new byte[] { 0xFF, 0xD8, 0xFF })
                 || head[..4].SequenceEqual("GIF8"u8) || head[..2].SequenceEqual("BM"u8));
@@ -1196,7 +1199,7 @@ public sealed partial class LanService : IAsyncDisposable
         catch (EndOfStreamException) { throw new EndOfStreamException("The peer closed the transfer before starting."); }
         if (!start.AsSpan().SequenceEqual("START"u8)) throw new InvalidDataException("Invalid transfer response.");
         onStarted?.Invoke();
-        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, TransferBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using var file = OpenSharedRead(path, TransferBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (file.Length != size) throw new IOException("The file changed after it was offered.");
         progress(0);
         var buffer = new byte[TransferBufferSize];

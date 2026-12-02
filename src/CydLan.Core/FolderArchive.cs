@@ -45,7 +45,7 @@ internal sealed class FolderArchive : IDisposable
                     foreach (var child in directory.EnumerateFileSystemInfos()) entries.Push(child);
                     continue;
                 }
-                using var input = File.OpenRead(entry.FullName);
+                using var input = LanService.OpenSharedRead(entry.FullName);
                 using var output = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
                 await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
             }

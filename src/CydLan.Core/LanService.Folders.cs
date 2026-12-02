@@ -85,7 +85,8 @@ public sealed partial class LanService
         if (!FolderId(id)) return;
         var key = (session.Id, id);
         string operation = message.Get("fileop");
-        if (operation == "request" && message.Get("mode") == "send" && message.Get("filetype") == "folder")
+        // LAN Messenger 1.2.35 labels its folder offers filetype=normal; the message type already says it's a folder.
+        if (operation == "request" && message.Get("mode") == "send" && message.Get("filetype") is "folder" or "normal" or "")
         {
             string name = message.Get("filename");
             if (!SafeFolderName(name) ||

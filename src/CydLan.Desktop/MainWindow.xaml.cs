@@ -694,7 +694,7 @@ public partial class MainWindow : Window
             return;
         }
         if (!model.CanAttach) { model.Toast = "No online contact selected"; return; }
-        model.PetsOpen = false; model.RemindersOpen = false; model.TransfersOpen = false; model.MediaOpen = false; AttachFiles(files); Composer.Focus(); e.Handled = true;
+        model.PetsOpen = false; model.RemindersOpen = false; model.TransfersOpen = false; model.MediaOpen = false; AttachFiles(files); DropFocus.Activate(this, Composer); e.Handled = true;
     }
     private void RemoveAttachment_Click(object sender, RoutedEventArgs e) { if (((FrameworkElement)sender).DataContext is Attachment item) model.RemoveAttachment(item); }
     private void MessageImage_Click(object sender, MouseButtonEventArgs e)

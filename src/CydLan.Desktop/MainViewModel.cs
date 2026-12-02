@@ -711,7 +711,9 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         var folder = Path.Combine(ImagesDirectory, "sent", Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(folder);
         var copy = Path.Combine(folder, Path.GetFileName(path));
-        File.Copy(path, copy);
+        using (var input = LanService.OpenSharedRead(path))
+        using (var output = new FileStream(copy, FileMode.CreateNew, FileAccess.Write))
+            input.CopyTo(output);
         return copy;
     }
     private async Task SendAttachmentsAsync(Peer peer, List<Attachment> files)
