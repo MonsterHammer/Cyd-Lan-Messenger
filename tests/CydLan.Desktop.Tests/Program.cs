@@ -43,6 +43,7 @@ internal static partial class Program
                 else if (args.Contains("--pets-probe")) await RunPetsProbeAsync(args[Array.IndexOf(args, "--pets-probe") + 1]);
                 else if (args.Contains("--opacity-only")) { await TestWindowOpacityAsync(); Console.WriteLine("PASS  Window opacity"); }
                 else if (args.Contains("--floating-only")) { Directory.CreateDirectory("artifacts"); await TestFloatingLanSuiteAsync(Path.GetFullPath("artifacts")); Console.WriteLine("PASS  Floating companion suite"); }
+                else if (args.Contains("--forward-only")) { Directory.CreateDirectory("artifacts"); await TestFileForwardAsync(Path.GetFullPath("artifacts")); Console.WriteLine("PASS  Accepted file forward"); }
                 else await RunAsync(args.Contains("--offline"), args.Contains("--startup-loopback"));
             }
             catch (Exception e) { Console.WriteLine("FAIL  " + e); exitCode = 1; }
@@ -3385,6 +3386,106 @@ internal static partial class Program
             Check(stores[i].LoadSettings().Theme == profiles[i].Item2, "Account themes must stay separate on disk.");
         }
         Console.WriteLine("PASS  Three isolated desktop accounts discover each other, exchange chat and retain independent themes");
+    }
+
+    private static async Task TestFileForwardAsync(string artifacts)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "CydLan-forward-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var profiles = new[] { ("Forward Alice", "ocean"), ("Forward Bob", "ocean"), ("Forward Carol", "ocean") };
+            var stores = profiles.Select(p => new LocalStore(Path.Combine(directory, p.Item1))).ToArray();
+            var reservations = new[]
+            {
+                new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)),
+                new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)),
+                new UdpClient(new IPEndPoint(IPAddress.Loopback, 0))
+            };
+            for (int i = 0; i < profiles.Length; i++)
+            {
+                var receivedDir = Path.Combine(directory, profiles[i].Item1, "received");
+                Directory.CreateDirectory(receivedDir);
+                stores[i].SaveSettings(new()
+                {
+                    DisplayName = profiles[i].Item1,
+                    Theme = profiles[i].Item2,
+                    ReceivedFilesFolder = receivedDir,
+                    Port = ((IPEndPoint)reservations[i].Client.LocalEndPoint!).Port,
+                    Notifications = false,
+                    Sounds = false
+                });
+            }
+            foreach (var socket in reservations) socket.Dispose();
+
+            await using var alice = new MainViewModel(localStore: stores[0]);
+            await using var bob = new MainViewModel(localStore: stores[1]);
+            await using var carol = new MainViewModel(localStore: stores[2]);
+            var accounts = new[] { alice, bob, carol };
+            foreach (var account in accounts) await account.StartAsync(true, IPAddress.Loopback);
+            await alice.ConnectByAddressAsync($"127.0.0.1:{bob.Settings.Port}");
+            await bob.ConnectByAddressAsync($"127.0.0.1:{carol.Settings.Port}");
+            await Until(() => alice.OnlineCount >= 1 && bob.OnlineCount == 2 && carol.OnlineCount >= 1);
+
+            string sourcePath = Path.Combine(directory, "forwarded-note.txt");
+            string payload = "Hello from Alice, forwarded by Bob to Carol!";
+            File.WriteAllText(sourcePath, payload);
+            string draftAttachPath = Path.Combine(directory, "keep-me.txt");
+            File.WriteAllText(draftAttachPath, "draft");
+
+            // Alice sends file to Bob
+            alice.SelectedPeer = alice.Peers.Single(p => p.Id == bob.Settings.UserId);
+            bob.SelectedPeer = bob.Peers.Single(p => p.Id == alice.Settings.UserId);
+            Check(alice.AddAttachment(sourcePath) is null, "Alice must be able to attach source file.");
+            await alice.SendAsync();
+
+            await Until(() => bob.Messages.Any(m => m.HasFile && m.FileName == "forwarded-note.txt" && m.AwaitingAnswer));
+            var bobMsg = bob.Messages.Single(m => m.HasFile && m.FileName == "forwarded-note.txt");
+            Check(!bobMsg.CanForwardFile, "Incoming file must not be forwardable before acceptance.");
+
+            // Bob accepts and receives it
+            await bob.AcceptMessageFileAsync(bobMsg);
+            await Until(() => bobMsg.Delivery == "Received");
+            Check(bobMsg.CanForwardFile, "Accepted and received file must be forwardable.");
+            var bobTransfer = bob.TransferFor(bobMsg) ?? throw new Exception("Expected Bob's transfer.");
+            Check(File.Exists(bobTransfer.Path) && File.ReadAllText(bobTransfer.Path) == payload, "Bob must have received the file payload.");
+
+            // Verify UI context menu and Forward picker visually
+            ThemeManager.Apply("ocean");
+            var window = new MainWindow(bob);
+            window.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Capture(window, Path.Combine(artifacts, "forward-chat.png"));
+
+            var picker = new GroupPeopleWindow(bob, "Forward", [], askName: false, confirmLabel: "Forward");
+            picker.Select(carol.Settings.UserId);
+            picker.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(FindText(picker, "Forward") is not null, "Forward picker must show Forward heading/button.");
+            Check(picker.SelectedIds.Single() == carol.Settings.UserId, "Forward picker must select Carol.");
+            Capture(picker, Path.Combine(artifacts, "forward-picker.png"));
+            picker.Close();
+            window.Close();
+
+            // Verify forwarding preserves existing composer attachments and delivers to Carol
+            Check(bob.AddAttachment(draftAttachPath) is null, "Bob should be able to stage a draft attachment.");
+            int forwarded = await bob.ForwardFileAsync(bobTransfer.Path, [carol.Settings.UserId]);
+            Check(forwarded == 1, $"Expected 1 forwarded peer, got {forwarded}.");
+            Check(bob.Attachments.Count == 1 && bob.Attachments[0].Path == draftAttachPath, "Forwarding must not clear composer attachments.");
+            Check(bob.Toast == "Forwarded to Forward Carol", $"Unexpected toast: {bob.Toast}");
+
+            carol.SelectedPeer = carol.Peers.Single(p => p.Id == bob.Settings.UserId);
+            await Until(() => carol.Messages.Any(m => m.HasFile && m.FileName == "forwarded-note.txt" && m.AwaitingAnswer));
+            var carolMsg = carol.Messages.Single(m => m.HasFile && m.FileName == "forwarded-note.txt");
+            await carol.AcceptMessageFileAsync(carolMsg);
+            await Until(() => carolMsg.Delivery == "Received");
+            var carolTransfer = carol.TransferFor(carolMsg) ?? throw new Exception("Expected Carol's transfer.");
+            Check(File.Exists(carolTransfer.Path) && File.ReadAllText(carolTransfer.Path) == payload, "Carol must receive the exact forwarded file bytes.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(directory)) Directory.Delete(directory, true); } catch { }
+        }
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

@@ -63,10 +63,13 @@ public sealed class ChatMessage : Observable
     public DateTimeOffset Time { get; set; } = DateTimeOffset.Now;
     private string delivery = "Received";
     private bool canCancel;
-    public string Delivery { get => delivery; set { Set(ref delivery, value); Changed(nameof(CanRetry)); Changed(nameof(DeliveryProblem)); Changed(nameof(AwaitingAnswer)); Changed(nameof(AwaitingCardAnswer)); } }
+    public string Delivery { get => delivery; set { Set(ref delivery, value); Changed(nameof(CanRetry)); Changed(nameof(DeliveryProblem)); Changed(nameof(AwaitingAnswer)); Changed(nameof(AwaitingCardAnswer)); Changed(nameof(CanForwardFile)); } }
     /// <summary>An incoming file offer that has not been accepted or declined yet.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AwaitingAnswer => !Outgoing && HasFile && Delivery == "Waiting";
+    /// <summary>A file message whose local copy is ready to forward (sent or received).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanForwardFile => HasFile && (Outgoing || Delivery == "Received");
     /// <summary>An incoming card gift that has not been accepted or declined yet.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AwaitingCardAnswer => !Outgoing && HasCard && Delivery == "Waiting";
@@ -89,7 +92,7 @@ public sealed class ChatMessage : Observable
     public string ImagePath { get => imagePath; set { if (Set(ref imagePath, value)) { Changed(nameof(HasImage)); Changed(nameof(CanRetry)); } } }
     /// <summary>Name of a non-image file offered in this conversation; empty otherwise.</summary>
     private string fileName = "";
-    public string FileName { get => fileName; set { if (Set(ref fileName, value)) { Changed(nameof(HasFile)); Changed(nameof(CanCancelInline)); } } }
+    public string FileName { get => fileName; set { if (Set(ref fileName, value)) { Changed(nameof(HasFile)); Changed(nameof(CanCancelInline)); Changed(nameof(CanForwardFile)); } } }
     /// <summary>Pet battle card ID sent in this conversation; empty otherwise.</summary>
     private string cardId = "";
     public string CardId { get => cardId; set { if (Set(ref cardId, value)) { Changed(nameof(HasCard)); Changed(nameof(CanRetry)); Changed(nameof(AwaitingCardAnswer)); Changed(nameof(CanCancelInline)); } } }

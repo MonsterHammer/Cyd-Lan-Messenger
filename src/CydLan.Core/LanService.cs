@@ -25,6 +25,7 @@ public sealed partial class LanService : IAsyncDisposable
     private readonly ConcurrentDictionary<string, byte> received = new();
     private readonly ConcurrentDictionary<TcpClient, byte> clients = new();
     private readonly List<IPAddress> interfaces = [];
+    private readonly List<IPAddress> broadcasts = [];
     private readonly HashSet<IPAddress> joinedInterfaces = [];
     private readonly ConcurrentDictionary<string, (string Address, int Port)> knownPeers = new();
     private readonly SemaphoreSlim discoveryGate = new(1);
@@ -178,6 +179,16 @@ public sealed partial class LanService : IAsyncDisposable
                 }
                 catch (SocketException e) { log?.Write("discovery.send_failed", e, ("interface", ip)); Diagnostic?.Invoke($"Discovery send failed: {e.Message}"); }
             }
+            // Also send per-subnet UDP broadcasts so peers on networks that filter multicast
+            // (or legacy LAN Messenger clients joined to multicast on a different adapter) still hear us.
+            foreach (var broadcast in broadcasts)
+            {
+                try
+                {
+                    await udp.SendAsync(bytes, new IPEndPoint(broadcast, settings.Port), stopping.Token);
+                }
+                catch (SocketException e) { log?.Write("discovery.broadcast_failed", e, ("broadcast", broadcast)); }
+            }
         }
         finally { discoveryGate.Release(); }
     }
@@ -199,12 +210,58 @@ public sealed partial class LanService : IAsyncDisposable
         await udp.SendAsync(Encode("announce", null, new() { ["tcpport"] = ListeningPort.ToString() }), new IPEndPoint(address, port), stopping.Token);
     }
 
+    private static bool IsLinkLocal(IPAddress ip)
+    {
+        var b = ip.GetAddressBytes();
+        return b.Length == 4 && b[0] == 169 && b[1] == 254;
+    }
+
+    private static bool IsVirtualInterface(NetworkInterface nic)
+    {
+        var desc = (nic.Description + " " + nic.Name).ToLowerInvariant();
+        return desc.Contains("hyper-v") || desc.Contains("wsl") || desc.Contains("vethernet") || desc.Contains("virtual")
+            || desc.Contains("vmware") || desc.Contains("vbox") || desc.Contains("docker") || desc.Contains("loopback");
+    }
+
+    private static IPAddress? ComputeBroadcast(IPAddress address, IPAddress? mask)
+    {
+        if (mask is null || address.AddressFamily != AddressFamily.InterNetwork || mask.AddressFamily != AddressFamily.InterNetwork) return null;
+        var ipBytes = address.GetAddressBytes();
+        var maskBytes = mask.GetAddressBytes();
+        if (maskBytes.All(b => b == 255) || maskBytes.All(b => b == 0)) return null;
+        return new IPAddress([
+            (byte)(ipBytes[0] | ~maskBytes[0]),
+            (byte)(ipBytes[1] | ~maskBytes[1]),
+            (byte)(ipBytes[2] | ~maskBytes[2]),
+            (byte)(ipBytes[3] | ~maskBytes[3])
+        ]);
+    }
+
     private void RefreshInterfaces()
     {
-        var current = boundAddress is not null ? new[] { boundAddress } : NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-            .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork).Select(a => a.Address).Distinct().ToArray();
+        IPAddress[] current;
+        IPAddress[] currentBroadcasts;
+        if (boundAddress is not null)
+        {
+            current = [boundAddress];
+            currentBroadcasts = [];
+        }
+        else
+        {
+            var entries = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .OrderBy(IsVirtualInterface)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IsLinkLocal(a.Address))
+                .ToArray();
+            current = entries.Select(a => a.Address).Distinct().ToArray();
+            currentBroadcasts = entries
+                .Select(a => ComputeBroadcast(a.Address, a.IPv4Mask))
+                .Where(b => b is not null)
+                .Cast<IPAddress>()
+                .Distinct()
+                .ToArray();
+        }
         if (udp is not null && multicastEnabled)
         {
             var group = IPAddress.Parse(settings.Multicast);
@@ -223,6 +280,8 @@ public sealed partial class LanService : IAsyncDisposable
             log.Write("network.interfaces_changed", null, ("addresses", string.Join(", ", current.Select(ip => ip.ToString()))));
         interfaces.Clear();
         interfaces.AddRange(current);
+        broadcasts.Clear();
+        broadcasts.AddRange(currentBroadcasts);
         LocalAddress = interfaces.FirstOrDefault()?.ToString() ?? "127.0.0.1";
     }
 
@@ -273,12 +332,13 @@ public sealed partial class LanService : IAsyncDisposable
 
     private async Task ConnectAsync(string peerId, string address, int port, bool automatic)
     {
-        if (peerId == settings.UserId || sessions.ContainsKey(peerId) || !connecting.TryAdd(peerId, 0)) return;
-        retryDelays.TryGetValue(peerId, out var previous);
+        string endpointKey = $"{peerId}@{address}:{port}";
+        if (peerId == settings.UserId || sessions.ContainsKey(peerId) || !connecting.TryAdd(endpointKey, 0)) return;
+        retryDelays.TryGetValue(endpointKey, out var previous);
         bool sameEndpoint = previous.Address == address && previous.Port == port;
         if (automatic && sameEndpoint && Environment.TickCount64 < previous.RetryAt)
         {
-            connecting.TryRemove(peerId, out _);
+            connecting.TryRemove(endpointKey, out _);
             return;
         }
         log?.Write("connection.attempt", null, ("peer", peerId), ("address", address), ("port", port));
@@ -297,7 +357,7 @@ public sealed partial class LanService : IAsyncDisposable
             }
             _ = RunSessionAsync(session, false);
             await session.Ready.Task.WaitAsync(deadline.Token);
-            retryDelays.TryRemove(peerId, out _);
+            ClearRetryDelays(peerId);
         }
         catch (Exception e)
         {
@@ -305,14 +365,22 @@ public sealed partial class LanService : IAsyncDisposable
             {
                 int failures = sameEndpoint ? Math.Min(previous.Failures + 1, 5) : 1;
                 int seconds = Math.Min(30 << (failures - 1), 300);
-                retryDelays[peerId] = (address, port, failures, Environment.TickCount64 + seconds * 1000L);
+                retryDelays[endpointKey] = (address, port, failures, Environment.TickCount64 + seconds * 1000L);
             }
             log?.Write("connection.failed", e, ("peer", peerId), ("address", address), ("port", port));
             client.Dispose();
             clients.TryRemove(client, out _);
             throw;
         }
-        finally { connecting.TryRemove(peerId, out _); }
+        finally { connecting.TryRemove(endpointKey, out _); }
+    }
+
+    private void ClearRetryDelays(string peerId)
+    {
+        string prefix = peerId + "@";
+        foreach (var key in retryDelays.Keys)
+            if (key.StartsWith(prefix, StringComparison.Ordinal))
+                retryDelays.TryRemove(key, out _);
     }
 
     private async Task AcceptLoopAsync()
@@ -547,7 +615,7 @@ public sealed partial class LanService : IAsyncDisposable
                 if (message.Get("userid") != session.Id) throw new InvalidDataException("User data identity mismatch.");
                 if (int.TryParse(message.Get("tcpport"), out int peerPort) && peerPort is > 0 and <= 65535) session.Port = peerPort;
                 knownPeers[session.Id] = (session.Address, session.Port);
-                retryDelays.TryRemove(session.Id, out _);
+                ClearRetryDelays(session.Id);
                 session.Version = DisplayVersion(Limit(message.Get("version"), 80));
                 session.SupportsFolders = uint.TryParse(message.Get("usercaps"), out uint capabilities) && (capabilities & 4) != 0;
                 if (message.Get("queryop") == "get") await SendUserDataAsync(session, "result");

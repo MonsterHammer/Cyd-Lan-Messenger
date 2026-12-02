@@ -16,11 +16,12 @@ public partial class GroupPeopleWindow : Window
     public string GroupName => NameBox.Text.Trim();
     public IReadOnlyList<string> SelectedIds => choices.Where(c => c.Selected).Select(c => c.Peer.Id).ToList();
 
-    public GroupPeopleWindow(MainViewModel model, string heading, IEnumerable<string> exclude, bool askName)
+    public GroupPeopleWindow(MainViewModel model, string heading, IEnumerable<string> exclude, bool askName, string? confirmLabel = null)
     {
         InitializeComponent();
         PopupHost.EnableDrag(this, TitleBar);
-        HeadingText.Text = heading; ConfirmButton.Content = askName ? "Create" : "Add";
+        Title = heading;
+        HeadingText.Text = heading; ConfirmButton.Content = confirmLabel ?? (askName ? "Create" : "Add");
         NamePanel.Visibility = askName ? Visibility.Visible : Visibility.Collapsed;
         var skip = exclude.ToHashSet();
         // Online people first; group invitations only reach people who are online.

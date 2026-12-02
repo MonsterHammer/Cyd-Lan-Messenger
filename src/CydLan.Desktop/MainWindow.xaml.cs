@@ -206,14 +206,35 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is not FileTransfer { Path.Length: > 0 } transfer || !PathExists(transfer.Path)) { model.Toast = "Attachment not found"; return; }
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{transfer.Path}\"") { UseShellExecute = true });
     }
+    private async void ForwardFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not FileTransfer { Path.Length: > 0 } transfer || !PathExists(transfer.Path)) { model.Toast = "Attachment not found"; return; }
+        if (!transfer.Outgoing && transfer.State != "Received") { model.Toast = "File transfer not finished"; return; }
+        await ForwardFilePathAsync(transfer.Path);
+    }
+    private async Task ForwardFilePathAsync(string path)
+    {
+        var picker = new GroupPeopleWindow(model, "Forward", [], askName: false, confirmLabel: "Forward");
+        if (PopupHost.ShowModal(this, picker) == true) await model.ForwardFileAsync(path, picker.SelectedIds);
+    }
     // A file bubble in the conversation: clicking shows it in its folder; the menu offers the rest.
     private void MessageFile_Click(object sender, MouseButtonEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is ChatMessage message) RunFileAction(message, "Reveal");
     }
-    private void FileMenu_Click(object sender, RoutedEventArgs e)
+    private async void FileMenu_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is System.Windows.Controls.MenuItem { DataContext: ChatMessage message, Tag: string action }) RunFileAction(message, action);
+        if (sender is not System.Windows.Controls.MenuItem { DataContext: ChatMessage message, Tag: string action }) return;
+        if (action == "Forward")
+        {
+            var transfer = model.TransferFor(message);
+            string path = transfer?.Path ?? "";
+            if (!PathExists(path)) { model.Toast = "Attachment not found"; return; }
+            if (transfer is not null && !transfer.Outgoing && transfer.State != "Received") { model.Toast = "File transfer not finished"; return; }
+            await ForwardFilePathAsync(path);
+            return;
+        }
+        RunFileAction(message, action);
     }
     private void RunFileAction(ChatMessage message, string action)
     {

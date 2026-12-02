@@ -1040,6 +1040,14 @@ static Task TestStore()
         var priorYear = new DateTimeOffset(2025, 11, 15, 21, 5, 0, TimeSpan.FromHours(8));
         Check(ChatMessage.FormatTimeLabel(sameYear, now) == sameYear.ToLocalTime().ToString("MMM d, h:mm tt"), "Same-year message timestamp must include the date and time.");
         Check(ChatMessage.FormatTimeLabel(priorYear, now) == priorYear.ToLocalTime().ToString("MMM d, yyyy, h:mm tt"), "Prior-year message timestamp must include the date, year, and time.");
+        var incomingFile = new ChatMessage { PeerId = "test", FileName = "report.txt", Outgoing = false, Delivery = "Waiting" };
+        Check(!incomingFile.CanForwardFile, "Waiting incoming file must not be forwardable yet.");
+        incomingFile.Delivery = "Received";
+        Check(incomingFile.CanForwardFile, "Received incoming file must be forwardable.");
+        var outgoingFile = new ChatMessage { PeerId = "test", FileName = "report.txt", Outgoing = true, Delivery = "Sent" };
+        Check(outgoingFile.CanForwardFile, "Outgoing file must be forwardable.");
+        var textMessage = new ChatMessage { PeerId = "test", Text = "hello", Outgoing = true, Delivery = "Delivered" };
+        Check(!textMessage.CanForwardFile, "Plain text message must not report CanForwardFile.");
         store.SaveDrafts(new Dictionary<string, string> { ["test"] = "Unsent draft 你好", ["empty"] = "" });
         Check(store.LoadDrafts().Count == 1 && store.LoadDrafts()["test"] == "Unsent draft 你好", "Only nonempty per-contact drafts should survive a restart.");
         File.WriteAllText(Path.Combine(directory, "history.json"), "broken json"); Check(store.LoadHistory().Count == 0, "Corrupt history must not prevent startup.");

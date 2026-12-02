@@ -719,6 +719,32 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
     private async Task SendAttachmentsAsync(Peer peer, List<Attachment> files)
     {
         Attachments.Clear();
+        await SendFilesToPeerAsync(peer, files);
+    }
+    /// <summary>Forwards a local file or folder to one or more online contacts without altering composer attachments.</summary>
+    public async Task<int> ForwardFileAsync(string path, IReadOnlyList<string> peerIds)
+    {
+        if (peerIds.Count == 0) return 0;
+        if (!File.Exists(path) && !Directory.Exists(path)) { Toast = "Attachment not found"; return 0; }
+        Attachment item;
+        try { item = Attachment.From(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { Toast = "That file can't be forwarded: " + e.Message; return 0; }
+        if (Preview) { Toast = "Preview only · nothing was forwarded."; return 0; }
+        if (lan is null) return 0;
+        var targets = peerIds
+            .Distinct()
+            .Select(id => Peers.FirstOrDefault(p => p.Id == id && p.Online))
+            .Where(p => p is not null)
+            .Cast<Peer>()
+            .ToList();
+        if (targets.Count == 0) { Toast = "No online contact selected"; return 0; }
+        foreach (var peer in targets) await SendFilesToPeerAsync(peer, [item]);
+        Toast = targets.Count == 1 ? $"Forwarded to {targets[0].Name}" : $"Forwarded to {targets.Count} people";
+        return targets.Count;
+    }
+    private async Task SendFilesToPeerAsync(Peer peer, List<Attachment> files)
+    {
         activeSessionChatPeers.Add(peer.Id);
         var queued = new List<(ChatMessage Message, string Path)>();
         foreach (var file in files)
