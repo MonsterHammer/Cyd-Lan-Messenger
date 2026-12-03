@@ -56,6 +56,7 @@ var tests = new (string Name, Func<Task> Run)[] {
     ("Legacy fixture peer: inbound handshake, deduplication, numeric IDs", TestLegacyPeer),
     ("Legacy fixture acceptor: outbound 1024-bit RSA session and receipt", TestLegacyAcceptor),
     ("Second LAN Messenger connection is held open, not closed or re-keyed", TestLegacySpareConnection),
+    ("Busy LAN with 140+ active sockets still accepts incoming legacy file transfers", TestBusyLanAcceptsFileTransfer),
     ("Mixed loopback: three CydLan services and two legacy fixture connections", TestMixedPeers),
     ("Simultaneous peer connections converge without a relay", TestSimultaneous),
     ("Directed UDP discovery and reconnect after a peer restarts", TestDiscoveryReconnect),
@@ -443,6 +444,88 @@ static async Task TestLegacySpareConnection()
     main.Dispose();
     using var closed = new CancellationTokenSource(8000);
     Check(await spareStream.ReadAsync(probe, closed.Token) == 0, "The second connection closes with the established session.");
+}
+static async Task TestBusyLanAcceptsFileTransfer()
+{
+    var receiverSettings = Settings("Busy Receiver");
+    await using var receiver = new LanService(receiverSettings);
+    await receiver.StartAsync(false, IPAddress.Loopback);
+
+    // Open >128 established sessions + legacy spare connections (simulating a busy multi-subnet office LAN).
+    var backgroundSockets = new List<TcpClient>();
+    try
+    {
+        for (int p = 0; p < 20; p++)
+        {
+            string peerId = $"00155DBA6B{p:X2}BusyPeer{p}";
+            bool online = false;
+            void OnOnline(Peer peer) { if (peer.Id == peerId) online = true; }
+            receiver.PeerOnline += OnOnline;
+            var main = new TcpClient();
+            backgroundSockets.Add(main);
+            await main.ConnectAsync(IPAddress.Loopback, receiver.ListeningPort);
+            var stream = main.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("MSG" + peerId));
+            var pub = await RawRead(stream);
+            using var rsa = RSA.Create();
+            rsa.ImportFromPem(Encoding.ASCII.GetString(pub.Payload));
+            var material = Enumerable.Range(0, 48).Select(i => (byte)(i + p)).ToArray();
+            await RawWrite(stream, "HNDSHK", rsa.Encrypt(material, RSAEncryptionPadding.OaepSHA1));
+            using var aes = Aes.Create();
+            aes.Key = material[..32];
+            aes.IV = material[32..];
+            await RawRead(stream); // userdata get
+            var ud = aes.EncryptCbc(Encoding.UTF8.GetBytes(new XElement("lmcmessage",
+                new XElement("head", new XElement("type", "userdata"), new XElement("from", peerId), new XElement("to", receiverSettings.UserId), new XElement("messageid", "1")),
+                new XElement("body", new XElement("userid", peerId), new XElement("name", $"Peer {p}"), new XElement("status", "chat"), new XElement("queryop", "result"), new XElement("version", "1.2.39"))).ToString()), aes.IV);
+            await RawWrite(stream, "MESSAG", ud);
+            await Until(() => online);
+            receiver.PeerOnline -= OnOnline;
+
+            for (int s = 0; s < 6; s++)
+            {
+                var spare = new TcpClient();
+                backgroundSockets.Add(spare);
+                await spare.ConnectAsync(IPAddress.Loopback, receiver.ListeningPort);
+                await spare.GetStream().WriteAsync(Encoding.ASCII.GetBytes("MSG" + peerId));
+            }
+        }
+        // 20 * 7 = 140 open sockets (> previous 128 cap); now verify an incoming legacy FILE transfer still succeeds.
+        var senderSettings = Settings("Legacy Sender");
+        await using var sender = new LanService(senderSettings);
+        await sender.StartAsync(false, IPAddress.Loopback);
+        bool senderOnline = false;
+        receiver.PeerOnline += peer => { if (peer.Id == senderSettings.UserId) senderOnline = true; };
+        await sender.ConnectAsync(receiverSettings.UserId, "127.0.0.1", receiver.ListeningPort);
+        await Until(() => senderOnline);
+
+        string dir = Path.Combine(Path.GetTempPath(), "CydLan-busy-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string source = Path.Combine(dir, "compensation.xlsx");
+            byte[] payload = Enumerable.Range(0, 16332).Select(i => (byte)(i * 13)).ToArray();
+            File.WriteAllBytes(source, payload);
+
+            FileTransfer? offer = null;
+            receiver.TransferChanged += t => { if (!t.Outgoing) offer = t; };
+            await sender.OfferFileAsync(receiverSettings.UserId, source);
+            await Until(() => offer is { State: "Waiting for approval" });
+
+            string dest = Path.Combine(dir, "received.xlsx");
+            await receiver.AcceptFileAsync(offer!, dest);
+            await Until(() => offer!.State == "Received");
+            Check(File.ReadAllBytes(dest).SequenceEqual(payload), "File bytes must match after accepting on a 140+ socket LAN.");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+    finally
+    {
+        foreach (var socket in backgroundSockets) socket.Dispose();
+    }
 }
 static async Task TestMixedPeers()
 {

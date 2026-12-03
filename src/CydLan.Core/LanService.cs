@@ -23,6 +23,7 @@ public sealed partial class LanService : IAsyncDisposable
     private readonly ConcurrentDictionary<string, ActiveFileTransfer> activeTransfers = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> pending = new();
     private readonly ConcurrentDictionary<string, byte> received = new();
+    private const int MaxClients = 2048;
     private readonly ConcurrentDictionary<TcpClient, byte> clients = new();
     private readonly List<IPAddress> interfaces = [];
     private readonly List<IPAddress> broadcasts = [];
@@ -391,7 +392,12 @@ public sealed partial class LanService : IAsyncDisposable
             {
                 var client = await listener!.AcceptTcpClientAsync(stopping.Token);
                 client.NoDelay = true;
-                if (clients.Count >= 128) { client.Dispose(); continue; }
+                if (clients.Count >= MaxClients)
+                {
+                    log?.Write("connection.accept_rejected", null, ("clients", clients.Count));
+                    client.Dispose();
+                    continue;
+                }
                 clients.TryAdd(client, 0);
                 _ = AcceptClientAsync(client);
             }
