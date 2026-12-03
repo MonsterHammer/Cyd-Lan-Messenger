@@ -140,14 +140,14 @@ internal static class PetGameTests
     {
         // The catalog has unique IDs and icons, with all four rarities in each element.
         Check(PetCards.Cards.Select(c => c.Id).Distinct().Count() == PetCards.Cards.Count, "Card ids are unique.");
-        Check(PetCards.Cards.Count == 300 && PetCards.Cards.Count(c => c.Element.Length == 0) == 34,
-            "Catalog has 300 cards, including 34 neutral cards.");
+        Check(PetCards.Cards.Count == 350 && PetCards.Cards.Count(c => c.Element.Length == 0) == 35,
+            "Catalog has 350 cards, including 35 neutral cards.");
         Check(PetCards.Cards.All(c => c.ArtCell.Index is >= 0 and < 48 && c.ArtCell.Sheet.Length > 0), "Every card has an icon.");
         Check(PetCards.Cards.Select(c => c.Art).Distinct().Count() == PetCards.Cards.Count, "No two cards share an icon.");
         foreach (var e in PetGame.Wheel)
         {
             var mine = PetCards.Cards.Where(c => c.Element == e).ToList();
-            Check(mine.Count == 38 && PetCards.CardRarities.All(r => mine.Any(c => c.Rarity == r)), $"{e} has 38 cards across every rarity.");
+            Check(mine.Count == 45 && PetCards.CardRarities.All(r => mine.Any(c => c.Rarity == r)), $"{e} has 45 cards across every rarity.");
             Check(mine.Any(c => c.Parry > 0) && mine.Any(c => c.Interrupt) && mine.Any(c => c.Stun || c.Feint || c.Punish > 0), $"{e} has parry, interrupt and counter-attack cards.");
         }
         Check(PetCards.CardOf("hoodup").Id == "strike" && PetCards.CardOf("thornhide").Text == "Block 10 · Thorns 8", "Unknown ids fall back; text is built from numbers.");
@@ -360,12 +360,37 @@ internal static class PetGameTests
         Check(dmgRageFirst > dmgStrikeFirst && evStrikeFirst.First(e => e.Kind == "play").Card == "mauler" && evRageFirst.First(e => e.Kind == "play").Card == "ragepill",
             "Cards execute strictly in user order with no auto-aligning (Rage before attack boosts it; after does not).");
 
-        // Thorns hit back, block absorbs, pierce ignores block (defender faster so block/thorns are up first).
-        var thorny = Duel(["barkskin"], ["strike", "shadow"], mySpeed: 9, theirSpeed: 1, myElement: "leaf", theirElement: "shadow");
+        // Committed defenses are ready before the fastest card acts.
+        var thorny = Duel(["barkskin"], ["strike", "shadow"], mySpeed: 1, theirSpeed: 9, myElement: "leaf", theirElement: "shadow");
         int hp1 = thorny.Sides[1].Units[0].Hp;
         var ev = thorny.PlayRound([0], [0, 1]);
         Check(ev.Any(e => e.Kind == "blocked" && e.Actor == 0) && ev.Count(e => e.Kind == "thornhit" && e.Actor == 1) == 2 && thorny.Sides[1].Units[0].Hp == hp1 - 4, "Block absorbs and thorns hit back each time.");
         Check(ev.Any(e => e.Kind == "hit" && e.Card == "shadow" && e.Amount > 0), "Pierce goes through block.");
+
+        var bulwark = Duel(["bulwark"], ["strike"], mySpeed: 1, theirSpeed: 9);
+        bulwark.Sides[0].Units[0].Weak = 2;
+        ev = bulwark.PlayRound([0], [0]);
+        int bulwarkPlay = ev.FindIndex(e => e is { Kind: "play", Card: "bulwark" });
+        int reflected = ev.FindIndex(e => e is { Kind: "thornhit", Actor: 1, Amount: 4 });
+        Check(ev[0] is { Kind: "block", Card: "bulwark", Amount: 12 }
+            && ev[1] is { Kind: "thorns", Card: "bulwark", Amount: 4 }
+            && ev.Single(e => e is { Kind: "hit", Card: "strike" }).Amount == 0
+            && reflected >= 0 && reflected < bulwarkPlay
+            && ev.FindIndex(e => e is { Kind: "cleanse", Card: "bulwark" }) > bulwarkPlay,
+            "Slow Bulwark blocks and reflects the first hit before the card plays and cleanses on its turn.");
+
+        var unpaidDefense = Duel(["bulwark"], ["strike"], mySpeed: 1, theirSpeed: 9);
+        unpaidDefense.Sides[0].Energy = 1;
+        Check(unpaidDefense.PlayRound([0], [0]).All(e => e.Actor != 0 || e.Kind is not ("block" or "thorns")),
+            "A defense card must be committed within the team's available energy.");
+
+        var hybridDefense = Duel(["vanguard"], ["strike"], mySpeed: 1, theirSpeed: 9);
+        ev = hybridDefense.PlayRound([0], [0]);
+        Check(ev[0] is { Kind: "block", Card: "vanguard", Amount: 10 }
+            && ev.Count(e => e is { Kind: "block", Card: "vanguard" }) == 1
+            && ev.Any(e => e is { Kind: "hit", Card: "strike", Amount: 0 })
+            && ev.Any(e => e is { Kind: "hit", Card: "vanguard", Amount: > 0 }),
+            "An attack card's Block is granted once at round start and its attack still resolves on its turn.");
 
         // Axie-style targeting: Backdoor, Fastest, Lowest HP, All enemies, Lowest HP ally, and All allies.
         var backdoor = Duel(["sneak"], [], mySpeed: 9, theirSpeed: 1);
@@ -398,16 +423,19 @@ internal static class PetGameTests
         aoe.PlayRound([0], []);
         Check(aoe.Sides[1].Units.All(u => u.Hp < u.Loadout.MaxHp), "All-enemies cards damage every living enemy.");
 
-        var allyHeal = Duel([], [], mySpeed: 9, theirSpeed: 1);
+        var allyHeal = Duel([], ["strike"], mySpeed: 1, theirSpeed: 9);
         allyHeal.Sides[0].Units[0].Hp = 20;
         allyHeal.Sides[0].Hand.Add(new CardBattle.HandCard(2, "deeproots"));
-        ev = allyHeal.PlayRound([0], []);
-        Check(allyHeal.Sides[0].Units[0].Regens.Count > 0 && allyHeal.Sides[0].Units[0].Block > 0 && ev.Any(e => e.Kind == "block" && e.Actor == 0 && e.Unit == 0),
+        ev = allyHeal.PlayRound([0], [0]);
+        Check(allyHeal.Sides[0].Units[0].Regens.Count > 0 && ev[0] is { Kind: "block", Actor: 0, Unit: 0, Amount: 4 }
+            && ev.Any(e => e is { Kind: "blocked", Actor: 0, Unit: 0, Amount: 4 }),
             "Lowest-HP ally cards let a backline pet shield and sustain an injured frontline tank.");
 
-        var squadShield = Duel(["sanctuary"], [], mySpeed: 9, theirSpeed: 1);
-        ev = squadShield.PlayRound([0], []);
-        Check(ev.Count(e => e.Kind == "block" && e.Actor == 0) == PetCards.SquadSize, "All-allies shields grant block to every living ally.");
+        var squadShield = Duel(["sanctuary"], ["meteor"], mySpeed: 1, theirSpeed: 9);
+        ev = squadShield.PlayRound([0], [0]);
+        Check(ev.Take(PetCards.SquadSize).All(e => e is { Kind: "block", Actor: 0, Amount: 7 })
+            && ev.Count(e => e is { Kind: "blocked", Actor: 0, Amount: 7 }) == PetCards.SquadSize,
+            "All-allies shields protect the whole team against the opening attack.");
 
         // Counters in strict speed order: faster Parry blocks slower attack; Feint bypasses Parry; faster Interrupt cancels slower supports; faster Stun stops slower pet.
         var parry = Duel(["parry"], ["strike"], mySpeed: 9, theirSpeed: 1);
@@ -418,14 +446,16 @@ internal static class PetGameTests
         var feint = Duel(["parry"], ["feint"], mySpeed: 9, theirSpeed: 1);
         ev = feint.PlayRound([0], [0]);
         Check(!ev.Any(e => e.Kind == "parried") && ev.Any(e => e.Kind == "hit" && e.Actor == 0 && e.Card == "feint"), "A feint can't be parried.");
-        var interrupt = Duel(["guard", "parry"], ["disrupt", "strike"], mySpeed: 1, theirSpeed: 9);
-        ev = interrupt.PlayRound([0, 1], [0, 1]);
-        Check(ev.Count(e => e.Kind == "interrupted" && e.Actor == 0) == 2 && !ev.Any(e => e.Kind == "block") && !ev.Any(e => e.Kind == "parried"),
-            "A faster interrupt cancels the target's non-attacks this round.");
+        var interrupt = Duel(["guard", "parry", "leafshield"], ["disrupt", "strike"], mySpeed: 1, theirSpeed: 9);
+        ev = interrupt.PlayRound([0, 1, 2], [0, 1]);
+        Check(ev.Count(e => e is { Kind: "interrupted", Actor: 0 }) == 3
+            && ev.Any(e => e is { Kind: "blocked", Actor: 0, Card: "strike", Amount: > 0 })
+            && ev.All(e => e.Kind is not ("parried" or "poisoned")),
+            "Interrupt cancels active support and disarms traps while committed Block absorbs the hit.");
         var both = Duel(["disrupt"], ["disrupt"], mySpeed: 9, theirSpeed: 1);
         ev = both.PlayRound([0], [0]);
         Check(!ev.Any(e => e.Kind == "interrupted"), "Interrupts never cancel each other.");
-        var punish = Duel(["guard"], ["shieldbash"], mySpeed: 9, theirSpeed: 1);
+        var punish = Duel(["guard"], ["shieldbash"], mySpeed: 1, theirSpeed: 9);
         ev = punish.PlayRound([0], [0]);
         var plain = Duel([], ["shieldbash"], mySpeed: 9, theirSpeed: 1);
         var ev2 = plain.PlayRound([], [0]);
@@ -450,11 +480,41 @@ internal static class PetGameTests
             && ko.Sides[1].Hand.All(h => h.Unit != 0),
             "KOing the front pet purges its cards and retargets attacks to Mid.");
 
-        // Statuses: poison ticks and fades, sleep skips attacks until a hit wakes it, fear misses, slow goes last, regen heals, rage hits harder, cleanse clears.
+        // Poison needs a damaging hit on the afflicted pet and loses a round of duration either way.
         var pois = Duel(["toxicspores"], [], mySpeed: 9, theirSpeed: 1);
         int ph = pois.Sides[1].Units[0].Hp;
         ev = pois.PlayRound([0], []);
-        Check(ev.Any(e => e.Kind == "poison" && e.Actor == 1 && e.Amount == 4) && pois.Sides[1].Units[0].Hp == ph - 4 && pois.Sides[1].Units[0].Poison == 3, "Poison ticks at the end of the round and fades.");
+        Check(ev.Count(e => e is { Kind: "poison", Amount: 0 }) == PetCards.SquadSize
+            && pois.Sides[1].Units[0].Hp == ph && pois.Sides[1].Units[0].Poison == 1,
+            "Poison applied by itself deals no damage and still loses a round of duration.");
+        pois.Sides[0].Hand.Clear();
+        pois.Sides[0].Hand.Add(new CardBattle.HandCard(0, "strike"));
+        ev = pois.PlayRound([0], []);
+        Check(ev.Single(e => e is { Actor: 1, Unit: 0, Kind: "poison" }).Amount == 1 && pois.Sides[1].Units[0].Poison == 0,
+            "An attack on the following round triggers still-active Poison.");
+
+        var attackFirst = Duel(["strike", "toxicspores"], [], mySpeed: 9, theirSpeed: 1);
+        Check(attackFirst.PlayRound([0, 1], []).All(e => e.Kind != "poison" || e.Amount == 0),
+            "Hitting a pet before poisoning it does not trigger Poison.");
+        var poisonFirst = Duel(["toxicspores", "strike", "jab"], [], mySpeed: 9, theirSpeed: 1);
+        ev = poisonFirst.PlayRound([0, 1, 2], []);
+        Check(ev.Where(e => e.Kind == "poison" && e.Amount > 0).Single() is { Actor: 1, Unit: 0, Amount: 1 },
+            "Two follow-up hits trigger one Poison tick on their target, even after an area application.");
+        var venomAttack = Duel(["thornprick"], [], mySpeed: 9, theirSpeed: 1);
+        Check(venomAttack.PlayRound([0], []).Single(e => e.Kind == "poison").Amount == 0,
+            "A hit that applies Poison cannot also trigger its own application.");
+
+        var shielded = Duel(["toxicspores", "shadow"], ["guard"], mySpeed: 9, theirSpeed: 1);
+        ev = shielded.PlayRound([0, 1], [0]);
+        var guardedUnit = shielded.Sides[1].Units[0];
+        Check(ev.Any(e => e is { Actor: 1, Unit: 0, Kind: "blocked", Card: "toxicspores", Amount: 1 })
+            && guardedUnit.Hp == guardedUnit.Loadout.MaxHp - ev.Single(e => e.Kind == "hit").Amount && guardedUnit.Poison == 1,
+            "Remaining Block absorbs Poison damage and the Poison still wears off.");
+        var blockedHit = Duel(["toxicspores", "strike"], ["ironwall"], mySpeed: 1, theirSpeed: 9);
+        ev = blockedHit.PlayRound([0, 1], [0]);
+        Check(ev.Single(e => e.Kind == "hit").Amount == 0 && ev.All(e => e.Kind != "poison" || e.Amount == 0)
+            && ev.All(e => e is not { Kind: "blocked", Card: "toxicspores" }), "A fully blocked follow-up cannot trigger Poison.");
+
         var nap = Duel(["lullaby"], ["strike"], mySpeed: 9, theirSpeed: 1);
         ev = nap.PlayRound([0], [0]);
         Check(ev.Any(e => e.Kind == "snooze" && e.Actor == 1) && nap.Sides[1].Units[0].Sleep == 1, "A sleeping pet's attacks do nothing, and the sleep lasts into the next round.");
@@ -465,19 +525,52 @@ internal static class PetGameTests
         var wake = Duel(["sleepdart", "strike"], ["guard"], mySpeed: 9, theirSpeed: 1);
         ev = wake.PlayRound([0, 1], [0]);
         Check(ev.Any(e => e.Kind == "sleep" && e.Actor == 1), "A sleep dart puts the foe to sleep.");
-        var fear = Duel(["blinding"], ["strike", "jab", "jab"], mySpeed: 9, theirSpeed: 1);
-        ev = fear.PlayRound([0], [0, 1, 2]);
-        Check(ev.Count(e => e.Kind == "miss" && e.Actor == 1) == 2 && ev.Count(e => e.Kind == "hit" && e.Actor == 0) == 1, "Fear makes the next attacks miss.");
+        string[] attacks = ["whirlwind", "strike", "jab"];
+        var unfraid = Duel([], attacks, mySpeed: 9, theirSpeed: 1);
+        var normalHits = unfraid.PlayRound([], [0, 1, 2]).Where(e => e.Kind == "hit").ToList();
+        var fear = Duel(["blinding", "blinding"], attacks, mySpeed: 9, theirSpeed: 1);
+        ev = fear.PlayRound([0, 1], [0, 1, 2]);
+        Check(ev.Single(e => e.Kind == "fear") is { Actor: 1, Unit: 0, Amount: 1 }
+            && ev.Single(e => e.Kind == "fearattack") is { Actor: 1, Unit: 0, Card: "whirlwind" }
+            && fear.Sides[1].Units.All(u => u.Fear == 0),
+            "Blinding Light applies Fear to the fastest enemy and repeated casts do not stack.");
+        Check(ev.Where(e => e.Kind == "hit").Select(e => (e.Card, e.Unit, e.Amount)).SequenceEqual(
+            normalHits.Select(e => (e.Card, e.Unit, e.Card == "whirlwind" ? Math.Max(1, e.Amount * CardBattle.FearDamagePercent / 100) : e.Amount))),
+            "Fear weakens every hit of the affected attack while the rest of the queued cards run at full damage.");
+
+        var fearFollowThrough = Duel(["blinding"], ["grappling"], mySpeed: 9, theirSpeed: 1);
+        ev = fearFollowThrough.PlayRound([0], [0]);
+        Check(ev.Any(e => e is { Kind: "fearattack", Card: "grappling" }) && ev.Any(e => e is { Kind: "slow", Card: "grappling" }),
+            "A feared attack can still apply its status effects.");
+        var fearTrap = Duel(["shade", "shade"], ["strike", "jab"], mySpeed: 9, theirSpeed: 1);
+        ev = fearTrap.PlayRound([0, 1], [0, 1]);
+        Check(ev.Single(e => e.Kind == "fear") is { Actor: 1, Unit: 0, Amount: 1 }
+            && ev.Single(e => e.Kind == "fearattack") is { Actor: 1, Card: "jab" }, "Fear traps do not stack and affect the next attack.");
+
+        var mist = Duel(["dreadmist"], ["strike", "jab"], mySpeed: 9, theirSpeed: 1);
+        for (int unit = 1; unit < PetCards.SquadSize; unit++)
+            mist.Sides[1].Hand.AddRange([new(unit, "strike"), new(unit, "jab")]);
+        ev = mist.PlayRound([0], Enumerable.Range(0, mist.Sides[1].Hand.Count));
+        Check(ev.Count(e => e is { Kind: "fearattack", Actor: 1 }) == PetCards.SquadSize
+            && ev.Count(e => e is { Kind: "hit", Actor: 0 }) == 2 * PetCards.SquadSize,
+            "Dread Mist weakens one attack per enemy and the whole squad still attacks.");
         var slowed = Duel(["frostbind"], [], mySpeed: 9, theirSpeed: 1);
         slowed.PlayRound([0], []);
-        Check(slowed.Sides[1].Units[0].Slow > 0 && slowed.TurnOrder[^1] == (1, 0), "A slowed pet moves to the end of the next round's TurnOrder.");
+        Check(slowed.Sides[1].Units[0].Slow == 2 && slowed.TurnOrder[^1] == (1, 0), "A slowed pet moves to the end of the next round's TurnOrder.");
+        slowed.Sides[0].Hand.Clear();
+        slowed.Sides[0].Hand.Add(new CardBattle.HandCard(0, "frostshard"));
+        slowed.PlayRound([0], []);
+        Check(slowed.Sides[1].Units[0].Slow == 1 && slowed.TurnOrder[^1] == (1, 0), "A one-round Slow cannot carry over two rounds of Slow.");
+        slowed.PlayRound([], []);
+        Check(slowed.Sides[1].Units[0].Slow == 0, "Slow ends after its remaining round.");
         var regen = Duel(["renewal"], ["strike"], mySpeed: 1, theirSpeed: 9);
         ev = regen.PlayRound([0], [0]);
         Check(ev.Any(e => e.Kind == "heal" && e.Actor == 0 && e.Card == "renewal") && regen.Sides[0].Units[0].Regen == 3, "Regen heals at the end of the round, tagged with its source card.");
         var clean = Duel(["rinse"], [], mySpeed: 9, theirSpeed: 1);
-        clean.Sides[0].Units[0].Poison = 5; clean.Sides[0].Units[0].Fear = 2; clean.Sides[0].Units[0].Slow = 2;
+        clean.Sides[0].Units[0].Burn = 4; clean.Sides[0].Units[0].Poison = 5; clean.Sides[0].Units[0].Fear = 2; clean.Sides[0].Units[0].Slow = 2;
         clean.PlayRound([0], []);
-        Check(clean.Sides[0].Units[0].Poison == 0 && clean.Sides[0].Units[0].Fear == 0 && clean.Sides[0].Units[0].Slow == 0, "Cleanse clears poison, fear and slow.");
+        Check(clean.Sides[0].Units[0].Burn == 0 && clean.Sides[0].Units[0].Poison == 0
+            && clean.Sides[0].Units[0].Fear == 0 && clean.Sides[0].Units[0].Slow == 0, "Cleanse clears burn, poison, fear and slow.");
 
         // Axie-style tricks: next-round energy, on-hit reactive traps, energy steal, combo bonus.
         var battery = Duel(["lantern"], [], mySpeed: 9, theirSpeed: 1);
@@ -486,10 +579,29 @@ internal static class PetGameTests
         Check(ev.Any(e => e.Kind == "nextenergy" && e.Actor == 0 && e.Amount == 1) && battery.Sides[0].Energy == PetCards.EnergyPerRound + 1,
             "Next-round energy cards add bonus energy to the next refill.");
 
-        var trap = Duel(["leafshield"], ["strike"], mySpeed: 9, theirSpeed: 1);
-        ev = trap.PlayRound([0], [0]);
-        Check(ev.Any(e => e.Kind == "trap" && e.Actor == 0) && ev.Any(e => e.Kind == "poisoned" && e.Actor == 1 && e.Amount == 2),
-            "An on-hit trap afflicts the attacker when struck.");
+        var leadWire = Duel(["leadwire"], [], mySpeed: 9, theirSpeed: 1, myElement: "volt");
+        leadWire.Sides[0].Energy = 1;
+        Check(leadWire.Validate(0, [0]).Count == 0, "Lead Wire requires two energy before it can be selected.");
+        leadWire.Sides[0].Energy = 2;
+        ev = leadWire.PlayRound([0], []);
+        Check(ev.Any(e => e is { Kind: "hit", Actor: 1, SourceSide: 0, Card: "leadwire", Amount: > 0 })
+            && ev.Any(e => e is { Kind: "nextenergy", Actor: 0, Card: "leadwire", Amount: 1 })
+            && leadWire.Sides[0].Energy == PetCards.EnergyPerRound + 1,
+            "Lead Wire spends two energy to attack and refunds one on the next refill.");
+
+        var trap = Duel(["leafshield"], ["strike", "jab"], mySpeed: 1, theirSpeed: 9);
+        ev = trap.PlayRound([0], [0, 1]);
+        int trapped = ev.FindIndex(e => e is { Kind: "poisoned", Actor: 1, Amount: 1 });
+        Check(ev.Any(e => e is { Kind: "trap", Actor: 0 }) && trapped >= 0
+            && trapped < ev.FindIndex(e => e is { Kind: "play", Card: "jab" })
+            && ev.Count(e => e is { Kind: "poisoned", Actor: 1 }) == 1 && trap.Sides[0].Units[0].Traps.Count == 0,
+            "A slow defender's trap reacts to the first hit and stays spent after the card plays.");
+
+        var pyreWard = Duel(["pyreward"], ["strike"], mySpeed: 1, theirSpeed: 9);
+        ev = pyreWard.PlayRound([0], [0]);
+        Check(ev.Where(e => e.Kind == "burned").Select(e => e.Amount).SequenceEqual(new[] { 3 })
+            && ev.Where(e => e.Kind == "burn").Select(e => e.Amount).SequenceEqual(new[] { 3 }),
+            "Pyre Ward's trap applies its stronger Burn first and the target takes one Burn tick.");
 
         var carrot = Duel(["bubblewrap"], ["strike"], mySpeed: 9, theirSpeed: 1);
         carrot.Sides[0].Energy = 1;
@@ -513,21 +625,42 @@ internal static class PetGameTests
         var lateWeak = Duel(["strike"], ["pollen"], mySpeed: 9, theirSpeed: 1);
         lateWeak.PlayRound([0], [0]);
         Check(lateWeak.Sides[0].Units[0].Weak == 1, "Weak applied after a faster unit already acted persists into the next round.");
+        var shortWeak = Duel(["strike"], ["pollen"], mySpeed: 9, theirSpeed: 1);
+        shortWeak.Sides[0].Units[0].Weak = 3;
+        shortWeak.PlayRound([0], [0]);
+        Check(shortWeak.Sides[0].Units[0].Weak == 2, "One round of late Weak cannot preserve three rounds of Weak.");
+
+        string[] weakAttacks = ["strike", "whirlwind", "jab"];
+        var fullStrength = Duel([], weakAttacks, mySpeed: 9, theirSpeed: 1);
+        var weakened = Duel(["pollen"], weakAttacks, mySpeed: 9, theirSpeed: 1);
+        var fullHits = fullStrength.PlayRound([], [0, 1, 2]).Where(e => e.Kind == "hit").ToList();
+        var weakHits = weakened.PlayRound([0], [0, 1, 2]).Where(e => e.Kind == "hit").ToList();
+        Check(weakHits.Select(e => e.Amount).SequenceEqual(fullHits.Select(e => (e.Amount * CardBattle.WeakDamagePercent + 50) / 100))
+            && weakHits.Last().Amount == fullHits.Last().Amount, "Weak reduces damage by 15% with nearest-HP rounding, including on multi-hit attacks.");
+
+        var weakSlowTraps = Duel(["frostcoat", "frostguard"], ["strike"], mySpeed: 9, theirSpeed: 1);
+        var attacker = weakSlowTraps.Sides[1].Units[0];
+        attacker.Weak = 3;
+        attacker.Slow = 2;
+        weakSlowTraps.PlayRound([0, 1], [0]);
+        Check(attacker.Weak == 2 && attacker.Slow == 1, "Short Weak and Slow traps do not carry over longer status durations.");
 
         var comboDuel = Duel(["focus", "sparkleshot"], [], mySpeed: 9, theirSpeed: 1);
         ev = comboDuel.PlayRound([0, 1], []);
         Check(ev.Any(e => e.Kind == "combo" && e.Actor == 0 && e.Amount == PetCards.Scale(3, 9)), "Playing 2+ cards on the same pet triggers combo bonus.");
 
         // Every skill scales with its matching stat.
-        var powerBattle = Duel(["smolder", "toxicspores"], [], mySpeed: 9, theirSpeed: 1, myPower: 15, myElement: "blaze");
-        ev = powerBattle.PlayRound([0, 1], []);
-        Check(ev.First(e => e.Kind == "burned").Amount == PetCards.Scale(5, 15) && ev.First(e => e.Kind == "poisoned").Amount == PetCards.Scale(4, 15),
-            "Power scales Burn and Poison stacks.");
+        var powerBattle = Duel(["smolder", "toxicspores", "strike"], [], mySpeed: 9, theirSpeed: 1, myPower: 15, myElement: "blaze");
+        ev = powerBattle.PlayRound([0, 1, 2], []);
+        Check(ev.First(e => e.Kind == "burned").Amount == PetCards.Scale(3, 15) && ev.First(e => e.Kind == "poisoned").Amount == PetCards.Scale(2, 15),
+            "Power scales the reduced Burn damage and Poison duration.");
+        Check(ev.Where(e => e.Actor == 1 && e.Unit == 0 && e.Kind is "burn" or "poison").Select(e => (e.Kind, e.Amount))
+            .SequenceEqual(new[] { ("burn", PetCards.Scale(3, 15)), ("poison", 1) }), "Burn and triggered Poison each deal damage when they coexist.");
 
         var guardBattle = Duel(["bramble"], ["strike"], mySpeed: 9, theirSpeed: 1, myGuard: 15);
         ev = guardBattle.PlayRound([0], [0]);
         Check(ev.First(e => e.Kind == "block").Amount == PetCards.Scale(9, 15) && ev.First(e => e.Kind == "thorns").Amount == PetCards.Scale(5, 15)
-            && ev.First(e => e.Kind == "poisoned").Amount == PetCards.Scale(3, 15), "Guard scales Block, Thorns and reactive trap stacks.");
+            && ev.First(e => e.Kind == "poisoned").Amount == PetCards.Scale(1, 15), "Guard scales Block, Thorns and reduced trap strength.");
 
         var vitBattle = Duel(["prayer", "renewal"], [], mySpeed: 9, theirSpeed: 1, myVit: 15, myElement: "light");
         vitBattle.Sides[0].Units[0].Hp = 30;
@@ -727,7 +860,7 @@ internal static class PetGameTests
         for (int i = 0; i < 12; i++) regenTotal += rb.PlayRound([], []).Where(e => e.Actor == 1 && e.Unit == 0 && e.Kind == "heal").Sum(e => e.Amount);
         Check(regenTotal <= one * (one + 1) / 2, $"Regen heals a bounded total ({regenTotal}).");
 
-        // Burn, poison and regen keep one stack per source card; every stack ticks and wears off on its own.
+        // The strongest Burn and Poison tick once per pet and decay independently.
         var rawUnits = Enumerable.Range(0, PetCards.SquadSize)
             .Select(i => new PetCards.UnitLoadout($"R{i + 1}", "", "light", 200, 0, 0, 0, Enumerable.Repeat("strike", PetCards.PetDeckSize).ToList(), 0)).ToList();
         var raw = new PetCards.Loadout("R", 1, rawUnits);
@@ -741,24 +874,32 @@ internal static class PetGameTests
         var burn = Rig("kindle", "smolder");
         int startHp = burn.Sides[1].Units[0].Hp;
         var ticks = burn.PlayRound([0, 1], []).Where(e => e.Kind == "burn" && e.Actor == 1 && e.Unit == 0).ToList();
-        Check(ticks.Count == 2 && ticks.Any(e => e.Card == "kindle" && e.Amount == 3) && ticks.Any(e => e.Card == "smolder" && e.Amount == 5)
-            && burn.Sides[1].Units[0].Hp == startHp - 8, "Burn from two cards ticks as two separate stacks.");
-        Check(CardBattle.UnitState.From(burn.Sides[1].Units[0].Burns, "kindle") == 1 && CardBattle.UnitState.From(burn.Sides[1].Units[0].Burns, "smolder") == 3, "Each burn stack fades on its own.");
+        Check(ticks.Count == 1 && ticks[0] is { Card: "smolder", Amount: 3 }
+            && burn.Sides[1].Units[0].Hp == startHp - 3 && burn.Sides[1].Units[0].Burn == 1,
+            "The stronger Burn replaces the weaker one and decays by two after its tick.");
+        ticks = burn.PlayRound([], []).Where(e => e.Kind == "burn").ToList();
+        Check(ticks.Count == 1 && ticks[0] is { Card: "smolder", Amount: 1 }
+            && burn.Sides[1].Units[0].Burn == 0 && burn.Sides[1].Units[0].Hp == startHp - 4,
+            "The remaining Burn keeps its source and expires after the last tick.");
         burn.PlayRound([], []);
-        Check(burn.Sides[1].Units[0].Burns.Count == 1 && burn.Sides[1].Units[0].Burns[0].Source == "smolder" && burn.Sides[1].Units[0].Hp == startHp - 12,
-            "The weaker burn runs out while the stronger one keeps going.");
-        burn.PlayRound([], []);
-        Check(burn.Sides[1].Units[0].Burns.Count == 0 && burn.Sides[1].Units[0].Hp == startHp - 13, "Every burn stack ends by itself; none lingers for the match.");
+        Check(burn.Sides[1].Units[0].Hp == startHp - 4, "Expired Burn deals no damage.");
 
-        var twice = Rig("smolder", "smolder");
+        var twice = Rig("smolder", "smolder", "kindle");
         int twiceHp = twice.Sides[1].Units[0].Hp;
-        twice.PlayRound([0, 1], []);
-        Check(twice.Sides[1].Units[0].Burns.Count == 2 && twice.Sides[1].Units[0].Burns.All(x => x.Source == "smolder" && x.Amount == 3) && twice.Sides[1].Units[0].Hp == twiceHp - 10,
-            "The same burn card twice puts on two stacks that tick side by side.");
+        Check(twice.PlayRound([0, 1, 2], []).Count(e => e.Kind == "burned") == 1
+            && twice.Sides[1].Units[0].Hp == twiceHp - 3, "Equal and weaker Burn applications add no damage.");
+        twice.Sides[0].Hand.Clear();
+        twice.Sides[0].Hand.Add(new CardBattle.HandCard(0, "smolder"));
+        Check(twice.PlayRound([0], []).Single(e => e.Kind == "burn").Amount == 3
+            && twice.Sides[1].Units[0].Hp == twiceHp - 6, "Replaying a Burn card can restore damage after the active Burn decays.");
 
         var venom = Rig("toxicspores", "nightmare");
         var pticks = venom.PlayRound([0, 1], []).Where(e => e.Kind == "poison" && e.Actor == 1 && e.Unit == 2).ToList();
-        Check(pticks.Count == 2 && pticks.All(e => e.Amount == 4) && venom.Sides[1].Units[2].Poisons.All(x => x.Amount == 3), "Poison from two cards ticks and fades per source.");
+        Check(pticks.Count == 1 && pticks[0] is { Card: "toxicspores", Amount: 0 }
+            && venom.Sides[1].Units.All(u => u.Poison == 1 && u.Hp == u.Loadout.MaxHp),
+            "An equal single-target Poison adds no damage to the existing area Poison.");
+        venom.PlayRound([], []);
+        Check(venom.Sides[1].Units.All(u => u.Poison == 0 && u.Hp == u.Loadout.MaxHp), "Poison decays even without a trigger and expires.");
 
         var mend = Rig("raindance", "renewal");
         mend.Sides[0].Units[0].Hp = 10;

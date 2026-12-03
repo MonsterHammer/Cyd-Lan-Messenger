@@ -164,11 +164,11 @@ public partial class PetArenaView
         if (card.Thorns > 0) AddRow("Thorns", Scaled(card.Thorns, PetCards.Scale(card.Thorns, loadout.Guard), "Guard", loadout.Guard), "", Frozen("#16A34A"));
         if (card.Heal > 0) AddRow("Heal", Scaled(card.Heal, PetCards.Scale(card.Heal, loadout.Vitality), "Vitality", loadout.Vitality), "", Frozen("#16A34A"));
         if (card.Regen > 0) AddRow("Regen", Scaled(card.Regen, PetCards.Scale(card.Regen, loadout.Vitality), "Vitality", loadout.Vitality), "/ round", Frozen("#16A34A"));
-        if (card.Burn > 0) AddRow("Burn", Scaled(card.Burn, PetCards.Scale(card.Burn, loadout.Power), "Power", loadout.Power), "/ round", Frozen("#EA580C"));
-        if (card.Poison > 0) AddRow("Poison", Scaled(card.Poison, PetCards.Scale(card.Poison, loadout.Power), "Power", loadout.Power), "/ round", Frozen("#4D7C0F"));
-        if (card.Weak > 0) AddRow("Weaken", $"{card.Weak} round{(card.Weak == 1 ? "" : "s")}", "-25% damage", Frozen("#7C3AED"));
+        if (card.BurnStrength > 0) AddRow("Burn", Scaled(card.BurnStrength, PetCards.Scale(card.BurnStrength, loadout.Power), "Power", loadout.Power), "/ round", Frozen("#EA580C"));
+        if (card.PoisonStrength > 0) AddRow("Poison", Scaled(card.PoisonStrength, PetCards.Scale(card.PoisonStrength, loadout.Power), "Power", loadout.Power), "rounds", Frozen("#4D7C0F"));
+        if (card.Weak > 0) AddRow("Weaken", $"{card.Weak} round{(card.Weak == 1 ? "" : "s")}", $"-{100 - CardBattle.WeakDamagePercent}% damage", Frozen("#7C3AED"));
         if (card.Sleep > 0) AddRow("Sleep", $"{card.Sleep} round{(card.Sleep == 1 ? "" : "s")}", "wakes on HP hit", Frozen("#6366F1"));
-        if (card.Fear > 0) AddRow("Fear", $"{card.Fear} attack{(card.Fear == 1 ? "" : "s")}", "misses", Frozen("#9333EA"));
+        if (card.Fear > 0) AddRow("Fear", $"{card.Fear} attack{(card.Fear == 1 ? "" : "s")}", $"−{100 - CardBattle.FearDamagePercent}% damage", Frozen("#9333EA"));
         if (card.Slow > 0) AddRow("Slow", $"{card.Slow} round{(card.Slow == 1 ? "" : "s")}", "acts last", Frozen("#0284C7"));
         if (card.Rage > 0) AddRow("Rage", $"{card.Rage} round{(card.Rage == 1 ? "" : "s")}", "+30% damage", Frozen("#EF4444"));
         if (card.Lifesteal > 0) AddRow("Lifesteal", $"{card.Lifesteal}% of damage");
@@ -183,7 +183,7 @@ public partial class PetArenaView
         if (card.StealEnergy > 0) AddRow("Steal", $"{card.StealEnergy} energy", "", Frozen("#D97706"));
         if (card.OnHit.Length > 0)
         {
-            var (tk, ta) = PetCard.ParseTrap(card.OnHit);
+            var (tk, ta) = PetCard.TrapEffect(card.OnHit);
             string trapDesc = tk switch
             {
                 "burn" => $"Burn {Scaled(ta, PetCards.Scale(ta, loadout.Guard), "Guard", loadout.Guard)}",

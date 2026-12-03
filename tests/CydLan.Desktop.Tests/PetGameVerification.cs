@@ -64,10 +64,10 @@ internal static partial class Program
             Check(PetAppearance.FromWireCode(preset.Appearance.ToWireCode()) == preset.Appearance, $"{name} preset survives sharing.");
             Check(dinosaurPreviews.Add(RenderPart(preset.Appearance, "presets")), $"{name} has a distinct preset preview.");
         }
-        foreach (var card in PetCards.Cards.TakeLast(40))
+        foreach (var card in PetCards.Cards.TakeLast(50))
             Check(CardArt.For(card) is BitmapSource, $"{card.Name} has loadable artwork.");
 
-        Console.WriteLine("PASS  Companion parts, 13 dinosaur and hybrid presets, and 40 existing card icons");
+        Console.WriteLine("PASS  Companion parts, 13 dinosaur and hybrid presets, and 50 expansion card icons");
 
         static string RenderPart(PetAppearance look, string slot)
         {
@@ -1034,6 +1034,31 @@ internal static partial class Program
         CaptureElement(window, Path.Combine(artifacts, "vfx-auras.png"));
         s.Them.Units[0].Poison = 0; s.Them.Units[0].Sleep = 0; s.Me.Units[0].Rage = 0; s.Me.Units[0].Regen = 0; s.Me.NextEnergy = 0;
         updateCardBars.Invoke(view, [true]);
+
+        var playCardEvent = typeof(PetArenaView).GetMethod("PlayCardEventAsync", flags)!;
+        var liveSnapshot = typeof(PetArenaView).GetField("liveSnapshot", flags)!;
+        var snapshot = s.Battle.CaptureSnapshot();
+        int foeSide = 1 - s.MySide;
+        var shielded = snapshot.Sides[foeSide].Units[0];
+        liveSnapshot.SetValue(view, snapshot);
+        await (Task)playCardEvent.Invoke(view, [new CardEvent(foeSide, "block", "bulwark", 12)])!;
+        await (Task)playCardEvent.Invoke(view, [new CardEvent(foeSide, "thorns", "bulwark", 4)])!;
+        Check(shielded.Block == 12 && shielded.Thorns == 4, "Opening Bulwark events apply Block and Thorns to the live round before its play event.");
+        shielded.Block = 1;
+        shielded.Poison = 2;
+        var fxLayer = (Canvas)window.FindName("FxLayer");
+        var blockAnimation = (Task)playCardEvent.Invoke(view, [new CardEvent(foeSide, "blocked", "toxicspores", 1)])!;
+        Check(fxLayer.Children.OfType<TextBlock>().Any(t => t.Text == "Blocked 1"), "Blocked Poison shows the block popup.");
+        await blockAnimation;
+        await (Task)playCardEvent.Invoke(view, [new CardEvent(foeSide, "poison", "toxicspores", 0)])!;
+        Check(shielded.Block == 0 && shielded.Poison == 1 && shielded.Hp == fullFoeHp
+            && fxLayer.Children.OfType<TextBlock>().All(t => t.Text != "-0"), "Blocked Poison decays without a damage popup or HP loss.");
+        shielded.Fear = 1;
+        int fearPenalty = 100 - CardBattle.FearDamagePercent;
+        await (Task)playCardEvent.Invoke(view, [new CardEvent(foeSide, "fearattack", "strike", fearPenalty)])!;
+        Check(shielded.Fear == 0 && fxLayer.Children.OfType<TextBlock>().Any(t => t.Text == $"−{fearPenalty}% damage"),
+            "A feared attack consumes one Fear and displays its damage penalty.");
+        liveSnapshot.SetValue(view, null);
         Console.WriteLine("PASS  Element attacks, bespoke card VFX, terrain tiers, red HP drain and status effects play");
 
         var hand = (StackPanel)window.FindName("HandPanel");
@@ -1052,6 +1077,11 @@ internal static partial class Program
         var detailTexts = FindAll<TextBlock>(detailPanel).Select(t => t.Text).ToList();
         Check(detailTexts.Any(t => t.Contains("Sneak Stab")) && detailTexts.Any(t => t.Contains("Power")) && detailTexts.Any(t => t.Contains("Back enemy")), "Right-click detail shows card name, targeting and stat scaling.");
         CaptureElement(detailPanel, Path.Combine(artifacts, "card-detail-popup.png"));
+        var weakDetail = window.BuildCardDetailPanel(PetCards.CardOf("pollen"));
+        detailHost.Content = weakDetail;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(FindAll<TextBlock>(weakDetail).Any(t => t.Text.Contains($"(-{100 - CardBattle.WeakDamagePercent}% damage)", StringComparison.Ordinal)),
+            "Weak card details display the damage reduction used by the battle rules.");
         detailHost.Close();
 
         // Right-clicking any ally or enemy pet during battle opens its stats + 6-card deck inspector.
@@ -1106,7 +1136,7 @@ internal static partial class Program
 
         int rounds = 0;
         bool shot = false;
-        var deadline = DateTime.UtcNow.AddSeconds(150);
+        var deadline = DateTime.UtcNow.AddSeconds(PetCards.MaxRounds * 8);
         while (!s.Finished && DateTime.UtcNow < deadline)
         {
             await WaitFor(() => fight.IsEnabled || s.Finished, 20000);
@@ -1159,6 +1189,20 @@ internal static partial class Program
 
         PetInvite? received = null;
         jamie.InviteReceived += i => received = i;
+        Dictionary<string, string>? decline = null;
+        jamie.Transport = (_, op, _, fields) =>
+        {
+            if (op == "decline") decline = fields;
+            return Task.FromResult(true);
+        };
+        jamie.OnMessage(alexInJamie, new Dictionary<string, string>
+        {
+            ["op"] = "invite", ["mode"] = "cards", ["bid"] = "oldRules", ["seed"] = "1", ["rules"] = "7",
+            ["loadout"] = PetCards.EncodeLoadout(alex.MyLoadout)
+        });
+        Check(decline?.GetValueOrDefault("reason") == "rules" && received is null && jamie.Invites.Count == 0,
+            "A card duel invite from a client with older rules is declined before the battle starts.");
+        jamie.Transport = (peer, op, bid, fields) => Deliver(alex, jamieInAlex.Id, op, bid, fields);
         await alex.ChallengeCardDuelAsync(jamieInAlex);
         Check(alex.CardChallengePeerId == "2", "Card duel invite is pending.");
         await WaitFor(() => received is not null);

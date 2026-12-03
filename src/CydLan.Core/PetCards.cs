@@ -14,6 +14,12 @@ public sealed record PetCard(string Id, string Name, int Cost, string Kind, stri
 {
     public bool TargetsEnemy => Damage > 0 || Interrupt || Burn > 0 || Weak > 0 || Poison > 0 || Sleep > 0 || Fear > 0 || Slow > 0 || StealEnergy > 0;
 
+    public int BurnStrength => ReducedBurn(Burn);
+    public int PoisonStrength => ReducedPoison(Poison);
+
+    private static int ReducedBurn(int amount) => amount > 0 ? Math.Max(1, (int)(amount * 3L / 4)) : 0;
+    private static int ReducedPoison(int amount) => amount > 0 ? Math.Max(1, amount / 2) : 0;
+
     public string EffectiveTarget => Target.Length > 0 ? Target : (TargetsEnemy ? PetCards.TargetFront : PetCards.TargetSelf);
 
     public string TargetLabel => EffectiveTarget switch
@@ -58,9 +64,9 @@ public sealed record PetCard(string Id, string Name, int Cost, string Kind, stri
             if (Block > 0) parts.Add($"Block {Block}");
             if (Thorns > 0) parts.Add($"Thorns {Thorns}");
             if (Heal > 0) parts.Add($"Heal {Heal}");
-            if (Burn > 0) parts.Add($"Burn {Burn}");
+            if (BurnStrength > 0) parts.Add($"Burn {BurnStrength}");
             if (Weak > 0) parts.Add(Weak > 1 ? $"Weaken {Weak} rounds" : "Weaken");
-            if (Poison > 0) parts.Add($"Poison {Poison}");
+            if (PoisonStrength > 0) parts.Add($"Poison {PoisonStrength}");
             if (Sleep > 0) parts.Add(Sleep > 1 ? $"Sleep {Sleep} rounds" : "Sleep");
             if (Fear > 0) parts.Add(Fear > 1 ? $"Fear {Fear}" : "Fear");
             if (Slow > 0) parts.Add(Slow > 1 ? $"Slow {Slow} rounds" : "Slow");
@@ -71,7 +77,7 @@ public sealed record PetCard(string Id, string Name, int Cost, string Kind, stri
             if (Energy > 0) parts.Add($"+{Energy} energy");
             if (NextEnergy > 0) parts.Add($"Next +{NextEnergy} energy");
             if (StealEnergy > 0) parts.Add($"Steal {StealEnergy} energy");
-            if (OnHit.Length > 0) parts.Add("If hit: " + DescribeOnHit(OnHit));
+            if (OnHit.Length > 0) parts.Add("If hit: " + DescribeOnHit());
             return string.Join(" · ", parts);
         }
     }
@@ -82,9 +88,15 @@ public sealed record PetCard(string Id, string Name, int Cost, string Kind, stri
         return colon > 0 && int.TryParse(spec.AsSpan(colon + 1), out int n) ? (spec[..colon], n) : (spec, 1);
     }
 
-    private static string DescribeOnHit(string spec)
+    public static (string Kind, int Amount) TrapEffect(string spec)
     {
         var (kind, amount) = ParseTrap(spec);
+        return (kind, kind switch { "burn" => ReducedBurn(amount), "poison" => ReducedPoison(amount), _ => amount });
+    }
+
+    private string DescribeOnHit()
+    {
+        var (kind, amount) = TrapEffect(OnHit);
         return kind switch
         {
             "burn" => $"Burn {amount}",
@@ -93,7 +105,7 @@ public sealed record PetCard(string Id, string Name, int Cost, string Kind, stri
             "slow" => amount > 1 ? $"Slow {amount}" : "Slow",
             "fear" => amount > 1 ? $"Fear {amount}" : "Fear",
             "energy" => $"+{amount} energy next",
-            _ => spec
+            _ => OnHit
         };
     }
 
@@ -695,6 +707,10 @@ public sealed record CardEvent(int Actor, string Kind, string Card, int Amount =
 /// </summary>
 public sealed class CardBattle
 {
+    public const string RulesVersion = "8";
+    public const int BurnDecay = 2, PoisonDecay = 1;
+    public const int FearDamagePercent = 50, WeakDamagePercent = 85;
+
     public sealed record HandCard(int Unit, string CardId);
 
     public sealed class Stack
@@ -711,30 +727,38 @@ public sealed class CardBattle
         public bool Alive => Hp > 0;
         public int Block { get; set; }
         public int Thorns { get; set; }
-        public List<Stack> Burns { get; } = [];
-        public List<Stack> Poisons { get; } = [];
         public List<Stack> Regens { get; } = [];
-        public int Burn { get => Burns.Sum(x => x.Amount); set => Reset(Burns, value); }
+        internal Stack? BurnEffect, PoisonEffect;
+        public int Burn { get => BurnEffect?.Amount ?? 0; set => BurnEffect = UnattributedStatus(value); }
         public int Weak { get; set; }
-        public int Poison { get => Poisons.Sum(x => x.Amount); set => Reset(Poisons, value); }
+        public int Poison
+        {
+            get => PoisonEffect?.Amount ?? 0;
+            set
+            {
+                PoisonEffect = UnattributedStatus(value);
+                HitWhilePoisoned = false;
+            }
+        }
         public int Sleep { get; set; }
         public int Fear { get; set; }
         public int Slow { get; set; }
         public int Regen { get => Regens.Sum(x => x.Amount); set => Reset(Regens, value); }
         public int Rage { get; set; }
         public int Fatigue { get; set; }
-        internal bool HealedThisRound, SleepFresh, SlowFresh, WeakFresh, RageFresh;
+        internal bool HealedThisRound, SleepFresh, SlowFresh, WeakFresh, RageFresh, HitWhilePoisoned;
         public List<string> Parries { get; } = [];
         public List<(string Card, string Spec)> Traps { get; } = [];
 
         private static void Reset(List<Stack> stacks, int total)
         {
             stacks.Clear();
-            if (total > 0) stacks.Add(new Stack { Source = "", Amount = total });
+            if (UnattributedStatus(total) is { } status) stacks.Add(status);
         }
 
+        private static Stack? UnattributedStatus(int amount) => amount > 0 ? new Stack { Source = "", Amount = amount } : null;
+
         public static int From(List<Stack> stacks, string source) => stacks.FirstOrDefault(x => x.Source == source)?.Amount ?? 0;
-        internal static void Add(List<Stack> stacks, string source, int amount) { if (amount > 0) stacks.Add(new Stack { Source = source, Amount = amount }); }
         internal static void Refresh(List<Stack> stacks, string source, int amount)
         {
             if (amount <= 0) return;
@@ -926,8 +950,19 @@ public sealed class CardBattle
             int spent = 0;
             for (int u = 0; u < PetCards.SquadSize; u++) spent += perUnit[side, u].Sum(c => PetCards.CardOf(c).Cost);
             s.Energy -= spent;
-            foreach (var u in s.Units) { u.Block = 0; u.Thorns = 0; u.Parries.Clear(); u.Traps.Clear(); }
+            foreach (var u in s.Units)
+            {
+                u.Block = 0;
+                u.Thorns = 0;
+                u.Parries.Clear();
+                u.Traps.Clear();
+                u.HitWhilePoisoned = false;
+            }
         }
+
+        foreach (var (side, unitIndex) in TurnOrder)
+            foreach (var id in perUnit[side, unitIndex])
+                ReadyDefense(side, unitIndex, PetCards.CardOf(id), events);
 
         // Execute living pets in exact Speed order; each pet runs its queued cards in exact 1→4 user order (NO auto-aligning).
         bool[,] stunned = new bool[2, PetCards.SquadSize];
@@ -974,7 +1009,12 @@ public sealed class CardBattle
 
                 // Attack card: strictly in its queued position.
                 if (me.Sleep > 0) { events.Add(new(side, "snooze", id, Unit: unitIndex)); continue; }
-                if (me.Fear > 0) { me.Fear--; events.Add(new(side, "miss", id, Unit: unitIndex)); continue; }
+                bool feared = me.Fear > 0;
+                if (feared)
+                {
+                    me.Fear--;
+                    events.Add(new(side, "fearattack", id, 100 - FearDamagePercent, Unit: unitIndex));
+                }
                 if (primaryTarget.Parries.Count > 0 && !card.Feint && card.EffectiveTarget != PetCards.TargetAll)
                 {
                     var parry = PetCards.CardOf(primaryTarget.Parries[0]);
@@ -988,7 +1028,7 @@ public sealed class CardBattle
                 int punish = primaryTarget.Block > 0 && card.Punish > 0 ? PetCards.Scale(card.Punish, me.Loadout.Speed) : 0;
                 int combo = comboReady && card.Combo > 0 ? PetCards.Scale(card.Combo, me.Loadout.Speed) : 0;
                 if (combo > 0) events.Add(new(side, "combo", card.Id, combo, Unit: unitIndex));
-                if (Attack(side, unitIndex, card, punish, combo, acted, !hasMoreAttacks, events, out var hitUnits) && card.Stun && hitUnits.Count > 0 && !Over)
+                if (Attack(side, unitIndex, card, punish, combo, feared, acted, !hasMoreAttacks, events, out var hitUnits) && card.Stun && hitUnits.Count > 0 && !Over)
                 {
                     foreach (int hitIdx in hitUnits.Distinct())
                     {
@@ -1010,22 +1050,8 @@ public sealed class CardBattle
             foreach (var u in Sides[side].Units)
             {
                 if (Over || !u.Alive) continue;
-                foreach (var b in u.Burns.ToList())
-                {
-                    if (Over || !u.Alive) break;
-                    u.Hp = Math.Max(0, u.Hp - b.Amount);
-                    events.Add(new(side, "burn", b.Source, b.Amount, Unit: u.Index));
-                    b.Amount = Math.Max(0, b.Amount - 2);
-                    CheckUnitFaint(side, u.Index, events);
-                }
-                foreach (var po in u.Poisons.ToList())
-                {
-                    if (Over || !u.Alive) break;
-                    u.Hp = Math.Max(0, u.Hp - po.Amount);
-                    events.Add(new(side, "poison", po.Source, po.Amount, Unit: u.Index));
-                    po.Amount--;
-                    CheckUnitFaint(side, u.Index, events);
-                }
+                TickDamageStatus(side, u, ref u.BurnEffect, "burn", BurnDecay, events);
+                TickDamageStatus(side, u, ref u.PoisonEffect, "poison", PoisonDecay, events);
                 if (u.Alive)
                 {
                     foreach (var rg in u.Regens.ToList())
@@ -1035,8 +1061,6 @@ public sealed class CardBattle
                         rg.Amount--;
                     }
                 }
-                u.Burns.RemoveAll(x => x.Amount <= 0);
-                u.Poisons.RemoveAll(x => x.Amount <= 0);
                 u.Regens.RemoveAll(x => x.Amount <= 0);
             }
         }
@@ -1069,6 +1093,40 @@ public sealed class CardBattle
         return events;
     }
 
+    private void ReadyDefense(int side, int unitIndex, PetCard card, List<CardEvent> events)
+    {
+        var me = Sides[side].Units[unitIndex];
+        if (card.Block > 0 || card.Thorns > 0)
+        {
+            string target = card.Damage > 0 ? PetCards.TargetSelf : card.EffectiveTarget;
+            var allies = ResolveAllyTargets(side, unitIndex, target);
+            if (card.Block > 0)
+            {
+                int block = PetCards.Scale(card.Block, me.Loadout.Guard);
+                if (allies.Count > 1) block = Math.Max(1, block * 75 / 100);
+                foreach (var ally in allies)
+                {
+                    ally.Block += block;
+                    events.Add(new(side, "block", card.Id, block, Unit: ally.Index));
+                }
+            }
+            if (card.Thorns > 0)
+            {
+                int thorns = PetCards.Scale(card.Thorns, me.Loadout.Guard);
+                foreach (var ally in allies)
+                {
+                    ally.Thorns += thorns;
+                    events.Add(new(side, "thorns", card.Id, thorns, Unit: ally.Index));
+                }
+            }
+        }
+        if (card.OnHit.Length > 0)
+        {
+            me.Traps.Add((card.Id, card.OnHit));
+            events.Add(new(side, "trap", card.Id, Unit: unitIndex));
+        }
+    }
+
     private void Support(int side, int unitIndex, int foeSide, PetCard card, bool[,] interrupted, bool[,] acted, bool casterDoneAttacking, List<CardEvent> events)
     {
         var team = Sides[side];
@@ -1078,28 +1136,6 @@ public sealed class CardBattle
         var foes = ResolveEnemyTargets(foeSide, tgt);
         events.Add(new(side, "play", card.Id, Unit: unitIndex));
 
-        if (card.Block > 0)
-        {
-            int b = PetCards.Scale(card.Block, me.Loadout.Guard);
-            if (tgt == PetCards.TargetAllAllies)
-            {
-                int perAlly = allies.Count > 1 ? Math.Max(1, b * 75 / 100) : b;
-                foreach (var a in allies) { a.Block += perAlly; events.Add(new(side, "block", card.Id, perAlly, Unit: a.Index)); }
-            }
-            else if (tgt == PetCards.TargetAllyLowest)
-            {
-                foreach (var a in allies) { a.Block += b; events.Add(new(side, "block", card.Id, b, Unit: a.Index)); }
-            }
-            else { me.Block += b; events.Add(new(side, "block", card.Id, b, Unit: unitIndex)); }
-        }
-        if (card.Thorns > 0)
-        {
-            int th = PetCards.Scale(card.Thorns, me.Loadout.Guard);
-            if (tgt is PetCards.TargetAllyLowest or PetCards.TargetAllAllies)
-                foreach (var a in allies) { a.Thorns += th; events.Add(new(side, "thorns", card.Id, th, Unit: a.Index)); }
-            else { me.Thorns += th; events.Add(new(side, "thorns", card.Id, th, Unit: unitIndex)); }
-        }
-        if (card.OnHit.Length > 0) { me.Traps.Add((card.Id, card.OnHit)); events.Add(new(side, "trap", card.Id, Unit: unitIndex)); }
         if (card.Parry > 0) { me.Parries.Add(card.Id); events.Add(new(side, "parry", card.Id, card.Parry, Unit: unitIndex)); }
         if (card.Interrupt)
         {
@@ -1130,16 +1166,7 @@ public sealed class CardBattle
             foreach (var a in allies) HealUnit(side, a.Index, Mend(a, rawHeal), card.Id, events);
         }
         foreach (var foe in foes)
-        {
-            if (card.Burn > 0) { int bn = PetCards.Scale(card.Burn, me.Loadout.Power); UnitState.Add(foe.Burns, card.Id, bn); events.Add(new(foeSide, "burned", card.Id, bn, Unit: foe.Index, SourceSide: side, SourceUnit: unitIndex)); }
-            if (card.Weak > 0)
-            {
-                foe.Weak = Math.Max(foe.Weak, card.Weak);
-                if (acted[foeSide, foe.Index]) foe.WeakFresh = true;
-                events.Add(new(foeSide, "weak", card.Id, card.Weak, Unit: foe.Index, SourceSide: side, SourceUnit: unitIndex));
-            }
-            AfflictEnemy(side, unitIndex, foeSide, foe.Index, card, events);
-        }
+            AfflictEnemy(side, unitIndex, foeSide, foe.Index, card, acted[foeSide, foe.Index], events);
         foreach (var a in allies) AfflictAlly(side, a.Index, me, card, a.Index == unitIndex ? casterDoneAttacking : acted[side, a.Index], events);
         foreach (var a in allies) Tire(a, card);
         if (card.Energy > 0) { team.Energy = Math.Min(PetCards.MaxEnergy, team.Energy + card.Energy); events.Add(new(side, "energy", card.Id, card.Energy, Unit: unitIndex)); }
@@ -1169,28 +1196,102 @@ public sealed class CardBattle
         def.Traps.Clear();
         foreach (var (cardId, spec) in armed)
         {
-            var (kind, amount) = PetCard.ParseTrap(spec);
+            var (kind, amount) = PetCard.TrapEffect(spec);
             switch (kind)
             {
-                case "burn": { int bn = PetCards.Scale(amount, def.Loadout.Guard); UnitState.Add(atk.Burns, cardId, bn); events.Add(new(atkSide, "burned", cardId, bn, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break; }
-                case "poison": { int ps = PetCards.Scale(amount, def.Loadout.Guard); UnitState.Add(atk.Poisons, cardId, ps); events.Add(new(atkSide, "poisoned", cardId, ps, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break; }
-                case "weak": atk.Weak = Math.Max(atk.Weak, amount); atk.WeakFresh = true; events.Add(new(atkSide, "weak", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break;
-                case "slow": atk.Slow = Math.Max(atk.Slow, amount); atk.SlowFresh = true; events.Add(new(atkSide, "slow", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break;
-                case "fear": atk.Fear += amount; events.Add(new(atkSide, "fear", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit)); break;
+                case "burn":
+                    ApplyDamageStatus(ref atk.BurnEffect, new(atkSide, "burned", cardId, PetCards.Scale(amount, def.Loadout.Guard), Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit), events);
+                    break;
+                case "poison":
+                    ApplyDamageStatus(ref atk.PoisonEffect, new(atkSide, "poisoned", cardId, PetCards.Scale(amount, def.Loadout.Guard), Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit), events);
+                    break;
+                case "weak":
+                    ApplyWeak(atk, new(atkSide, "weak", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit), true, events);
+                    break;
+                case "slow":
+                    ApplySlow(atk, new(atkSide, "slow", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit), events);
+                    break;
+                case "fear":
+                    ApplyFear(atk, new(atkSide, "fear", cardId, amount, Unit: atkUnit, SourceSide: defSide, SourceUnit: defUnit), events);
+                    break;
                 case "energy": Sides[defSide].NextEnergy += amount; events.Add(new(defSide, "nextenergy", cardId, amount, Unit: defUnit)); break;
             }
         }
     }
 
-    private void AfflictEnemy(int side, int unitIndex, int foeSide, int targetUnit, PetCard card, List<CardEvent> events)
+    private static bool ExtendsStatus(int duration, bool fresh, int incoming, bool startsNextRound)
+    {
+        int remaining = startsNextRound && !fresh ? Math.Max(0, duration - 1) : duration;
+        return incoming > remaining;
+    }
+
+    private static void ApplyWeak(UnitState target, CardEvent applied, bool startsNextRound, List<CardEvent> events)
+    {
+        if (!ExtendsStatus(target.Weak, target.WeakFresh, applied.Amount, startsNextRound)) return;
+        target.Weak = applied.Amount;
+        target.WeakFresh = startsNextRound;
+        events.Add(applied);
+    }
+
+    private static void ApplySlow(UnitState target, CardEvent applied, List<CardEvent> events)
+    {
+        if (!ExtendsStatus(target.Slow, target.SlowFresh, applied.Amount, startsNextRound: true)) return;
+        target.Slow = applied.Amount;
+        target.SlowFresh = true;
+        events.Add(applied);
+    }
+
+    private static void ApplyFear(UnitState target, CardEvent applied, List<CardEvent> events)
+    {
+        if (applied.Amount <= target.Fear) return;
+        target.Fear = applied.Amount;
+        events.Add(applied);
+    }
+
+    private static void ApplyDamageStatus(ref Stack? status, CardEvent applied, List<CardEvent> events)
+    {
+        if (applied.Amount <= (status?.Amount ?? 0)) return;
+        status = new Stack { Source = applied.Card, Amount = applied.Amount };
+        events.Add(applied);
+    }
+
+    private void TickDamageStatus(int side, UnitState unit, ref Stack? status, string kind, int decay, List<CardEvent> events)
+    {
+        if (status is not { } effect || Over || !unit.Alive) return;
+        int damage = effect.Amount;
+        if (kind == "poison")
+        {
+            damage = unit.HitWhilePoisoned ? 1 : 0;
+            if (damage > 0 && unit.Block > 0)
+            {
+                unit.Block--;
+                damage = 0;
+                events.Add(new(side, "blocked", effect.Source, 1, Unit: unit.Index));
+            }
+        }
+        unit.Hp = Math.Max(0, unit.Hp - damage);
+        events.Add(new(side, kind, effect.Source, damage, Unit: unit.Index));
+        effect.Amount -= decay;
+        if (effect.Amount <= 0) status = null;
+        CheckUnitFaint(side, unit.Index, events);
+    }
+
+    private void AfflictEnemy(int side, int unitIndex, int foeSide, int targetUnit, PetCard card, bool targetActed, List<CardEvent> events)
     {
         var me = Sides[side].Units[unitIndex];
         var foe = Sides[foeSide].Units[targetUnit];
         if (!foe.Alive) return;
-        if (card.Poison > 0) { int ps = PetCards.Scale(card.Poison, me.Loadout.Power); UnitState.Add(foe.Poisons, card.Id, ps); events.Add(new(foeSide, "poisoned", card.Id, ps, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
+        if (card.Weak > 0)
+            ApplyWeak(foe, new(foeSide, "weak", card.Id, card.Weak, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex), targetActed, events);
+        if (card.BurnStrength > 0)
+            ApplyDamageStatus(ref foe.BurnEffect, new(foeSide, "burned", card.Id, PetCards.Scale(card.BurnStrength, me.Loadout.Power), Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex), events);
+        if (card.PoisonStrength > 0)
+            ApplyDamageStatus(ref foe.PoisonEffect, new(foeSide, "poisoned", card.Id, PetCards.Scale(card.PoisonStrength, me.Loadout.Power), Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex), events);
         if (card.Sleep > 0) { foe.Sleep = Math.Max(foe.Sleep, card.Sleep); foe.SleepFresh = true; events.Add(new(foeSide, "sleep", card.Id, card.Sleep, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
-        if (card.Fear > 0) { foe.Fear += card.Fear; events.Add(new(foeSide, "fear", card.Id, card.Fear, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
-        if (card.Slow > 0) { foe.Slow = Math.Max(foe.Slow, card.Slow); foe.SlowFresh = true; events.Add(new(foeSide, "slow", card.Id, card.Slow, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex)); }
+        if (card.Fear > 0)
+            ApplyFear(foe, new(foeSide, "fear", card.Id, card.Fear, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex), events);
+        if (card.Slow > 0)
+            ApplySlow(foe, new(foeSide, "slow", card.Id, card.Slow, Unit: targetUnit, SourceSide: side, SourceUnit: unitIndex), events);
     }
 
     private void AfflictAlly(int side, int allyIndex, UnitState caster, PetCard card, bool freshRage, List<CardEvent> events)
@@ -1222,16 +1323,12 @@ public sealed class CardBattle
         events.Add(new(side, "heal", card, heal, Unit: unitIndex));
     }
 
-    private bool Attack(int side, int unitIndex, PetCard card, int punish, int combo, bool[,] acted, bool casterDoneAttacking, List<CardEvent> events, out List<int> hitUnits)
+    private bool Attack(int side, int unitIndex, PetCard card, int punish, int combo, bool feared, bool[,] acted, bool casterDoneAttacking, List<CardEvent> events, out List<int> hitUnits)
     {
         int foeSide = 1 - side;
         var me = Sides[side].Units[unitIndex];
         hitUnits = [];
         string tgt = card.EffectiveTarget;
-        if (card.Block > 0) { int b = PetCards.Scale(card.Block, me.Loadout.Guard); me.Block += b; events.Add(new(side, "block", card.Id, b, Unit: unitIndex)); }
-        if (card.Thorns > 0) { int th = PetCards.Scale(card.Thorns, me.Loadout.Guard); me.Thorns += th; events.Add(new(side, "thorns", card.Id, th, Unit: unitIndex)); }
-        if (card.OnHit.Length > 0) { me.Traps.Add((card.Id, card.OnHit)); events.Add(new(side, "trap", card.Id, Unit: unitIndex)); }
-
         int totalDealt = 0;
         for (int hit = 0; hit < Math.Max(1, card.Hits) && !Over && me.Alive; hit++)
         {
@@ -1243,7 +1340,7 @@ public sealed class CardBattle
                 if (Over || !me.Alive || !target.Alive) continue;
                 hitUnits.Add(target.Index);
                 if (hit == 0 && punish > 0 && target.Block > 0) events.Add(new(foeSide, "punish", card.Id, punish, Unit: target.Index, SourceSide: side, SourceUnit: unitIndex));
-                int dealt = Strike(side, unitIndex, foeSide, target.Index, card, card.Damage, 1, card.Pierce, events, punish + combo, aoePct);
+                int dealt = Strike(side, unitIndex, foeSide, target.Index, card, card.Damage, 1, card.Pierce, events, punish + combo, aoePct, feared);
                 totalDealt += dealt;
                 if (!Over && me.Alive) TriggerTraps(foeSide, target.Index, side, unitIndex, events);
             }
@@ -1256,16 +1353,7 @@ public sealed class CardBattle
         var afflicted = hitUnits.Distinct().Select(idx => Sides[foeSide].Units[idx]).Where(u => u.Alive).ToList();
         if (afflicted.Count == 0 && ResolvePrimaryEnemy(foeSide, tgt) is { } fallback) afflicted.Add(fallback);
         foreach (var t in afflicted)
-        {
-            if (card.Burn > 0) { int bn = PetCards.Scale(card.Burn, me.Loadout.Power); UnitState.Add(t.Burns, card.Id, bn); events.Add(new(foeSide, "burned", card.Id, bn, Unit: t.Index, SourceSide: side, SourceUnit: unitIndex)); }
-            if (card.Weak > 0)
-            {
-                t.Weak = Math.Max(t.Weak, card.Weak);
-                if (acted[foeSide, t.Index]) t.WeakFresh = true;
-                events.Add(new(foeSide, "weak", card.Id, card.Weak, Unit: t.Index, SourceSide: side, SourceUnit: unitIndex));
-            }
-            AfflictEnemy(side, unitIndex, foeSide, t.Index, card, events);
-        }
+            AfflictEnemy(side, unitIndex, foeSide, t.Index, card, acted[foeSide, t.Index], events);
         AfflictAlly(side, unitIndex, me, card, casterDoneAttacking, events);
 
         Tire(me, card);
@@ -1275,7 +1363,7 @@ public sealed class CardBattle
         return totalDealt > 0;
     }
 
-    private int Strike(int atkSide, int atkUnit, int defSide, int defUnit, PetCard card, int damage, int hits, bool pierce, List<CardEvent> events, int speedBonus = 0, int aoePercent = 100)
+    private int Strike(int atkSide, int atkUnit, int defSide, int defUnit, PetCard card, int damage, int hits, bool pierce, List<CardEvent> events, int speedBonus = 0, int aoePercent = 100, bool feared = false)
     {
         var me = Sides[atkSide].Units[atkUnit];
         var foe = Sides[defSide].Units[defUnit];
@@ -1287,13 +1375,15 @@ public sealed class CardBattle
             int dmg = (PetCards.Scale(damage, me.Loadout.Power) + speedBonus) * typePct / 100;
             if (aoePercent != 100) dmg = dmg * aoePercent / 100;
             dmg = dmg * (90 + rng.Below(21)) / 100;
-            if (me.Weak > 0) dmg = dmg * 75 / 100;
+            if (me.Weak > 0) dmg = (dmg * WeakDamagePercent + 50) / 100;
             if (me.Rage > 0) dmg = dmg * 130 / 100;
+            if (feared) dmg = dmg * FearDamagePercent / 100;
             dmg = Math.Max(1, dmg);
             int absorbed = pierce ? 0 : Math.Min(foe.Block, dmg);
             foe.Block -= absorbed;
             int taken = dmg - absorbed;
             foe.Hp = Math.Max(0, foe.Hp - taken);
+            if (taken > 0 && foe.PoisonEffect is not null) foe.HitWhilePoisoned = true;
             dealt += taken;
             events.Add(new(defSide, "hit", card.Id, taken, typePct, Unit: defUnit, SourceSide: atkSide, SourceUnit: atkUnit));
             if (absorbed > 0) events.Add(new(defSide, "blocked", card.Id, absorbed, Unit: defUnit, SourceSide: atkSide, SourceUnit: atkUnit));
@@ -1387,7 +1477,7 @@ public sealed class CardBattle
                 sb.Append(';').Append(u.Hp).Append(',').Append(u.Burn).Append(',').Append(u.Weak).Append(',').Append(u.Poison)
                   .Append(',').Append(u.Sleep).Append(',').Append(u.Fear).Append(',').Append(u.Slow).Append(',').Append(u.Regen)
                   .Append(',').Append(u.Rage).Append(',').Append(u.Fatigue)
-                  .Append(',').Append(Stacks(u.Burns)).Append(',').Append(Stacks(u.Poisons)).Append(',').Append(Stacks(u.Regens));
+                  .Append(',').Append(u.BurnEffect?.Source).Append(',').Append(u.PoisonEffect?.Source).Append(',').Append(Stacks(u.Regens));
         }
         ulong h = 1469598103934665603UL;
         foreach (char ch in sb.ToString()) { h ^= ch; h *= 1099511628211UL; }
@@ -1419,14 +1509,25 @@ public sealed class CardBattle
             int missing = allyTarget.Loadout.MaxHp - allyTarget.Hp;
             bool hurt = allyTarget.Hp * 100 / allyTarget.Loadout.MaxHp < 55;
             int enemyCount = tgt == PetCards.TargetAll ? foeTeam.AliveCount : 1;
-            int score = c.Damage * Math.Max(1, c.Hits) * (enemyCount > 1 ? 3 : 2) + c.Burn * 2 * enemyCount + c.Weak * 4 * enemyCount + c.Draw * 3 + c.Energy * 4;
+            int score = c.Damage * Math.Max(1, c.Hits) * (enemyCount > 1 ? 3 : 2) + c.Weak * 2 * enemyCount + c.Draw * 3 + c.Energy * 4;
             if (c.Element.Length > 0 && c.Damage > 0)
                 score = score * PetGame.TypePercent(c.Element, foeTarget.Loadout.Element) / 100;
+            if (c.Damage > 0 || c.BurnStrength > 0 || c.PoisonStrength > 0 || c.Fear > 0)
+            {
+                int burn = PetCards.Scale(c.BurnStrength, u.Loadout.Power);
+                int poison = PetCards.Scale(c.PoisonStrength, u.Loadout.Power);
+                foreach (var target in ResolveEnemyTargets(1 - side, tgt))
+                {
+                    score += 2 * Math.Max(0, burn - target.Burn) + Math.Max(0, poison - target.Poison)
+                        + 3 * Math.Max(0, c.Fear - target.Fear);
+                    if (c.Damage > 0 && target.Poison > 0) score++;
+                }
+            }
             if (c.Parry > 0) score += isFront && foeAttacks ? c.Parry * 2 + 8 : 0;
             if (c.Interrupt) score += foeSupports ? 12 : 0;
             if (c.Punish > 0 && foeSupports) score += c.Punish * Math.Max(1, c.Hits);
             if (c.Stun) score += 6;
-            score += c.Poison * 3 * enemyCount + c.Sleep * (foeTarget.Sleep > 0 ? 0 : 12) + c.Fear * 6 * enemyCount + c.Slow * 4;
+            score += c.Sleep * (foeTarget.Sleep > 0 ? 0 : 12) + c.Slow * 4;
             score += Math.Max(0, PetCards.Scale(c.Regen, u.Loadout.Vitality) * HealPercent(allyTarget.Fatigue) / 100 - UnitState.From(allyTarget.Regens, c.Id)) * (hurt ? 3 : 1);
             score += c.NextEnergy * 5 + c.StealEnergy * 7 + c.Combo * Math.Max(1, c.Hits);
             if (c.OnHit.Length > 0 && isFront && foeAttacks) score += 7;
@@ -1473,7 +1574,7 @@ public sealed class CardBattle
             energy -= c.Cost;
             picks.Add(i);
         }
-        // Within the AI's own picks, put buffs/block/cleanse/interrupt before attacks so the AI uses strict ordering smartly!
+        // Put active buffs, cleanse, and interrupts before attacks in each pet's queue.
         static int AiOrderRank(PetCard c) => c.Interrupt ? 0 : c.Rage > 0 || c.Cleanse ? 1 : c.Damage == 0 ? 2 : 3;
         picks = picks.OrderBy(i => team.Hand[i].Unit).ThenBy(i => AiOrderRank(PetCards.CardOf(team.Hand[i].CardId))).ToList();
         return Validate(side, picks);

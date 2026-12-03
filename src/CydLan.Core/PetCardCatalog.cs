@@ -1,7 +1,7 @@
 namespace CydLan.Core;
 
 /// <summary>
-/// Every battle card. Twenty-five per element plus neutral basics, including counter cards. Art is "sheet:index" into the 8×6 pixel icon sheets in assets/cardart.
+/// The elemental and neutral battle cards. Art is "sheet:index" into the 8×6 pixel icon sheets in assets/cardart.
 /// Rarity decides shop price, drop odds and how many copies a deck may hold.
 /// </summary>
 public static partial class PetCards
@@ -242,7 +242,7 @@ public static partial class PetCards
         new("silence", "Silence", 1, "counter", "light", Interrupt: true, Draw: 1, Rarity: Rare, Art: "paladin:41"),
         new("flashstrike", "Flash Strike", 2, "attack", "light", Damage: 9, Stun: true, Feint: true, Rarity: Epic, Art: "paladin:4", Target: TargetBack),
         new("renewal", "Renewal", 1, "heal", "light", Regen: 4, Rarity: Common, Art: "paladin:14", Target: TargetAllyLowest),
-        new("blinding", "Blinding Light", 1, "skill", "light", Fear: 2, Rarity: Rare, Art: "priest:1", Target: TargetAll),
+        new("blinding", "Blinding Light", 1, "skill", "light", Fear: 1, Rarity: Rare, Art: "priest:1", Target: TargetFastest),
         new("holyspear", "Sky Lance", 1, "attack", "light", Damage: 6, Heal: 2, Rarity: Common, Art: "priest:20", Target: TargetFastest),
         new("lotusmend", "Lotus Mend", 2, "heal", "light", Heal: 8, Regen: 3, Cleanse: true, Rarity: Rare, Art: "monk:43", Target: TargetAllyLowest),
         new("seraphwing", "Seraph Hymn", 2, "heal", "light", Heal: 7, Block: 7, Rarity: Rare, Art: "monk:25", Target: TargetAllAllies),
@@ -335,7 +335,7 @@ public static partial class PetCards
         new("duskdart", "Dusk Dart", 0, "attack", "shadow", Damage: 2, Fear: 1, Target: TargetBack, Rarity: Common, Art: "thief:6"),
         new("hexward", "Hex Ward", 1, "defend", "shadow", Block: 6, OnHit: "poison:2", Rarity: Common, Art: "warlock:0"),
         new("souldrain", "Soul Drain", 2, "attack", "shadow", Damage: 7, Lifesteal: 50, StealEnergy: 1, Rarity: Rare, Art: "necro:1"),
-        new("dreadmist", "Dread Mist", 2, "skill", "shadow", Fear: 2, Weak: 2, Poison: 3, Target: TargetAll, Rarity: Epic, Art: "necro:2"),
+        new("dreadmist", "Dread Mist", 2, "skill", "shadow", Fear: 1, Weak: 2, Poison: 3, Target: TargetAll, Rarity: Epic, Art: "necro:2"),
         new("nightlord", "Night Lord", 4, "attack", "shadow", Damage: 13, Hits: 2, Lifesteal: 50, Pierce: true, Target: TargetBack, Rarity: Legendary, Art: "warlock:2"),
 
         new("sunmote", "Sun Mote", 0, "heal", "light", Heal: 2, Block: 2, Target: TargetAllyLowest, Rarity: Common, Art: "priest:0"),
@@ -343,5 +343,64 @@ public static partial class PetCards
         new("dawnblade", "Dawn Blade", 2, "attack", "light", Damage: 9, Heal: 3, Combo: 3, Rarity: Rare, Art: "paladin:5"),
         new("solarcrest", "Solar Crest", 2, "defend", "light", Block: 10, Regen: 2, Cleanse: true, Target: TargetAllAllies, Rarity: Epic, Art: "paladin:8"),
         new("celestial", "Celestial", 4, "attack", "light", Damage: 14, Heal: 8, Cleanse: true, Target: TargetAll, Rarity: Legendary, Art: "priest:2"),
+
+        // ── 50-card expansion ──
+        new("counterweight", "Counterweight", 2, "attack", Damage: 8, Punish: 4, Target: TargetFastest, Rarity: Rare, Art: "sword:21"),
+
+        new("coalshot", "Coal Shot", 1, "attack", "blaze", Damage: 6, Punish: 2, Rarity: Common, Art: "fire:42"),
+        new("hearthguard", "Hearth Guard", 1, "attack", "blaze", Damage: 5, Block: 3, Rarity: Common, Art: "fiend:33"),
+        new("singeweave", "Singe Weave", 1, "attack", "blaze", Damage: 5, Burn: 2, Combo: 2, Target: TargetBack, Rarity: Common, Art: "fire:27"),
+        new("forgebrand", "Forge Brand", 2, "attack", "blaze", Damage: 8, Combo: 4, Punish: 3, Rarity: Rare, Art: "smith:17"),
+        new("kilnbrace", "Kiln Brace", 2, "defend", "blaze", Block: 9, Rage: 2, Rarity: Rare, Art: "smith:24"),
+        new("spittingcrucible", "Spitting Crucible", 3, "attack", "blaze", Damage: 14, Burn: 4, Punish: 5, Target: TargetBack, Rarity: Epic, Art: "fire:40"),
+        new("cinderverdict", "Cinder Verdict", 4, "attack", "blaze", Damage: 18, Block: 8, Punish: 6, Target: TargetLowest, Rarity: Legendary, Art: "fiend:17"),
+
+        new("mooringhook", "Mooring Hook", 1, "attack", "tide", Damage: 6, Combo: 2, Target: TargetBack, Rarity: Common, Art: "pirate:3"),
+        new("quaystrike", "Quay Strike", 1, "attack", "tide", Damage: 6, Slow: 1, Target: TargetFastest, Rarity: Common, Art: "pirate:4"),
+        new("brinefeint", "Brine Feint", 1, "attack", "tide", Damage: 5, Feint: true, Target: TargetFastest, Rarity: Common, Art: "pirate:10"),
+        new("tidalreset", "Tidal Reset", 2, "counter", "tide", Interrupt: true, Cleanse: true, Target: TargetBack, Rarity: Rare, Art: "pirate:15"),
+        new("lowswell", "Low Swell", 2, "attack", "tide", Damage: 8, Lifesteal: 50, Punish: 4, Rarity: Rare, Art: "pirate:22"),
+        new("stormmooring", "Storm Mooring", 2, "defend", "tide", Block: 10, Regen: 2, Cleanse: true, Target: TargetAllyLowest, Rarity: Epic, Art: "pirate:44"),
+        new("harborkeeper", "Harbor Keeper", 3, "counter", "tide", Interrupt: true, Block: 8, Heal: 6, Target: TargetFastest, Rarity: Legendary, Art: "pirate:39"),
+
+        new("briarstep", "Briar Step", 1, "attack", "leaf", Damage: 5, Poison: 2, Target: TargetBack, Rarity: Common, Art: "druid:11"),
+        new("resinwrap", "Resin Wrap", 1, "defend", "leaf", Block: 6, Heal: 3, Rarity: Common, Art: "druid:22"),
+        new("woodhook", "Wood Hook", 1, "attack", "leaf", Damage: 5, Punish: 3, Rarity: Common, Art: "druid:14"),
+        new("briarpatch", "Briar Patch", 2, "defend", "leaf", Block: 8, Regen: 2, OnHit: "weak:1", Target: TargetAllyLowest, Rarity: Rare, Art: "earth:17"),
+        new("sapsever", "Sap Sever", 2, "attack", "leaf", Damage: 9, Lifesteal: 50, Poison: 3, Target: TargetLowest, Rarity: Rare, Art: "druid:10"),
+        new("hedgecutter", "Hedge Cutter", 2, "attack", "leaf", Damage: 10, Feint: true, Combo: 3, Target: TargetLowest, Rarity: Epic, Art: "druid:15"),
+        new("oldgrowth", "Old Growth", 3, "heal", "leaf", Block: 10, Thorns: 3, Regen: 5, Target: TargetAllyLowest, Rarity: Legendary, Art: "earth:35"),
+
+        new("groundclip", "Ground Clip", 1, "defend", "volt", Block: 5, Weak: 1, Target: TargetFastest, Rarity: Common, Art: "smith:37"),
+        new("leadwire", "Lead Wire", 2, "attack", "volt", Damage: 8, NextEnergy: 1, Target: TargetFastest, Rarity: Common, Art: "wind:47"),
+        new("switchback", "Switchback", 1, "counter", "volt", Parry: 5, NextEnergy: 1, Rarity: Common, Art: "wind:33"),
+        new("tripcoil", "Trip Coil", 2, "attack", "volt", Damage: 7, Feint: true, Punish: 4, Target: TargetFastest, Rarity: Rare, Art: "wind:23"),
+        new("reservecharge", "Reserve Charge", 1, "skill", "volt", Block: 4, NextEnergy: 1, Draw: 1, Rarity: Rare, Art: "smith:42"),
+        new("pulsebreaker", "Pulse Breaker", 3, "attack", "volt", Damage: 14, StealEnergy: 1, Pierce: true, Target: TargetFastest, Rarity: Epic, Art: "wind:34"),
+        new("tempestanchor", "Tempest Anchor", 3, "attack", "volt", Damage: 15, Punish: 6, Block: 6, Target: TargetFastest, Rarity: Legendary, Art: "wind:39"),
+
+        new("icepin", "Ice Pin", 1, "attack", "frost", Damage: 5, Slow: 1, Target: TargetBack, Rarity: Common, Art: "spear:27"),
+        new("snowshelter", "Snow Shelter", 1, "defend", "frost", Block: 5, NextEnergy: 1, Target: TargetAllyLowest, Rarity: Common, Art: "earth:45"),
+        new("rimeshot", "Rime Shot", 1, "attack", "frost", Damage: 6, Punish: 2, Target: TargetBack, Rarity: Common, Art: "spear:21"),
+        new("icecleaver", "Ice Cleaver", 2, "attack", "frost", Damage: 9, Punish: 4, Rarity: Rare, Art: "sword:46"),
+        new("mirrorfrost", "Mirror Frost", 2, "counter", "frost", Parry: 8, Block: 5, Rarity: Rare, Art: "barbarian:33"),
+        new("northwind", "Northwind", 2, "skill", "frost", Block: 6, Slow: 2, Weak: 1, Target: TargetFastest, Rarity: Epic, Art: "wind:10"),
+        new("whitecairn", "White Cairn", 3, "defend", "frost", Block: 12, Regen: 1, Draw: 1, Target: TargetAllAllies, Rarity: Legendary, Art: "paladin:26"),
+
+        new("shadestitch", "Shade Stitch", 1, "attack", "shadow", Damage: 5, Poison: 2, Target: TargetBack, Rarity: Common, Art: "thief:7"),
+        new("veileddrift", "Veiled Drift", 1, "defend", "shadow", Block: 5, Slow: 1, Target: TargetBack, Rarity: Common, Art: "necro:22"),
+        new("hushstab", "Hush Stab", 1, "attack", "shadow", Damage: 5, Weak: 1, Feint: true, Rarity: Common, Art: "thief:11"),
+        new("gloamhook", "Gloam Hook", 2, "attack", "shadow", Damage: 8, Punish: 4, Fear: 1, Target: TargetFastest, Rarity: Rare, Art: "necro:13"),
+        new("nightink", "Night Ink", 1, "skill", "shadow", Poison: 4, Block: 3, Target: TargetFastest, Rarity: Rare, Art: "warlock:20"),
+        new("lanternsnuff", "Lantern Snuff", 2, "counter", "shadow", Interrupt: true, Fear: 1, Draw: 1, Target: TargetBack, Rarity: Epic, Art: "warlock:44"),
+        new("graveanchor", "Grave Anchor", 3, "attack", "shadow", Damage: 16, Weak: 2, Lifesteal: 50, Target: TargetLowest, Rarity: Legendary, Art: "necro:37"),
+
+        new("lanternpass", "Lantern Pass", 1, "heal", "light", Heal: 4, Block: 3, Target: TargetAllyLowest, Rarity: Common, Art: "priest:5"),
+        new("prismshot", "Prism Shot", 1, "attack", "light", Damage: 5, Weak: 1, Target: TargetFastest, Rarity: Common, Art: "paladin:22"),
+        new("lensguard", "Lens Guard", 1, "counter", "light", Parry: 4, Cleanse: true, Rarity: Common, Art: "paladin:23"),
+        new("clearpath", "Clear Path", 2, "skill", "light", Cleanse: true, Draw: 1, Block: 4, Target: TargetAllAllies, Rarity: Rare, Art: "priest:22"),
+        new("prismthread", "Prism Thread", 2, "attack", "light", Damage: 7, Combo: 4, Heal: 4, Target: TargetBack, Rarity: Rare, Art: "priest:30"),
+        new("twilightseal", "Twilight Seal", 2, "attack", "light", Damage: 9, Feint: true, Weak: 1, Target: TargetFastest, Rarity: Epic, Art: "priest:47"),
+        new("auroraloom", "Aurora Loom", 3, "heal", "light", Heal: 10, Block: 7, Cleanse: true, Target: TargetAllAllies, Rarity: Legendary, Art: "priest:18"),
     ];
 }

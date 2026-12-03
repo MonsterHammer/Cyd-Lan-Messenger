@@ -1789,18 +1789,18 @@ public partial class PetArenaView
                     snap.Sides[ev.SourceSide].Units[ev.SourceUnit].ParryCount = 0;
                 break;
             case "burned":
-                unit.Burn += ev.Amount;
+                unit.Burn = ev.Amount;
                 break;
             case "burn":
                 unit.Hp = Math.Max(0, unit.Hp - ev.Amount);
-                unit.Burn = Math.Max(0, unit.Burn - Math.Min(2, ev.Amount));
+                unit.Burn = Math.Max(0, ev.Amount - CardBattle.BurnDecay);
                 break;
             case "poisoned":
-                unit.Poison += ev.Amount;
+                unit.Poison = ev.Amount;
                 break;
             case "poison":
                 unit.Hp = Math.Max(0, unit.Hp - ev.Amount);
-                unit.Poison = Math.Max(0, unit.Poison - 1);
+                unit.Poison = Math.Max(0, unit.Poison - CardBattle.PoisonDecay);
                 break;
             case "weak":
                 unit.Weak = Math.Max(unit.Weak, ev.Amount);
@@ -1815,9 +1815,9 @@ public partial class PetArenaView
                 unit.Sleep = 0;
                 break;
             case "fear":
-                unit.Fear += ev.Amount;
+                unit.Fear = ev.Amount;
                 break;
-            case "miss":
+            case "fearattack":
                 unit.Fear = Math.Max(0, unit.Fear - 1);
                 break;
             case "rage":
@@ -2000,20 +2000,11 @@ public partial class PetArenaView
                 UpdateCardBars();
                 await Task.Delay(300);
                 break;
-            case "miss":
-            {
-                double dir = pet.Facing;
-                await ActivateBoard(ev.Actor, ev.Unit, card!.Id);
-                CancelBoard(ev.Actor, ev.Unit, card.Id);
-                await Lunge(pet, dir * 24, 100);
-                Popup("Miss!", new Point(at.X + dir * 42, at.Y - 46), Color.FromRgb(0x93, 0x33, 0xEA), 16);
+            case "fearattack":
+                Popup($"−{ev.Amount}% damage", new Point(at.X, at.Y - 48), Color.FromRgb(0x93, 0x33, 0xEA), 14);
                 SweatDrop(pet);
                 UpdateCardBars();
-                await Lunge(pet, -dir * 12, 140);
-                _ = Lunge(pet, 0, 120);
-                await Task.Delay(150);
                 break;
-            }
             case "slow":
                 SetTemp(pet, PetMood.Drowsy, 700);
                 StatusHit(pet, ev.Kind);
@@ -2037,6 +2028,11 @@ public partial class PetArenaView
                 await Task.Delay(320);
                 break;
             case "poison":
+                if (ev.Amount == 0)
+                {
+                    UpdateCardBars();
+                    break;
+                }
                 LogText.Text = card is null ? $"{CardUnitName(ev.Actor, ev.Unit)} is poisoned." : $"{CardUnitName(ev.Actor, ev.Unit)} takes {ev.Amount} poison from {card.Name}.";
                 StatusHit(pet, "poisoned");
                 Popup("-" + ev.Amount, new Point(at.X, at.Y - 18), Color.FromRgb(0x4D, 0x7C, 0x0F), 16);

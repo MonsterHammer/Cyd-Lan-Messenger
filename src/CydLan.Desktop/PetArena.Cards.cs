@@ -329,6 +329,7 @@ public sealed partial class PetArena
         if (!await SendAsync(peer.Id, "invite", id, new()
         {
             ["mode"] = "cards",
+            ["rules"] = CardBattle.RulesVersion,
             ["loadout"] = PetCards.EncodeLoadout(loadout),
             ["seed"] = seed
         }))
@@ -372,6 +373,7 @@ public sealed partial class PetArena
         if (!await SendAsync(invite.PeerId, "accept", invite.BattleId, new()
         {
             ["mode"] = "cards",
+            ["rules"] = CardBattle.RulesVersion,
             ["loadout"] = PetCards.EncodeLoadout(mine),
             ["seed"] = seed
         }))
@@ -506,6 +508,11 @@ public sealed partial class PetArena
             case "invite":
             {
                 if (PetCards.DecodeLoadout(f.GetValueOrDefault("loadout")) is not { } loadout || f.GetValueOrDefault("seed", "") is not { Length: > 0 } seed) return true;
+                if (f.GetValueOrDefault("rules") != CardBattle.RulesVersion)
+                {
+                    _ = SendAsync(peerId, "decline", bid, new() { ["mode"] = "cards", ["reason"] = "rules" });
+                    return true;
+                }
                 if (InBattle || Current is { Finished: false } || Invites.Count >= 5)
                 {
                     _ = SendAsync(peerId, "decline", bid, new() { ["mode"] = "cards", ["reason"] = "busy" });
@@ -528,12 +535,25 @@ public sealed partial class PetArena
                 {
                     cardChallenge = null;
                     Changed(nameof(CardChallengePeerId));
-                    SetStatus(f.GetValueOrDefault("reason") == "busy" ? PeerName(peerId, "They") + " is busy" : PeerName(peerId, "They") + " declined");
+                    SetStatus(f.GetValueOrDefault("reason") switch
+                    {
+                        "busy" => PeerName(peerId, "They") + " is busy",
+                        "rules" => "Card rules differ",
+                        _ => PeerName(peerId, "They") + " declined"
+                    });
                 }
                 return true;
             case "accept":
             {
                 if (cardChallenge is not { } mine || mine.BattleId != bid || mine.PeerId != peerId) return true;
+                if (f.GetValueOrDefault("rules") != CardBattle.RulesVersion)
+                {
+                    cardChallenge = null;
+                    Changed(nameof(CardChallengePeerId));
+                    SetStatus("Card rules differ");
+                    _ = SendAsync(peerId, "leave", bid, new() { ["mode"] = "cards", ["reason"] = "desync" });
+                    return true;
+                }
                 if (PetCards.DecodeLoadout(f.GetValueOrDefault("loadout")) is not { } theirLoadout || f.GetValueOrDefault("seed", "") is not { Length: > 0 } seed) return true;
                 cardChallenge = null;
                 Changed(nameof(CardChallengePeerId));
