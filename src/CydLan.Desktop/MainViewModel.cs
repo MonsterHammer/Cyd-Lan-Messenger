@@ -158,8 +158,31 @@ public sealed partial class MainViewModel : Observable, IAsyncDisposable
         {
             if (syncingQuickChat || !Set(ref selected, value)) return;
             // Picking a person always returns to one-to-one chat.
-            if (value is not null) { broadcasting = false; groupsOpen = false; transfersOpen = false; mediaOpen = false; }
+            if (value is not null) ResetToConversationMode();
             ClearMessageSearch(); SectionChanged();
+        }
+    }
+    private void ResetToConversationMode()
+    {
+        broadcasting = false;
+        groupsOpen = false;
+        transfersOpen = false;
+        mediaOpen = false;
+        remindersOpen = false;
+        petsOpen = false;
+    }
+    internal void ActivateQuickChatConversation()
+    {
+        if (SelectedPeer is null && QuickChatPeers.FirstOrDefault() is { } firstActive)
+        {
+            SelectedPeer = firstActive;
+            return;
+        }
+        if (!IsConversationSection || MessageSearch.Length > 0)
+        {
+            ResetToConversationMode();
+            ClearMessageSearch();
+            SectionChanged();
         }
     }
     public GroupChat? SelectedGroup

@@ -2639,6 +2639,36 @@ internal static partial class Program
         quickChat.Hide();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
 
+        // Verify opening quick chat from Pets/Groups/Reminders syncs both mini screen and main screen to 1-on-1 conversation.
+        model.PetsOpen = true;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(!model.IsConversationSection && model.Messages.Count == 0, "Pets section must clear 1-on-1 messages.");
+        await Task.Delay(300);
+        controller.ToggleQuickChat();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(model.IsConversationSection && !model.PetsOpen && model.Messages.Count > 0 &&
+            model.ChatTitle == model.SelectedPeer!.Name,
+            "Opening quick chat from Pets must switch to the 1-on-1 conversation on both mini and main screens.");
+        quickChat.Hide();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        model.GroupsOpen = true;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await Task.Delay(300);
+        controller.ToggleQuickChat();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(model.IsConversationSection && !model.GroupsOpen &&
+            model.Messages.All(m => m.GroupId.Length == 0),
+            "Opening quick chat from Groups must switch to the 1-on-1 conversation instead of showing group messages.");
+        quickChat.Hide();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        model.RemindersOpen = true;
+        model.SelectedPeer = model.Peers[0];
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(model.IsConversationSection && !model.RemindersOpen && model.Messages.Count > 0,
+            "Selecting a peer while in Reminders must return to 1-on-1 conversation.");
+
         // 4. Companion customization catalog, Look code roundtrip, live preview/Cancel/Save, and multi-style visual verification.
         Check(FloatingPetStyle.CombinationCount >= 10_000,
             $"Companion combination count must exceed 10,000 (actual: {FloatingPetStyle.CombinationCount}).");
@@ -3482,8 +3512,31 @@ internal static partial class Program
             carol.SelectedPeer = carol.Peers.Single(p => p.Id == bob.Settings.UserId);
             await Until(() => carol.Messages.Any(m => m.HasFile && m.FileName == "forwarded-note.txt" && m.AwaitingAnswer));
             var carolMsg = carol.Messages.Single(m => m.HasFile && m.FileName == "forwarded-note.txt");
-            await carol.AcceptMessageFileAsync(carolMsg);
-            await Until(() => carolMsg.Delivery == "Received");
+            var carolWindow = new MainWindow(carol);
+            var carolQuickChat = new FloatingQuickChatWindow(carol, () => carolWindow.Show(), () => false);
+            try
+            {
+                carolWindow.Show();
+                carolQuickChat.ShowNear(new Rect(100, 100, 120, 120));
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Capture(carolQuickChat, Path.Combine(artifacts, "floating-quickchat-file-offer.png"));
+                Check(FindButtons(carolQuickChat, "Accept file").Any(b => b.IsVisible) &&
+                    FindButtons(carolQuickChat, "Decline file").Any(b => b.IsVisible),
+                    "Mini quick-chat window must display Accept and Decline buttons for incoming file offers.");
+                ClickNamed(carolQuickChat, "Accept file");
+                await Until(() => carolMsg.Delivery == "Received");
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Capture(carolQuickChat, Path.Combine(artifacts, "floating-quickchat-file-accepted.png"));
+                Check(FindButtons(carolQuickChat, "Accept file").All(b => !b.IsVisible) &&
+                    FindButtons(carolWindow, "Accept file").All(b => !b.IsVisible) &&
+                    FindVisibleText(carolQuickChat, "Received") is not null,
+                    "Accepting a file in mini quick-chat must complete the transfer and reflect Received on both mini and main screens.");
+            }
+            finally
+            {
+                carolQuickChat.Close();
+                carolWindow.Close();
+            }
             var carolTransfer = carol.TransferFor(carolMsg) ?? throw new Exception("Expected Carol's transfer.");
             Check(File.Exists(carolTransfer.Path) && File.ReadAllText(carolTransfer.Path) == payload, "Carol must receive the exact forwarded file bytes.");
         }

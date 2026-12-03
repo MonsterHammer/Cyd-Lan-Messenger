@@ -113,8 +113,7 @@ public partial class FloatingQuickChatWindow : Window
         Left = left;
         Top = top;
         lastShownUtc = DateTime.UtcNow;
-        if (model.SelectedPeer is null && model.QuickChatPeers.FirstOrDefault() is { } firstActive)
-            model.SelectedPeer = firstActive;
+        model.ActivateQuickChatConversation();
         Show();
         Activate();
         if (QuickPeersList.SelectedItem is { } selectedPeer)
@@ -396,6 +395,20 @@ public partial class FloatingQuickChatWindow : Window
     {
         if (sender is FrameworkElement { DataContext: CydLan.Core.ChatMessage message })
             await model.DeclineMessageFileAsync(message);
+        QuickComposer.Focus();
+    }
+
+    private async void CancelFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CydLan.Core.ChatMessage message })
+            await model.CancelMessageFileAsync(message);
+        QuickComposer.Focus();
+    }
+
+    private async void Retry_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CydLan.Core.ChatMessage message })
+            await model.RetryAsync(message);
         QuickComposer.Focus();
     }
 

@@ -225,9 +225,12 @@
                         </local:Glyph>
                         <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="182"/>
                       </StackPanel>
-                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0" Visibility="{Binding AwaitingFileAnswer, Converter={StaticResource Bool}}">
-                        <Button Content="Decline" Style="{StaticResource Secondary}" Padding="7,2" FontSize="10.5" Margin="0,0,4,0" Click="DeclineFile_Click"/>
-                        <Button Content="Accept" Style="{StaticResource Primary}" Padding="8,2" FontSize="10.5" Click="AcceptFile_Click"/>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0" Visibility="{Binding AwaitingAnswer, Converter={StaticResource Bool}}">
+                        <Button Content="Decline" Style="{StaticResource Secondary}" Padding="7,2" FontSize="10.5" Margin="0,0,4,0" Click="DeclineFile_Click" AutomationProperties.Name="Decline file"/>
+                        <Button Content="Accept" Style="{StaticResource Primary}" Padding="8,2" FontSize="10.5" Click="AcceptFile_Click" AutomationProperties.Name="Accept file"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0" Visibility="{Binding CanCancel, Converter={StaticResource Bool}}">
+                        <Button Content="Cancel" Style="{StaticResource Secondary}" Padding="7,2" FontSize="10.5" Click="CancelFile_Click" AutomationProperties.Name="Cancel transfer"/>
                       </StackPanel>
                     </StackPanel>
                     <StackPanel Visibility="{Binding HasCard, Converter={StaticResource Bool}}">
@@ -285,14 +288,26 @@
                     </Grid>
                   </StackPanel>
                 </Border>
-                <TextBlock Text="{Binding TimeLabel}" FontSize="10" Foreground="{DynamicResource Faint}" Margin="3,2,3,0">
-                  <TextBlock.Style>
-                    <Style TargetType="TextBlock">
+                <StackPanel Orientation="Horizontal" Margin="3,2,3,0">
+                  <StackPanel.Style>
+                    <Style TargetType="StackPanel">
                       <Setter Property="HorizontalAlignment" Value="Left"/>
                       <Style.Triggers><DataTrigger Binding="{Binding Outgoing}" Value="True"><Setter Property="HorizontalAlignment" Value="Right"/></DataTrigger></Style.Triggers>
                     </Style>
-                  </TextBlock.Style>
-                </TextBlock>
+                  </StackPanel.Style>
+                  <TextBlock Text="{Binding TimeLabel}" FontSize="10" Foreground="{DynamicResource Faint}"/>
+                  <TextBlock Text=" · " FontSize="10" Foreground="{DynamicResource Faint}"/>
+                  <TextBlock Text="{Binding Delivery}" FontSize="10" MaxWidth="150" TextTrimming="CharacterEllipsis" ToolTip="{Binding Delivery}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding DeliveryProblem}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></DataTrigger></Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <Button Content="Retry" Padding="6,0" FontSize="10" Foreground="{DynamicResource Accent}" Click="Retry_Click" Visibility="{Binding CanRetry, Converter={StaticResource Bool}}" ToolTip="Retry"/>
+                  <Button Content="Cancel" Padding="6,0" FontSize="10" Foreground="{DynamicResource Danger}" Click="CancelFile_Click" Visibility="{Binding CanCancelInline, Converter={StaticResource Bool}}" AutomationProperties.Name="Cancel image transfer"/>
+                </StackPanel>
               </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
